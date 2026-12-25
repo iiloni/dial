@@ -133,13 +133,17 @@ describe('brews', () => {
   it('sends only the fields that differ, and nothing when none does', () => {
     const at = place();
     const other = place();
-    const id = log(at, { extractionParams: { Bloom: '45 s' } });
+    const params = [
+      { name: 'Pours', value: '3' },
+      { name: 'Bloom', value: '45 s' },
+    ];
+    const id = log(at, { extractionParams: params });
     sent();
     const same: UpdateBrew = {
       ...at,
       doseGrams: 18.04,
       brewedAt: BREWED,
-      extractionParams: { ' Bloom': '45 s ' },
+      extractionParams: params.map(({ name, value }) => ({ name: ` ${name}`, value: `${value} ` })),
       deleted: false,
       groundFrozen: false,
       freezeIntervalId: null,
@@ -155,6 +159,9 @@ describe('brews', () => {
     lib.updateBrew(id, { ...same, bagId: other.bagId });
     expect(sent()).toEqual([['updateBrew', id, { bagId: other.bagId }]]);
     expect([beans(at.bagId), beans(other.bagId)]).toEqual([[250], [232]]);
+    const extractionParams = params.toReversed();
+    lib.updateBrew(id, { extractionParams });
+    expect(sent()).toEqual([['updateBrew', id, { extractionParams }]]);
   });
 
   it('sends a taste with its recommendation, which another taste clears', () => {

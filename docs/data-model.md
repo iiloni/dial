@@ -340,7 +340,7 @@ their weight with them too.
 | `brewTimeSeconds` | Client | Optional, 0 to 259200 (72 h), 1 decimal: the whole time, with pre-infusion | null |
 | `steepTimeSeconds` | Client | Optional, 0 to 259200 (72 h), 1 decimal: until release | null |
 | `pressureNote` | Client | Optional, up to 200 | null |
-| `extractionParams` | Client | Optional: up to 20 named text values, names up to 40 and values up to 200 characters | null |
+| `extractionParams` | Client | Optional: a list of up to 20 `{ name, value }`, names up to 40 and values up to 200 characters | null |
 | `tasteBucket` | Client | Optional: `sour`, `balanced`, `bitter`, `both_sour_bitter`, `watery` or `syrupy` | null |
 | `rating` | Client | Optional, whole, 1 to 5 | null |
 | `notes` | Client | Optional, up to 2000, plain text | null |
@@ -353,7 +353,8 @@ their weight with them too.
 - One field each: `groundFrozen` with `freezeIntervalId`, and `drinkStyle` with `drinkStyleCustom`.
 - The server does not check that a field suits the archetype. The logger shows the ones that do, and one
   that is hidden keeps its value.
-- `extractionParams` is for the Custom archetype, as pairs the user names ("Bloom": "45 s").
+- `extractionParams` is for the Custom archetype, as pairs the user names (Bloom, 45 s), in the user's order.
+  The list is one field.
 - Changing `tasteBucket` without sending `guidedRecommendation` clears it and `guidedAccepted`, which were
   about the old taste. The app always sends the three together, so that one that stays the same is not cleared.
 - A create without `drinkStyle` gets the first of the brewer's archetype.
@@ -387,7 +388,7 @@ server takes from the counter, and waits for both rows.
 | **Log** (POST) | Stored, with `deductedGrams` and its snapshots. A brew whose id a drink from outside has answers 409. | The portion. The bag: its weight when the counter is the source, `openedDate` when null (the date of `brewedAt` in the bar's zone), and `status`. A new caffeine entry. |
 | **Edit** (PATCH) | The sent fields. If `doseGrams`, `bagId` or the frozen field is among them, `deductedGrams` is first given back to its source and then taken again. `bagId` takes `coffeeId` again and opens the new bag as Log does; `brewerId` takes `archetype` again. Snapshots as [below](#snapshots). | The portions and bags it came from, and those it comes from now. The caffeine entry's `caffeineMg`, `consumedAt` and `label`. |
 | **Delete** (PATCH `deleted: true`) | `deletedAt` is set, and `deductedGrams` is given back and becomes 0. | The portion, the bag, and the entry's `deletedAt`. |
-| **Restore** (PATCH `deleted: false`) | `deletedAt` is cleared and the dose is taken again. Snapshots stay. | The same three. The bag is opened as Log does. |
+| **Restore** (PATCH `deleted: false`) | `deletedAt` is cleared and the dose is taken again. Snapshots stay, but for a `snapshotDaysSinceOpened` of null, which is taken now. | The same three. The bag is opened as Log does. |
 
 - Giving back uses the source as it is at that moment, so a brew from a portion that was thawed since goes
   back on the counter.

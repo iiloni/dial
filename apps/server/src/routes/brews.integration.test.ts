@@ -125,7 +125,11 @@ describe.skipIf(!testPostgres)('brews against Postgres', { timeout: 60_000 }, ()
       const brew = brewOf(at, {
         servings: 0.5,
         grindSetting: 4.3,
-        extractionParams: { Zest: 'a', Bloom: '45 s', A: 'c' },
+        extractionParams: [
+          { name: 'Zest', value: 'a' },
+          { name: '2', value: 'b' },
+          { name: '1', value: 'c' },
+        ],
       });
       const txid = await expectTxid(post(ada, 'brews', brew), 201);
       await expectAll(txid, [
@@ -158,8 +162,19 @@ describe.skipIf(!testPostgres)('brews against Postgres', { timeout: 60_000 }, ()
         snapshot_estimated_caffeine_mg: 188,
         deleted_at: null,
       });
-      expect(Object.keys(stored!.extraction_params)).toEqual(['Zest', 'Bloom', 'A']);
+      expect(stored!.extraction_params.map(({ name }: { name: string }) => name)).toEqual([
+        'Zest',
+        '2',
+        '1',
+      ]);
       expect((await row('caffeine_entries', brew.id))!.servings).toBe(0.5);
+    });
+
+    // A failure would be sent again for good, and hold up every change after it.
+    it('stores the cost of the dearest dose there can be', async () => {
+      const at = await place({ initialWeightGrams: 1, priceCents: 100_000_000 });
+      const id = await log(at, { doseGrams: 1000 });
+      expect((await row('brew_logs', id))!.snapshot_cost_cents).toBe(100_000_000_000);
     });
 
     it('happens once, however often and whenever it is sent', async () => {
@@ -292,7 +307,7 @@ describe.skipIf(!testPostgres)('brews against Postgres', { timeout: 60_000 }, ()
         { grinderId: null },
         { grinderId: at.grinderId },
         { brewedAt: '2026-11-24T07:30:00.000Z' },
-        { extractionParams: { Bloom: '45 s' } },
+        { extractionParams: [{ name: 'Bloom', value: '45 s' }] },
         { extractionParams: null },
       ]) {
         await expectTouches(id, body, [
@@ -414,6 +429,19 @@ describe.skipIf(!testPostgres)('brews against Postgres', { timeout: 60_000 }, ()
       expect(await beans(at.bagId)).toMatchObject({ counter: 250, taken: 0 });
       await expectTxid(patch(ada, `brews/${id}`, { deleted: false }));
       expect(await beans(at.bagId)).toMatchObject({ counter: 220, taken: 30 });
+    });
+
+    it('of the bag of a deleted brew opens that bag once it is restored', async () => {
+      const at = await place();
+      const to = await place({ openedDate: null });
+      const id = await log(at);
+      await expectTxid(patch(ada, `brews/${id}`, { deleted: true }));
+      await expectTouches(id, { bagId: to.bagId }, [['bags', to.bagId]]);
+      expect((await row('bags', to.bagId))!.opened_date).toBeNull();
+      expect((await row('brew_logs', id))!.snapshot_days_since_opened).toBeNull();
+      await expectTouches(id, { deleted: false }, [['bags', to.bagId]]);
+      expect((await row('bags', to.bagId))!.opened_date).toBe('2026-11-25');
+      expect((await row('brew_logs', id))!.snapshot_days_since_opened).toBe(0);
     });
 
     it('is refused whole when a part of it cannot be', async () => {

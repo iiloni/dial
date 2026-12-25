@@ -19,21 +19,24 @@ export const MAX_BREW_SECONDS = 259_200;
 /** The part of a brew, or the number of drinks, that somebody had. */
 export const servingsSchema = decimalSchema(0, 20, 2);
 
-/** Named values of the user's own, in the order they were given. Null when none is left. */
+/**
+ * Named values of the user's own, in their order. Null when none is left. A list, because an object
+ * does not keep the order of names such as "1".
+ */
 const extractionParamsSchema = z
-  .record(z.string(), z.string())
+  .array(z.object({ name: z.string(), value: z.string() }).strict())
   .transform((params) => {
-    const pairs = Object.entries(params)
-      .map(([name, value]) => [storableText(name).trim(), storableText(value).trim()] as const)
-      .filter(([name, value]) => name && value);
-    return pairs.length ? Object.fromEntries(pairs) : null;
+    const filled = params
+      .map(({ name, value }) => ({
+        name: storableText(name).trim(),
+        value: storableText(value).trim(),
+      }))
+      .filter(({ name, value }) => name && value);
+    return filled.length ? filled : null;
   })
-  .refine((params) => Object.keys(params ?? {}).length <= 20, 'Use up to 20 values')
+  .refine((params) => (params ?? []).length <= 20, 'Use up to 20 values')
   .refine(
-    (params) =>
-      Object.entries(params ?? {}).every(
-        ([name, value]) => name.length <= 40 && value.length <= 200,
-      ),
+    (params) => (params ?? []).every(({ name, value }) => name.length <= 40 && value.length <= 200),
     'Use names of up to 40 characters, and values of up to 200',
   )
   .nullable();
@@ -133,7 +136,7 @@ export const brewLogSchema = z.object({
   brewTimeSeconds: z.number().nullable(),
   steepTimeSeconds: z.number().nullable(),
   pressureNote: z.string().nullable(),
-  extractionParams: z.record(z.string(), z.string()).nullable(),
+  extractionParams: z.array(z.object({ name: z.string(), value: z.string() })).nullable(),
   tasteBucket: tasteBucketSchema.nullable(),
   rating: z.number().nullable(),
   notes: z.string().nullable(),

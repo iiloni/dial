@@ -171,21 +171,28 @@ describe('an edit of a brew', () => {
 it('named values keep their order, without empty ones', () => {
   const read = (extractionParams: unknown) =>
     updateBrewSchema.parse({ extractionParams }).extractionParams;
-  const params = read({ ' Swirl ': ' yes ', Bloom: '45 s\u0000', Empty: ' ', '': 'x' });
-  expect(Object.entries(params!)).toEqual([
-    ['Swirl', 'yes'],
-    ['Bloom', '45 s'],
+  const params = read([
+    { name: ' Swirl ', value: ' yes ' },
+    { name: '2', value: '45 s\u0000' },
+    { name: 'Empty', value: ' ' },
+    { name: '', value: 'x' },
+    { name: '1', value: '30 s' },
   ]);
-  expect(read({})).toBeNull();
+  expect(params).toEqual([
+    { name: 'Swirl', value: 'yes' },
+    { name: '2', value: '45 s' },
+    { name: '1', value: '30 s' },
+  ]);
+  expect(read([])).toBeNull();
   expect(read(null)).toBeNull();
-  const many = (count: number) =>
-    Object.fromEntries(Array.from({ length: count }, (_, n) => [`n${n}`, 'x']));
-  expect(Object.keys(read(many(20))!)).toHaveLength(20);
+  const many = (count: number) => Array.from({ length: count }, () => ({ name: 'n', value: 'x' }));
+  expect(read(many(20))).toHaveLength(20);
   refuses(updateBrewSchema, [
     { extractionParams: many(21) },
-    { extractionParams: { ['n'.repeat(41)]: 'x' } },
-    { extractionParams: { n: 'x'.repeat(201) } },
-    { extractionParams: { n: 1 } },
+    { extractionParams: [{ name: 'n'.repeat(41), value: 'x' }] },
+    { extractionParams: [{ name: 'n', value: 'x'.repeat(201) }] },
+    { extractionParams: [{ name: 'n', value: 1 }] },
+    { extractionParams: { n: 'x' } },
   ]);
 });
 

@@ -1,5 +1,5 @@
 {
-  "id": "e138a83d-3aba-46ff-9a02-3fe6c25e9fb4",
+  "id": "17459ffd-573c-4dc7-8f8e-dd54840b54b6",
   "prevId": "ebf57505-7aaf-48e1-928e-87da48ae1b79",
   "version": "7",
   "dialect": "postgresql",
@@ -592,7 +592,7 @@
         },
         "extraction_params": {
           "name": "extraction_params",
-          "type": "json",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -670,7 +670,7 @@
         },
         "snapshot_cost_cents": {
           "name": "snapshot_cost_cents",
-          "type": "integer",
+          "type": "double precision",
           "primaryKey": false,
           "notNull": false
         },

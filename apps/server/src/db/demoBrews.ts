@@ -229,7 +229,13 @@ export function filterBrews(demo: Demo, bagId: string, shots: Shots): Timed[] {
         waterWeightGrams: 240,
         yieldGrams: 208 + Math.round(jitter(index) * 4),
         brewTimeSeconds: 165 + Math.round(jitter(index) * 10) - (index === 0 ? 30 : 0),
-        extractionParams: index === 0 ? null : { Bloom: '45 g, 40 s', Pours: '3' },
+        extractionParams:
+          index === 0
+            ? null
+            : [
+                { name: 'Bloom', value: '45 g, 40 s' },
+                { name: 'Pours', value: '3' },
+              ],
         tasteBucket,
         rating: tasteBucket && (index === 0 ? 2 : 4 + (index % 2)),
         notes: index % 5 === 2 ? 'Peach, black tea' : null,

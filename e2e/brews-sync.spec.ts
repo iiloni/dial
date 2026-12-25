@@ -156,7 +156,7 @@ test('brews logged and edited offline look the same after a restart, and once th
       log({
         brewerId: v60,
         grinderId: null,
-        extractionParams: { Zest: 'x', Bloom: 'y' },
+        extractionParams: [{ name: 'Zest', value: 'x' }],
         ...custom,
       });
       // The last 30 g of a bag, over two brews.

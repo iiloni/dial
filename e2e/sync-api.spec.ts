@@ -78,7 +78,7 @@ const EDITS: {
   {
     path: `brews/${ID}`,
     shape: 'brewLogs',
-    data: { doseGrams: 20.5, extractionParams: { Pours: '3', Bloom: '45 "s"' } },
+    data: { doseGrams: 20.5, extractionParams: [{ name: 'Bloom', value: '45 "s"' }] },
     after: [COFFEE, BAG, BREWER, BREW],
   },
   {

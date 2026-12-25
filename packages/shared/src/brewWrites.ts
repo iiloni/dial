@@ -41,6 +41,7 @@ type OwnFields =
   | 'doseGrams'
   | 'tasteBucket'
   | 'snapshotCoffeeName'
+  | 'snapshotDaysSinceOpened'
   | 'snapshotEstimatedCaffeineMg';
 /** What is read of a brew before an edit of it. */
 export type StoredBrew = Pick<BrewLog, OwnFields> & {
@@ -270,7 +271,9 @@ export function planBrewEdit(
   if (sends('grinderId')) Object.assign(changes, snapshot.grinder());
   if (sends('brewerId')) Object.assign(changes, snapshot.brewer());
   if (sends('bagId', 'brewedAt', 'groundFrozen')) Object.assign(changes, snapshot.age());
-  if (sends('bagId', 'brewedAt')) Object.assign(changes, snapshot.opened());
+  // A deleted brew that was moved to an unopened bag has none until it is restored and opens it.
+  const opensLate = !wasThere && isThere && before.snapshotDaysSinceOpened === null;
+  if (sends('bagId', 'brewedAt') || opensLate) Object.assign(changes, snapshot.opened());
   if (sends('bagId', 'doseGrams')) Object.assign(changes, snapshot.cost());
   if (sends('bagId', 'brewerId', 'doseGrams')) Object.assign(changes, snapshot.caffeine());
 

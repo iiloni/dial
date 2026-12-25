@@ -19,7 +19,6 @@ import {
   foreignKey,
   index,
   integer,
-  json,
   jsonb,
   pgTable,
   primaryKey,
@@ -388,8 +387,7 @@ export const brewLogs = pgTable(
     brewTimeSeconds: doublePrecision(),
     steepTimeSeconds: doublePrecision(),
     pressureNote: text(),
-    /** Not `jsonb`, which would sort the user's names. */
-    extractionParams: json().$type<NonNullable<BrewLog['extractionParams']>>(),
+    extractionParams: jsonb().$type<NonNullable<BrewLog['extractionParams']>>(),
     tasteBucket: text().$type<NonNullable<BrewLog['tasteBucket']>>(),
     rating: integer(),
     notes: text(),
@@ -403,7 +401,8 @@ export const brewLogs = pgTable(
     snapshotBrewerName: text().notNull(),
     snapshotEffectiveAgeDays: doublePrecision(),
     snapshotDaysSinceOpened: integer(),
-    snapshotCostCents: integer(),
+    /** Whole, and not an integer: a high price over a tiny bag passes the largest one. */
+    snapshotCostCents: doublePrecision(),
     snapshotEstimatedCaffeineMg: integer().notNull(),
     deletedAt: instant(),
     createdAt: createdAt(),
@@ -411,7 +410,7 @@ export const brewLogs = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.barId, table.id] }),
-    // None cascades: what a brew refers to is only deleted once nothing does (lib/brews.ts).
+    // None cascades: what a brew refers to is only deleted once nothing does (lib/brewRefs.ts).
     foreignKey({
       columns: [table.barId, table.bagId],
       foreignColumns: [bags.barId, bags.id],
