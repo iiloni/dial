@@ -102,9 +102,9 @@ async function create(request: APIRequestContext, account: TestAccount, rows: Cr
 }
 
 /**
- * Longer than Electric takes to stream a commit. Postgres can miss the wake-up for one, and then
- * it arrives with the next commit, or by itself after up to 20 s (docs/sync.md, "Known limits").
- * That is said rather than failed.
+ * Longer than Electric takes to stream a commit. Postgres can miss the wake-up for one, and the
+ * server then wakes it (docs/sync.md, "Known limits"). One that is late all the same is said
+ * rather than failed.
  */
 const SOON_MS = 5_000;
 const STREAM_TIMEOUT = 30_000;

@@ -1,5 +1,5 @@
 import { parseTimestamptz, type TxidResponse } from '@dial/shared';
-import { type Row as ShapeRow, snakeCamelMapper } from '@electric-sql/client';
+import { BackoffDefaults, type Row as ShapeRow, snakeCamelMapper } from '@electric-sql/client';
 import {
   type PersistedCollectionPersistence,
   type PersistedSyncWrappedOptions,
@@ -17,6 +17,7 @@ import { openLocalDatabase, openOutbox } from './localStore';
 import { getServerUrl } from './serverUrl';
 import { shapeFetch } from './shapeFetch';
 import { ShapeLogs } from './shapeLog';
+import { MAX_WAIT_MS, retryingShape } from './shapeRetry';
 
 // Collections read from and write to the signed-in user's store on this device, so the app
 // shows and edits its data without a connection (ADR 0003).
@@ -68,7 +69,9 @@ function persisted<TOptions extends object>(options: TOptions, schemaVersion: nu
 
 const shapeOptions = (id: string) => ({
   url: `${getServerUrl()}/api/shapes/${id}`,
-  fetchClient: shapeLogs.fetchFor(id, shapeFetch),
+  fetchClient: shapeLogs.fetchFor(id, retryingShape(shapeFetch)),
+  // For the answers it still retries by itself, which say when to come back.
+  backoffOptions: { ...BackoffDefaults, maxDelay: MAX_WAIT_MS },
   headers: { Authorization: () => `Bearer ${getAuthToken() ?? ''}` },
   columnMapper: snakeCamelMapper(),
   // Synced only where it is part of the key. Devices have one bar and never name it.

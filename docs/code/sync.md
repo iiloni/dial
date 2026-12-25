@@ -7,6 +7,7 @@ Synced rows, offline writes, the protocol gate, the installable app and its upda
 
 `apps/server/src/routes/shapes.ts` is the only way to Electric. `SHAPES` there lists what is synced.
 `packages/shared/src/protocol.ts` has the protocol and what each side does when they differ.
+`apps/server/src/db/walNudge.ts`, set up in `client.ts`, wakes Postgres when it is late to tell Electric of a transaction.
 
 ## On the web
 
@@ -21,6 +22,7 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 | `localStore.ts` | The SQLite database, on OPFS or Android's own, the IndexedDB outbox, and what tells whether the server can be reached |
 | `outboxLeader.ts` | Which tab has the outbox |
 | `compatibility.ts`, `shapeFetch.ts` | The protocol, an ended session, and answers that are not Electric's |
+| `shapeRetry.ts` | When a stream that got no answer tries again |
 | `writeRequests.ts` | Request bodies from what the outbox kept of a change |
 | `syncStatus.ts` | What `SyncIndicator` shows |
 | `localData.ts`, `leavePage.ts` | Deleting an account's data, and leaving a page only when nothing is lost by it |

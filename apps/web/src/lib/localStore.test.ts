@@ -637,6 +637,34 @@ it('keeps writes in memory where there is no IndexedDB', async () => {
   }
 });
 
+it('tells a connection from a shape that is answered again', () => {
+  const detector = createOnlineDetector();
+  const connection = vi.fn();
+  const stop = detector.onConnection(connection);
+  mocks.back();
+  expect(connection).not.toHaveBeenCalled();
+  window.dispatchEvent(new Event('online'));
+  expect(connection).toHaveBeenCalledOnce();
+  stop();
+  detector.dispose();
+});
+
+it('goes on after a listener that fails, and is quiet once disposed', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const detector = createOnlineDetector();
+  detector.subscribe(() => {
+    throw new Error('Not now');
+  });
+  const changed = vi.fn();
+  detector.subscribe(changed);
+  // `compatibleShapeFetch` tells it in the middle of an answer, which must not be lost.
+  expect(() => mocks.back()).not.toThrow();
+  expect(changed).toHaveBeenCalledOnce();
+  detector.dispose();
+  mocks.back();
+  expect(changed).toHaveBeenCalledOnce();
+});
+
 it.each([
   ['the session is back', () => updateSyncStatus({ signedOut: false })],
   ['the server is', () => mocks.back()],

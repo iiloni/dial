@@ -155,6 +155,7 @@ describe('client compatibility transport', () => {
     fetcher
       .mockResolvedValueOnce(json(compatible))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(json(compatible))
       .mockResolvedValueOnce(rows());
     const { compatibleShapeFetch } = await import('./compatibility');
     const { getSyncStatus } = await import('./syncStatus');
@@ -172,20 +173,78 @@ describe('client compatibility transport', () => {
     const { compatibleShapeFetch, onServerBack } = await import('./compatibility');
     const back = vi.fn();
     const stop = onServerBack(back);
-    fetcher.mockResolvedValueOnce(json(compatible)).mockImplementation(async () => rows());
+    let failing = false;
+    fetcher.mockImplementation(async (url: string) => {
+      if (url.endsWith('/compatibility')) return json(compatible);
+      return failing ? failure() : rows();
+    });
     await compatibleShapeFetch(shape);
     expect(back).not.toHaveBeenCalled();
-    fetcher.mockImplementationOnce(failure);
+    failing = true;
     await compatibleShapeFetch(shape).catch(() => {});
+    failing = false;
     expect(back).not.toHaveBeenCalled();
     await compatibleShapeFetch(shape);
     await compatibleShapeFetch(shape);
     expect(back).toHaveBeenCalledOnce();
     stop();
-    fetcher.mockImplementationOnce(failure);
+    failing = true;
     await compatibleShapeFetch(shape).catch(() => {});
+    failing = false;
     await compatibleShapeFetch(shape);
     expect(back).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['gets no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['is answered by a proxy', async () => new Response('Bad gateway', { status: 502 })],
+  ])(
+    'has the other streams try again before a held request is answered, once a server that %s is back',
+    async (_, fail) => {
+      vi.useFakeTimers();
+      vi.spyOn(Math, 'random').mockReturnValue(1);
+      try {
+        let reachable = false;
+        fetcher.mockImplementation((url: string) => {
+          if (!reachable) return fail();
+          // As the server holds a live request while there are no new rows.
+          if (url.endsWith('/userSettings')) return new Promise(() => {});
+          return Promise.resolve(url.endsWith('/compatibility') ? json(compatible) : rows());
+        });
+        const { compatibleShapeFetch } = await import('./compatibility');
+        const { retryingShape } = await import('./shapeRetry');
+        const bars = retryingShape(compatibleShapeFetch)(shape);
+        // Bars are a second into a wait of eight.
+        await vi.advanceTimersByTimeAsync(8000);
+        void retryingShape(compatibleShapeFetch)('https://dial.example/api/shapes/userSettings');
+        await vi.advanceTimersByTimeAsync(10);
+        reachable = true;
+        await vi.advanceTimersByTimeAsync(1010);
+        expect((await bars).status).toBe(200);
+      } finally {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      }
+    },
+  );
+
+  it('leaves it to Electric when the check says when to come back', async () => {
+    fetcher.mockImplementation(
+      async () => new Response('{}', { status: 503, headers: { 'retry-after': '3' } }),
+    );
+    const { compatibleShapeFetch } = await import('./compatibility');
+    const { getSyncStatus } = await import('./syncStatus');
+    // Two streams share one check.
+    for (const answer of await Promise.all([
+      compatibleShapeFetch(shape),
+      compatibleShapeFetch(shape),
+    ])) {
+      expect(answer.status).toBe(503);
+      expect(answer.headers.get('retry-after')).toBe('3');
+      expect(await answer.text()).toBe('');
+    }
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(getSyncStatus().offline).toBe(true);
   });
 
   it('is not offline over a shape request that Electric called off', async () => {

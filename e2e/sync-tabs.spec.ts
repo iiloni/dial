@@ -63,6 +63,41 @@ test('a second tab sends straight away, and says so when it cannot', async ({ pa
   }
 });
 
+test('a table that has waited long for the server syncs as soon as another gets through', async ({
+  page,
+}) => {
+  // Waits between tries are random. At their longest, the one after the fifth failure is 16 seconds
+  // in Electric's client and 10 in the app's own.
+  await page.addInitScript(() => {
+    Math.random = () => 0.999;
+  });
+  const account = await signUpAtBar(page);
+  await expectBarOf(page, account);
+  await expectStored(page, 'userSettings', [{}]);
+  const refused = { bars: false, userSettings: false };
+  let failures = 0;
+  await page.route(/\/api\/shapes\/(bars|userSettings)\b/, async (route) => {
+    const shape = route.request().url().includes('/shapes/bars') ? 'bars' : 'userSettings';
+    if (!refused[shape]) return route.fallback();
+    if (shape === 'bars') failures += 1;
+    // One failed try is enough for the settings, which are away only for a moment.
+    else refused.userSettings = false;
+    await route.abort('connectionrefused');
+  });
+  refused.bars = true;
+  await expect.poll(() => failures, { timeout: SYNC_TIMEOUT }).toBe(5);
+  refused.bars = false;
+  const moved = await page.request.patch('/api/bar', {
+    headers: account.headers,
+    data: { timeZone: 'Asia/Seoul' },
+  });
+  expect(moved.ok()).toBeTruthy();
+  refused.userSettings = true;
+  await expect.poll(() => refused.userSettings).toBe(false);
+  await page.waitForResponse((response) => response.url().includes('/api/shapes/userSettings'));
+  await expect(zoneShown(page, 'Asia/Seoul')).toBeVisible();
+});
+
 test('the tab with the queue keeps it over a reload, though another is in line', async ({
   page,
   context,
