@@ -15,7 +15,7 @@ post `@cubic-dev-ai review this PR` or `@cubic-dev-ai incremental review`, on th
 
 Reviews are advisory. The `ai review` label does not approve functionality or
 design, request Docker E2E, or authorize merging. `merge on pass` retains those
-meanings from the CI guide (`docs/ci.md`). A successful **Request cubic review** job does
+meanings from [the CI guide](ci.md). A successful **Request cubic review** job does
 not mean cubic finished or found no issues. Check the PR for the request comment;
 the job can also succeed after skipping an unauthorized, stale, or duplicate
 request. Do not make this job or cubic's check required in branch protection while
@@ -23,9 +23,8 @@ evaluating the reviewer.
 
 ## GitHub App setup
 
-The `ai review` label exists. The workflow and `cubic.yaml` come with the scaffold, copied from
-Throw. They do not install or connect the GitHub App. The repository owner must grant cubic
-access in a browser, then verify the connection and a completed review separately.
+The `ai review` label, the workflow and `cubic.yaml` exist, but do not install or connect the
+GitHub App. The repository owner must grant cubic access in a browser, then verify the connection and a completed review separately.
 
 1. Open [GitHub Settings → Applications → Installed GitHub Apps](https://github.com/settings/installations).
    Find cubic and choose **Configure**. Under **Only select repositories**, add

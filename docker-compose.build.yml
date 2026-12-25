@@ -1,0 +1,12 @@
+# Builds Dial from this checkout instead of running a published image. Turn it on by
+# adding this line to .env, so every `docker compose` command uses it:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml
+services:
+  app:
+    image: dial:source
+    build:
+      context: .
+      target: production
+      args:
+        DIAL_CHANNEL: ${DIAL_CHANNEL:-dev}

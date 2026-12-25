@@ -1,0 +1,12 @@
+**/node_modules
+apps/web/android
+**/dist
+**/dev-dist
+.git
+.env*
+**/.env*
+**/*.jks
+**/*.keystore
+test-results
+playwright-report
+.backups

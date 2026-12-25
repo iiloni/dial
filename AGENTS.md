@@ -23,6 +23,9 @@ update it in the same change rather than working around it.
 | `dial-brand` | The owner's brand package. Never edited by hand. |
 | `docs` | `spec.md` (the product), `data-model.md` (fields, who sets them, write rules), `algorithms.md` (the calculations, with examples), `branding.md`, `decisions/` (short decision records), `rules/` (rules for one area) and `code/` (where each feature's code is). |
 
+V1 is being built. Better Auth, sync (TanStack DB, the shape proxy, the outbox), shadcn/ui and the Android
+project are not here yet: each comes with the task that needs it, which then adds its commands below.
+
 ## Rules for one area
 
 **Before you change anything under a path below, read its rules file in `docs/rules/`**, whichever
@@ -32,6 +35,12 @@ A change that brings in the first code of an area adds its rules file and row he
 | Area | Paths | Rules in `docs/rules/` | Maps in `docs/code/` |
 | --- | --- | --- | --- |
 | Artwork, accent colors | `dial-brand` | `branding.md` | |
+| Web interface | `apps/web/src` | `web-ui.md` | |
+| Server, database | `apps/server` | `server.md` | |
+| Shared code, the engine | `packages/shared` | `engine.md` | |
+| E2E tests | `e2e`, `playwright.config.ts` | `e2e.md` | |
+| Packages, dependencies | `package.json`, lockfile | `packages.md` | |
+| CI, releases | `.github/workflows`, their scripts | `workflows.md` | |
 | Files shared with the other apps | `foundation.json` and the files it lists | `shared-files.md` | |
 
 Claude Code also loads these files by itself when it reads a matching file, through the
@@ -63,14 +72,10 @@ checkout's stack. Never hard-code container or project names.
 - `./scripts/dev.sh check`: lint, typecheck, unit tests, build. **Must pass before you finish.**
 - `./scripts/dev.sh e2e <file> [--grep <pattern>]`: targeted Playwright tests.
 - `./scripts/dev.sh generate`: create a migration after editing `apps/server/src/db/schema.ts`.
-- `./scripts/dev.sh android`: install Dial Dev on a device (`DEVELOPMENT.md`).
-- `./scripts/dev.sh backup <command>`, `production-smoke`: backups (`docs/backups.md`) and a
-  disposable production boot, migration, backup and restore check.
+- `./scripts/dev.sh production-smoke`: a disposable production build, boot and migration check.
 - `./scripts/dev.sh logs app`, `psql`, `shell`, `seed`, `reset -y`, `down`: see
-  `./scripts/dev.sh help`, and `WORKTREES.md` for the sample data.
+  `./scripts/dev.sh help`.
 - `pnpm format` (host): apply Biome formatting and import sorting.
-
-Seeded logins: `admin@example.com` / `adminadmin` and `user@example.com` / `userpassword`.
 
 ## Conventions
 
@@ -173,8 +178,8 @@ fail when one was edited only here. `docs/rules/shared-files.md` says how to cha
 
 ## Shipping and operating
 
-Read `docs/releases.md`, `docs/deployment.md` and `docs/backups.md` before changing releases
-or production operations. The owner chose an operator-owned combined Compose directory
+Read `docs/releases.md`, `docs/deployment.md` and `docs/backups.md`, once they exist, before
+changing releases or production operations. The owner chose an operator-owned combined Compose directory
 with separate app databases/Electric instances and decoupled image updates. Never remove
 the shared Postgres volume to roll back Dial. Publishing releases, pushing tags, creating
 repository secrets and changing repository settings each require specific owner approval.
