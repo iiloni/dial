@@ -1,0 +1,73 @@
+{
+  "tokenFormatVersion": 1,
+  "meta": {
+    "brand": "Dial",
+    "version": "1.0.0",
+    "phase": "Phase 2 Production Brand Package",
+    "packageParity": "bounce-brand-source.zip (116 entries)",
+    "lockedGeometry": "Variant A4 — 48° 3/4 Sculpted Ceramic Mug + Crema Ring + Latte-Art Dial + Two Minimal Steam Wisps",
+    "wordmark": "Titlecase \"Dial\" · Manrope 800 Outlined Paths (No Tagline)",
+    "cardColorPolicy": "Neutral coffee bar cards only (#FFFFFF light / #241C18 dark). No user-assigned tag colors. Channel overrides apply to icon and lockup icon paints only."
+  },
+  "grid": {
+    "canvas": 1024,
+    "primaryCornerRadius": 228,
+    "maskableCornerRadius": 0,
+    "safeZoneDiameterPct": 66,
+    "safeZoneRadiusPx": 338,
+    "androidKeylineScale": 0.92,
+    "maskableScale": 0.94
+  },
+  "surfaces": {
+    "light": {
+      "surfaceBg": "#FFF9F0",
+      "surfaceCard": "#FFFFFF",
+      "surfaceSubtle": "#F6EFE5",
+      "inkPrimary": "#292B2D",
+      "inkSecondary": "#68625C",
+      "inkMuted": "#8C837A",
+      "accentPrimary": "#9A5B32"
+    },
+    "dark": {
+      "surfaceBg": "#191310",
+      "surfaceCard": "#241C18",
+      "surfaceSubtle": "#2E241F",
+      "inkPrimary": "#FFF9F0",
+      "inkSecondary": "#C4B9AE",
+      "inkMuted": "#8F8277",
+      "accentPrimary": "#D69666"
+    }
+  },
+  "suiteReference": {
+    "catch": [
+      "#FFE174",
+      "#FFC247",
+      "#FFA32B"
+    ],
+    "throw": [
+      "#43DEBD",
+      "#20AE96",
+      "#148B79"
+    ],
+    "bounce": [
+      "#3372CC",
+      "#1B4C96",
+      "#102F66"
+    ],
+    "dialStable": [
+      "#C48352",
+      "#9A5B32",
+      "#6E3D1E"
+    ],
+    "sharedPreview": [
+      "#8C68FF",
+      "#6044CF",
+      "#3B2AA6"
+    ],
+    "sharedDev": [
+      "#9AD6FA",
+      "#69B3F4",
+      "#3C86EC"
+    ]
+  }
+}

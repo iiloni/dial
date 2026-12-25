@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 319 112" width="319" height="112" role="img" aria-label="Dial Horizontal Lockup (Preview, light, micro)">
+  <defs>
+    <linearGradient id="channel-background" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#8C68FF" />
+      <stop offset="55%" stop-color="#6044CF" />
+      <stop offset="100%" stop-color="#3B2AA6" />
+    </linearGradient>
+    <linearGradient id="dial-ceramic-depth" x1="15%" y1="10%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#FFF9F0" />
+      <stop offset="55%" stop-color="#F3EEFF" />
+      <stop offset="100%" stop-color="#E5DBFF" />
+    </linearGradient>
+    <linearGradient id="dial-handle-depth" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF9F0" />
+      <stop offset="100%" stop-color="#E3D6FF" />
+    </linearGradient>
+    <linearGradient id="dial-crema-halo" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9C7BFF" />
+      <stop offset="55%" stop-color="#7052E0" />
+      <stop offset="100%" stop-color="#5138BE" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(4, 4) scale(0.1015625)">
+    <rect width="1024" height="1024" rx="228" fill="url(#channel-background)" />
+  <g>
+    <path d="M 684 506 C 814 502, 820 662, 646 676" fill="none" stroke="#BFA9F5" stroke-width="68" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 224 446 C 224 662, 318 802, 478 802 C 638 802, 732 662, 732 446 Z" fill="#BFA9F5" />
+    <ellipse cx="478" cy="446" rx="254" ry="158" fill="#E3D6FF" />
+    <ellipse cx="478" cy="450" rx="200" ry="120" fill="#24174A" />
+    <g transform="translate(478, 452) scale(0.95, 0.58)">
+      <path d="M -111.4 78.0 A 136 136 0 1 1 111.4 78.0" fill="none" stroke="#FFF9F0" stroke-width="44" stroke-linecap="round" />
+      <g transform="rotate(-30)">
+        <line x1="0" y1="0" x2="112" y2="0" stroke="#FFF9F0" stroke-width="52" stroke-linecap="round" />
+      </g>
+      <circle cx="0" cy="0" r="44" fill="#FFF9F0" />
+    </g>
+  </g>
+  </g>
+  <g transform="translate(132, 10.88) scale(0.94)">
+    <path d="M 4 14 H 30 C 50.5 14 64 27.5 64 49 C 64 70.5 50.5 84 30 84 H 4 Z M 19 28 V 70 H 29 C 41.5 70 48.5 61.5 48.5 49 C 48.5 36.5 41.5 28 29 28 Z" fill="#292B2D" fill-rule="evenodd" class="wordmark-outlined-path" />
+    <path d="M 83.5 10 A 8.5 8.5 0 1 0 83.5 27 A 8.5 8.5 0 1 0 83.5 10 Z M 76 34 H 91 V 84 H 76 Z" fill="#292B2D" fill-rule="evenodd" class="wordmark-outlined-path" />
+    <path d="M 105 46.5 C 107.5 37 116.5 32.5 129.5 32.5 C 145.5 32.5 154.5 40.5 154.5 55 V 84 H 141.5 V 78.2 C 137.5 83 131 85.5 122.5 85.5 C 109.5 85.5 102 79 102 69 C 102 58.5 110 53.5 125.5 52.8 L 140 52.2 V 51.5 C 140 46.5 136 44 129 44 C 122.5 44 119 46 117.8 49.5 Z M 140 61.5 L 127.5 62.2 C 119.5 62.6 116 65 116 68.8 C 116 73 120 75.5 126.5 75.5 C 134 75.5 140 71.5 140 65.5 Z" fill="#292B2D" fill-rule="evenodd" class="wordmark-outlined-path" />
+    <path d="M 167 11 H 182 V 84 H 167 Z" fill="#292B2D" fill-rule="evenodd" class="wordmark-outlined-path" />
+  </g>
+</svg>

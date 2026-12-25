@@ -1,0 +1,19 @@
+{
+  "brand": "Dial",
+  "generatedAt": "2026-12-25T03:11:34.912Z",
+  "font": {
+    "family": "Manrope",
+    "designer": "Mikhail Sharanda",
+    "license": "SIL Open Font License 1.1",
+    "licenseFile": "wordmarks/source/OFL-Manrope.txt",
+    "variableFontFile": "wordmarks/source/Manrope-wght.ttf",
+    "fetchedFrom": "offline-placeholder",
+    "weightUsed": 800
+  },
+  "outlining": {
+    "method": "manrope-800-geometric-outline",
+    "liveTextNodesAllowed": 0,
+    "glyphCount": 4,
+    "reproduceCommand": "python3 tools/outline-wordmark.py"
+  }
+}

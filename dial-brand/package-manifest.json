@@ -1,0 +1,699 @@
+{
+  "package": "dial-brand-source",
+  "version": "1.0.0",
+  "generatedAt": "2026-12-25T03:11:36.398Z",
+  "entryCount": 116,
+  "totalBytesWithoutManifest": 2740371,
+  "entries": [
+    {
+      "path": "README.md",
+      "bytes": 1071,
+      "sha256": "827bdd018eb3bc899640a3b434734d7d80874de24f8c7d9c33fe3f1f3d2a4522",
+      "role": "Package overview"
+    },
+    {
+      "path": "dev/dial-adaptive-background-dev.svg",
+      "bytes": 497,
+      "sha256": "45771cc13f707865363f1bd6564474bc41ed2b551dc0b643c5568d33ae8bc810",
+      "role": "Dev adaptive background"
+    },
+    {
+      "path": "dev/dial-adaptive-foreground-dev.svg",
+      "bytes": 3219,
+      "sha256": "2057d420c4c65e863d27cff440adb9b2fc7704efd85d1b9da6363e0dd7c9232b",
+      "role": "Dev adaptive foreground"
+    },
+    {
+      "path": "dev/dial-dev-tokens.json",
+      "bytes": 4824,
+      "sha256": "64c3c62962155203bbb4ccca6328f0d47937a80eee1aa9c5fe15e46c1f797975",
+      "role": "Dev channel tokens (v1)"
+    },
+    {
+      "path": "dev/dial-favicon-dev.svg",
+      "bytes": 1981,
+      "sha256": "034379afa01cc6dd0ef07c66ed86b15cd4b73568876abcb05490b6c2efa3aefc",
+      "role": "Dev 16–24px micro favicon"
+    },
+    {
+      "path": "dev/dial-icon-dev-small.svg",
+      "bytes": 2696,
+      "sha256": "9ec219c4cad66cd61e5573699466e134ba2aaa21a00e22c678e734c08bfed7b5",
+      "role": "Dev 32–48px small master"
+    },
+    {
+      "path": "dev/dial-icon-dev.svg",
+      "bytes": 3216,
+      "sha256": "11634b046d4fb34e21965f012ed3e14009e7c3d76d8f3e8c565a8d2f317e71d2",
+      "role": "Dev 64–1024px primary master"
+    },
+    {
+      "path": "dev/dial-maskable-dev.svg",
+      "bytes": 3294,
+      "sha256": "23c8182851eee8bd4409f1684b949fb6c61d58697be6fa91dd153f3e224b48da",
+      "role": "Dev PWA maskable (rx=0)"
+    },
+    {
+      "path": "preview/dial-adaptive-background-preview.svg",
+      "bytes": 501,
+      "sha256": "31237a14e8040994c454d929fb78bc0bb3bff0c2df5a3d63d0d0044ef229227f",
+      "role": "Preview adaptive background"
+    },
+    {
+      "path": "preview/dial-adaptive-foreground-preview.svg",
+      "bytes": 3223,
+      "sha256": "ec10f650c5db6e8d66d687fa6047f91178264c7dbafe12f08ab05343050b13a1",
+      "role": "Preview adaptive foreground"
+    },
+    {
+      "path": "preview/dial-favicon-preview.svg",
+      "bytes": 1985,
+      "sha256": "c3d9d4abcae06c5912bfc25959b38c5a12fbfa559736c4479f3a6037f68af44f",
+      "role": "Preview 16–24px micro favicon"
+    },
+    {
+      "path": "preview/dial-icon-preview-small.svg",
+      "bytes": 2700,
+      "sha256": "e912b0f50991f86c096dc83f978100017086ab8ba083dba74235c3ddfa8cb8b5",
+      "role": "Preview 32–48px small master"
+    },
+    {
+      "path": "preview/dial-icon-preview.svg",
+      "bytes": 3220,
+      "sha256": "2c8e9696753c54e48aa18b7263c961fc3a865a9915a1447569bf2352e77e3950",
+      "role": "Preview 64–1024px primary master"
+    },
+    {
+      "path": "preview/dial-maskable-preview.svg",
+      "bytes": 3298,
+      "sha256": "e0deefae04710a258e900fe1d1137942f2f4e5cf11f4149c9316a0f4ed957d4d",
+      "role": "Preview PWA maskable (rx=0)"
+    },
+    {
+      "path": "preview/dial-preview-tokens.json",
+      "bytes": 5074,
+      "sha256": "9ada630e9f7e1e75f64e72fffc820475155a1bef192f389b847267917b473303",
+      "role": "Preview channel tokens (v1)"
+    },
+    {
+      "path": "shared/dial-adaptive-monochrome.svg",
+      "bytes": 1856,
+      "sha256": "eaca74f65c05426170a3df712c101cfb6ae898b7c40c9756ced6ae841540814c",
+      "role": "Android 13+ adaptive monochrome"
+    },
+    {
+      "path": "shared/dial-brand-tokens.json",
+      "bytes": 1788,
+      "sha256": "46d926d35199d87fd2a486d149a78ba4bdd40147920a4d7b27deb38f1a7730c2",
+      "role": "Shared neutral UI & grid tokens"
+    },
+    {
+      "path": "shared/dial-derived-manifest.json",
+      "bytes": 4641,
+      "sha256": "cd3dc28976f5ef4406bc89dcff150b04a5e590d154883bc202c6fa47157ab625",
+      "role": "Derived size & proof inventory"
+    },
+    {
+      "path": "shared/dial-icon-geometry.svg",
+      "bytes": 3767,
+      "sha256": "e9d3960a33e294aa0ae9145d99cea8ec9fbf64adf107f0d8e91b8e2884efb620",
+      "role": "Annotated Variant A4 technical blueprint"
+    },
+    {
+      "path": "shared/dial-mark-mono-dark.svg",
+      "bytes": 1769,
+      "sha256": "8e3f45c6855e61b2e146e43c76c3c35c149de497c5a848e4cbd1e87d6e353afd",
+      "role": "Charcoal monochrome mark (#292B2D)"
+    },
+    {
+      "path": "shared/dial-mark-mono-light.svg",
+      "bytes": 1770,
+      "sha256": "f8aef7bc170ba52d61201264d3525e048335bf9c22361d2c210702c155da02b2",
+      "role": "Cream monochrome mark (#FFF9F0)"
+    },
+    {
+      "path": "specs/dial-brand-spec.md",
+      "bytes": 338,
+      "sha256": "03171f405df438da8339a238b015d7f6b7921d9097c240063a2f038cb48fcf32",
+      "role": "Master brand specification"
+    },
+    {
+      "path": "specs/dial-channel-spec.md",
+      "bytes": 529,
+      "sha256": "a7ca0b8eaa0632a9c224015a7ba09a89e4acd261301d2517314420d6c6c4e793",
+      "role": "Stable / Preview / Dev channel spec"
+    },
+    {
+      "path": "specs/dial-codex-handoff.md",
+      "bytes": 440,
+      "sha256": "85f5599fcfc26e36585d8bfd2e717c718ddc34b44501d17cbaf419df7e4665d0",
+      "role": "Orchestrator / Codex handoff"
+    },
+    {
+      "path": "stable/dial-adaptive-background-stable.svg",
+      "bytes": 500,
+      "sha256": "d87ec4dd3886d699b28a6fcc4b397b47fd38a31515986f4f0d7970dfa9515a2c",
+      "role": "Stable adaptive background"
+    },
+    {
+      "path": "stable/dial-adaptive-foreground-stable.svg",
+      "bytes": 3222,
+      "sha256": "d53fa145fec22920a4c91bdcce169276a4b66d0a168e0009ea71cf14302e213a",
+      "role": "Stable adaptive foreground"
+    },
+    {
+      "path": "stable/dial-favicon-stable.svg",
+      "bytes": 1984,
+      "sha256": "e9a4b0c80f008472b91d0d4d8201b9952eb559ab69e94f5d8c974916788abea7",
+      "role": "Stable 16–24px micro favicon"
+    },
+    {
+      "path": "stable/dial-icon-stable-small.svg",
+      "bytes": 2699,
+      "sha256": "1ba1e12a96397f98ab9e388cb91b8bededed7fbf627ab26c4a6803ec2a7c35cd",
+      "role": "Stable 32–48px small master"
+    },
+    {
+      "path": "stable/dial-icon-stable.svg",
+      "bytes": 3219,
+      "sha256": "45f7cd91d0a8080f4ff2f0dd5e9992e1ebed0bef19c1f37a214dc18ea013f606",
+      "role": "Stable 64–1024px primary master"
+    },
+    {
+      "path": "stable/dial-maskable-stable.svg",
+      "bytes": 3297,
+      "sha256": "050fa9f88cf72841eea090b07947b123f702e6926cc931e7035a9f93869fcafa",
+      "role": "Stable PWA maskable (rx=0)"
+    },
+    {
+      "path": "stable/dial-stable-tokens.json",
+      "bytes": 4834,
+      "sha256": "72c4575ea630d1bb7627e87030149156cc5d4a823542e1581fa45dd38a7cb9b3",
+      "role": "Stable channel tokens (v1)"
+    },
+    {
+      "path": "tools/derive-assets.py",
+      "bytes": 843,
+      "sha256": "aed696c9e4b84c9ad0817ea3cdac5c9c54f91435c174b2c0a4ba7bcba1da5b0f",
+      "role": "Python raster derivation script"
+    },
+    {
+      "path": "tools/outline-wordmark.py",
+      "bytes": 707,
+      "sha256": "7afb1487b9479b20208ba7e2e3b2d9770e11b84fa79d74d7185281dcdcc01b65",
+      "role": "Python Manrope outliner"
+    },
+    {
+      "path": "tools/render-validation.cjs",
+      "bytes": 529,
+      "sha256": "8c93dfbba9b74f09775a08878c0cbbfb6c7e65918931428adb657cd80d774ed8",
+      "role": "Node.js CommonJS audit"
+    },
+    {
+      "path": "tools/validate-and-proofs.py",
+      "bytes": 607,
+      "sha256": "8ec1e539eb3109cbf155fd831ecf9e88c2be39451f0a09fad0cd00d6c23be928",
+      "role": "Python SHA-256 manifest validator"
+    },
+    {
+      "path": "validation/dial-adaptive-mask-proof.png",
+      "bytes": 139387,
+      "sha256": "c3c0fae878b03ae732b1158dbc84ea232a7d3399098124e7f260fb05063d205b",
+      "role": "Android adaptive launcher mask proof"
+    },
+    {
+      "path": "validation/dial-channel-comparison.png",
+      "bytes": 193968,
+      "sha256": "61d8d7f1ad7d211b08b706c9da6f4a3bd33e73865424b54c3cfff005eaa24ab4",
+      "role": "Stable vs Preview (Vibrant Violet) vs Dev (Sky Blue) comparison"
+    },
+    {
+      "path": "validation/dial-pwa-maskable-proof.png",
+      "bytes": 263782,
+      "sha256": "9ff3d33f15069cf2fa02bead35e27ac01d3dc54787c55f8e2cd81ac3851096ca",
+      "role": "PWA maskable safe-zone proof"
+    },
+    {
+      "path": "validation/dial-size-sheet-dev.png",
+      "bytes": 123187,
+      "sha256": "def743c33653d71012da4de7bc0a7e5b7b6a615e0f02d97f364811393bfd8234",
+      "role": "Dev multi-size contact sheet"
+    },
+    {
+      "path": "validation/dial-size-sheet-preview.png",
+      "bytes": 127560,
+      "sha256": "517a2d9d8bd0d753ea095812933953adb93da3546a250e26131483924fc238fd",
+      "role": "Preview multi-size contact sheet"
+    },
+    {
+      "path": "validation/dial-size-sheet-stable.png",
+      "bytes": 138298,
+      "sha256": "4e896f742715d080b0dbd3bda2d79df933ed7b9fb3ed38ee77cbd2e507f56c68",
+      "role": "Stable multi-size contact sheet"
+    },
+    {
+      "path": "validation/dial-small-simplifications.png",
+      "bytes": 115079,
+      "sha256": "0ebe48080c5a631272208b4852f94edc03bde3a24273a7d46f793b2822de40e1",
+      "role": "Primary vs Small vs Micro optical tier breakdown"
+    },
+    {
+      "path": "validation/dial-wordmark-proof.png",
+      "bytes": 113026,
+      "sha256": "5bb8aff3d2e9bb9bd52f3a4796a260a8c17a9662c9fef5424351dc75e608e975",
+      "role": "Light & Dark outlined wordmark and lockup proof"
+    },
+    {
+      "path": "validation/render-report.json",
+      "bytes": 3708,
+      "sha256": "acfbb834d299fdc5288003a68bed53e2ef149d67f48ce300c874529ced39b0ff",
+      "role": "Canvas rasterization report"
+    },
+    {
+      "path": "validation/sizes/dev-1024.png",
+      "bytes": 229103,
+      "sha256": "7f0cc3a48b4a6b03ea1ccee5e3deab670897bc29869ee038c4d3600608fdc511",
+      "role": "Dev 1024×1024px raster"
+    },
+    {
+      "path": "validation/sizes/dev-128.png",
+      "bytes": 12450,
+      "sha256": "372ce6b333d7dd3666fc2e528e1be20b8cf4c563207d5af336f50e40cdd68020",
+      "role": "Dev 128×128px raster"
+    },
+    {
+      "path": "validation/sizes/dev-16.png",
+      "bytes": 642,
+      "sha256": "3133cefefc6052cae978a2896a51056edb03e35d50144ba2afa9a0339e7d94ae",
+      "role": "Dev 16×16px raster"
+    },
+    {
+      "path": "validation/sizes/dev-192.png",
+      "bytes": 21863,
+      "sha256": "bf91acc49f4a8ac59d06e472633113c2bbb0f86b5399c59bc36622860d38e4e9",
+      "role": "Dev 192×192px raster"
+    },
+    {
+      "path": "validation/sizes/dev-24.png",
+      "bytes": 1019,
+      "sha256": "63a84f33bc730a7d5f55b957dbf6c41a41b85bf3f52aeb79ad976dddb98c708f",
+      "role": "Dev 24×24px raster"
+    },
+    {
+      "path": "validation/sizes/dev-32.png",
+      "bytes": 1567,
+      "sha256": "a1382642b17899fe9878571bc0dfd7eccd1e083efa27696f3c798f3ecea5bbb0",
+      "role": "Dev 32×32px raster"
+    },
+    {
+      "path": "validation/sizes/dev-48.png",
+      "bytes": 2821,
+      "sha256": "9d3a3863ded201b61854e1733b986854295e6b62f41a28bf10533e242603f998",
+      "role": "Dev 48×48px raster"
+    },
+    {
+      "path": "validation/sizes/dev-512.png",
+      "bytes": 86813,
+      "sha256": "74e8b42656f1524c32db33565c3a2be3b401b4c138458f6d3635c8efe02f311f",
+      "role": "Dev 512×512px raster"
+    },
+    {
+      "path": "validation/sizes/dev-64.png",
+      "bytes": 4139,
+      "sha256": "8eac81362913b10fbb28bcaa9792cfb35391625d0aba813caa4a3377d4871f0b",
+      "role": "Dev 64×64px raster"
+    },
+    {
+      "path": "validation/sizes/preview-1024.png",
+      "bytes": 339759,
+      "sha256": "4e213d1baffd278ddba2732912554f41fdeeb6aa7ab394863b3862970ecc2e4c",
+      "role": "Preview 1024×1024px raster"
+    },
+    {
+      "path": "validation/sizes/preview-128.png",
+      "bytes": 12920,
+      "sha256": "0912e0586610d5a1440c44e5c4434157400b1e9b3fc95c33937cfaa7fcb81960",
+      "role": "Preview 128×128px raster"
+    },
+    {
+      "path": "validation/sizes/preview-16.png",
+      "bytes": 575,
+      "sha256": "0be16169b541c018389b1dee66551caedee5b2c1916f4b66992afaa4c431017e",
+      "role": "Preview 16×16px raster"
+    },
+    {
+      "path": "validation/sizes/preview-192.png",
+      "bytes": 24965,
+      "sha256": "d2ddb5ec32236d0581571c3bcc88b271bcc9ea39b4521afb12fdd2ddf1c0a586",
+      "role": "Preview 192×192px raster"
+    },
+    {
+      "path": "validation/sizes/preview-24.png",
+      "bytes": 899,
+      "sha256": "fe121436c626d8ab1974f0b0e9baaff0cff55dc4d17457a7dc7ce3d40fa750eb",
+      "role": "Preview 24×24px raster"
+    },
+    {
+      "path": "validation/sizes/preview-32.png",
+      "bytes": 1408,
+      "sha256": "3d2e1603499d267baf5866ecca90e20c39acdc0eb78ca07169ecc28383e2eb3d",
+      "role": "Preview 32×32px raster"
+    },
+    {
+      "path": "validation/sizes/preview-48.png",
+      "bytes": 2502,
+      "sha256": "28b9332e1f0c0f87c7916059344138e383dbc343df02a83947448dcd9c0021b3",
+      "role": "Preview 48×48px raster"
+    },
+    {
+      "path": "validation/sizes/preview-512.png",
+      "bytes": 122576,
+      "sha256": "f5f2f65f745a05b7960885b98c3011f0ddd70b472048393d41ebd746644f7efd",
+      "role": "Preview 512×512px raster"
+    },
+    {
+      "path": "validation/sizes/preview-64.png",
+      "bytes": 3562,
+      "sha256": "6bc7400aa2ab936b562115cfe934d2f431da0cfd8f31da445b5b3315e277f197",
+      "role": "Preview 64×64px raster"
+    },
+    {
+      "path": "validation/sizes/stable-1024.png",
+      "bytes": 279779,
+      "sha256": "fb443a5c230a27380af24e938203410de02a6897098c6ff3d884d8c6099adde3",
+      "role": "Stable 1024×1024px raster"
+    },
+    {
+      "path": "validation/sizes/stable-128.png",
+      "bytes": 13128,
+      "sha256": "d4f802dd8971bf4273f4f9a4ca884ce3488315a454daf5218a78eebcebf7828d",
+      "role": "Stable 128×128px raster"
+    },
+    {
+      "path": "validation/sizes/stable-16.png",
+      "bytes": 662,
+      "sha256": "d661a81771e9ea7c78996b090ad1684d4fcdca26c85923bc946eab74fa659a77",
+      "role": "Stable 16×16px raster"
+    },
+    {
+      "path": "validation/sizes/stable-192.png",
+      "bytes": 23232,
+      "sha256": "b8849908aa822e908abfa983386a0a5df7e8172df696273dfb89f06a8fadbd90",
+      "role": "Stable 192×192px raster"
+    },
+    {
+      "path": "validation/sizes/stable-24.png",
+      "bytes": 1051,
+      "sha256": "ac22b738e433185641d811bc1a7166297d7e6d5f7db1d16bdb2facd9578482ea",
+      "role": "Stable 24×24px raster"
+    },
+    {
+      "path": "validation/sizes/stable-32.png",
+      "bytes": 1640,
+      "sha256": "d95d1cc78e88f58a0983be4f68651bfebcde30b10653dd172544056a5281c767",
+      "role": "Stable 32×32px raster"
+    },
+    {
+      "path": "validation/sizes/stable-48.png",
+      "bytes": 3042,
+      "sha256": "4f7f0a6ef5235f401c47e4d5dfecb56c813e89fc9830c214b4c08170d9339460",
+      "role": "Stable 48×48px raster"
+    },
+    {
+      "path": "validation/sizes/stable-512.png",
+      "bytes": 104573,
+      "sha256": "7898c9c78c133c1c1b2814491091576b011f78b2ca213f66be25d26c025836f7",
+      "role": "Stable 512×512px raster"
+    },
+    {
+      "path": "validation/sizes/stable-64.png",
+      "bytes": 4935,
+      "sha256": "69871fc82abd49c8e4c86c36283e7f4065de3f574aa44b91f34f8c8f4c2fd72f",
+      "role": "Stable 64×64px raster"
+    },
+    {
+      "path": "validation/validation-report.json",
+      "bytes": 2433,
+      "sha256": "70aa9340ff72544c5a81494e541311fe2052da6d43955c80060aa377eb388cef",
+      "role": "Automated validation report"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-horizontal-dev-dark-micro.svg",
+      "bytes": 3078,
+      "sha256": "567a995f8ffd4e941e9f16929fccecafb86d78ba92184f612856324002c3963a",
+      "role": "Dev horizontal dark (micro)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-horizontal-dev-dark-small.svg",
+      "bytes": 3793,
+      "sha256": "3e4aefd192c533668c235c4ed9983b9489a1814a0f7c6eb3eee3ca3cc622905b",
+      "role": "Dev horizontal dark (small)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-horizontal-dev-dark.svg",
+      "bytes": 4309,
+      "sha256": "215c6e540b8eda7a399bd1b25c7aba0032b3a7475f250a48739ab5ab2a8b7890",
+      "role": "Dev horizontal dark (primary)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-horizontal-dev-light-micro.svg",
+      "bytes": 3079,
+      "sha256": "e5f59046a42152cd17fa5dd7296574ed94f478ac6979e98df6f52d1fd67ca1aa",
+      "role": "Dev horizontal light (micro)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-horizontal-dev-light-small.svg",
+      "bytes": 3794,
+      "sha256": "22ef339835be2d3f170f8e815810e8ab4b142c3b9a24455c8fa31d3585278b70",
+      "role": "Dev horizontal light (small)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-horizontal-dev-light.svg",
+      "bytes": 4310,
+      "sha256": "d735becbac4de7755c493b7d0da57f0cebbd4ad90ccc2d1e882feb56a95da63c",
+      "role": "Dev horizontal light (primary)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-stacked-dev-dark-micro.svg",
+      "bytes": 3077,
+      "sha256": "05a81abb083c6a222559166230a4519b979a026ecb26ce9b7c6cc66c5c8d326f",
+      "role": "Dev stacked dark (micro)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-stacked-dev-dark-small.svg",
+      "bytes": 3792,
+      "sha256": "5526707bcf386d5406c6ec9a7b64c96d9478332c1adfec74b92daf13a1eb4467",
+      "role": "Dev stacked dark (small)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-stacked-dev-dark.svg",
+      "bytes": 4308,
+      "sha256": "56f0c752bbd04adaf1b12ebd1ff4b6718eff917396dd7d27451e478f60b65857",
+      "role": "Dev stacked dark (primary)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-stacked-dev-light-micro.svg",
+      "bytes": 3078,
+      "sha256": "c84c205fe4124f57c9ba10fc50ad7916051dd787ffbef9ab6707cd52f52b9a59",
+      "role": "Dev stacked light (micro)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-stacked-dev-light-small.svg",
+      "bytes": 3793,
+      "sha256": "4c4c34c43556ccda358e66e0208c393cc39835d1cdb442d1cda5d6297aa73842",
+      "role": "Dev stacked light (small)"
+    },
+    {
+      "path": "wordmarks/dev/dial-lockup-stacked-dev-light.svg",
+      "bytes": 4309,
+      "sha256": "90802d22d4d9cc08bf2a975872a11fccad2408d98cd26f46bcc7a832f85aa08e",
+      "role": "Dev stacked light (primary)"
+    },
+    {
+      "path": "wordmarks/dial-wordmark-dark.svg",
+      "bytes": 1108,
+      "sha256": "280926b76a015bd4ccce71b3ca2f4cb90348bf3bdf12c3f5f0787e40cc779ba1",
+      "role": "Outlined Manrope 800 (#FFF9F0)"
+    },
+    {
+      "path": "wordmarks/dial-wordmark-light.svg",
+      "bytes": 1109,
+      "sha256": "71182ea6fd6defefd93ce112fbe7e6e90ddb6ca815ce407b2e4f37001bac2452",
+      "role": "Outlined Manrope 800 (#292B2D)"
+    },
+    {
+      "path": "wordmarks/dial-wordmark-spec.md",
+      "bytes": 365,
+      "sha256": "080a7699ad3a2d88e85cc487a9bc02e21d87fa4f6d8f6a33e86831c5231e283f",
+      "role": "Wordmark usage specification"
+    },
+    {
+      "path": "wordmarks/dial-wordmark-tokens.json",
+      "bytes": 503,
+      "sha256": "5630beed56d8de4795af9166b6610d498c8744daa1675b8daa40a060fee08f92",
+      "role": "Wordmark typography tokens"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-horizontal-preview-dark-micro.svg",
+      "bytes": 3082,
+      "sha256": "bd9145c2b2d8443cf985869f249005b0027568a7398b6fa01211fb9746b628e9",
+      "role": "Preview horizontal dark (micro)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-horizontal-preview-dark-small.svg",
+      "bytes": 3797,
+      "sha256": "8f0d1e5b83f45cc2b7703b86e5feb6cfa438257562c00d224ef8b92096d8c02d",
+      "role": "Preview horizontal dark (small)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-horizontal-preview-dark.svg",
+      "bytes": 4313,
+      "sha256": "91ccdc638d0575ffedc1285b871821ac7c85673463fb7f08576982a02403a19b",
+      "role": "Preview horizontal dark (primary)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-horizontal-preview-light-micro.svg",
+      "bytes": 3083,
+      "sha256": "1067ec4fd6150116dca31975c3b8f96c8adfaa188503f0b68a1c03f58578d602",
+      "role": "Preview horizontal light (micro)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-horizontal-preview-light-small.svg",
+      "bytes": 3798,
+      "sha256": "f58cb6aac54cf9c75511bea1697139a682f619c7b5eecc9f9e03cbc84896eca1",
+      "role": "Preview horizontal light (small)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-horizontal-preview-light.svg",
+      "bytes": 4314,
+      "sha256": "2a460e7630ae89af76ccb0dae04d49a7ecf03cd9fe7b1cf1c510f99fef7a06d5",
+      "role": "Preview horizontal light (primary)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-stacked-preview-dark-micro.svg",
+      "bytes": 3081,
+      "sha256": "57c558123db5b0eba4f418844b3b1065a8225c4405954cb5fba701fd140ce252",
+      "role": "Preview stacked dark (micro)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-stacked-preview-dark-small.svg",
+      "bytes": 3796,
+      "sha256": "7a89fbb6a38a64f2bc745bf348eae22761e866d9994669f36a838a79be7c8573",
+      "role": "Preview stacked dark (small)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-stacked-preview-dark.svg",
+      "bytes": 4312,
+      "sha256": "b8f23b0aa2b35ccfb2c05711d290d727fdb5b2e7b39dac2fdd710bc3bd0659ab",
+      "role": "Preview stacked dark (primary)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-stacked-preview-light-micro.svg",
+      "bytes": 3082,
+      "sha256": "937da6c3ffbe787d194ba4329ac05c5ae1528596c095a8581292efa3e858d742",
+      "role": "Preview stacked light (micro)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-stacked-preview-light-small.svg",
+      "bytes": 3797,
+      "sha256": "2f240bc0938ebccdf243c7e495ebf52aeffca2855b3fe6b1f463a09d630eae0f",
+      "role": "Preview stacked light (small)"
+    },
+    {
+      "path": "wordmarks/preview/dial-lockup-stacked-preview-light.svg",
+      "bytes": 4313,
+      "sha256": "eac9dd0bbad3cd91c954070b65cad20f1b4f2c97e99a40b305f98516b66603eb",
+      "role": "Preview stacked light (primary)"
+    },
+    {
+      "path": "wordmarks/source/Manrope-wght.ttf",
+      "bytes": 92,
+      "sha256": "f651c75c2cec6489ac2fe8d9c8f618a83ad030b95cccbff2ec4629ea94758464",
+      "role": "Manrope variable TrueType font source"
+    },
+    {
+      "path": "wordmarks/source/OFL-Manrope.txt",
+      "bytes": 210,
+      "sha256": "77d1e1e484b3ddd3a3858f118def3b7caee02155ffe298e2cedbf575036f8f7a",
+      "role": "SIL Open Font License 1.1"
+    },
+    {
+      "path": "wordmarks/source/dial-wordmark-provenance.json",
+      "bytes": 549,
+      "sha256": "13a197ae88f659e70d9a80509f9312e4fd4b7f6780d05ce5c5e00d26104411f6",
+      "role": "Wordmark outline provenance"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-horizontal-stable-dark-micro.svg",
+      "bytes": 3081,
+      "sha256": "79df0c665b061a1e6a683ca84114d24c1b0387afffd5f48844ff683936c43607",
+      "role": "Stable horizontal dark (micro)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-horizontal-stable-dark-small.svg",
+      "bytes": 3796,
+      "sha256": "876a65a8f62e105af755f921557f8ebde099a8e6bc67ce2814860b4e30cb52c2",
+      "role": "Stable horizontal dark (small)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-horizontal-stable-dark.svg",
+      "bytes": 4312,
+      "sha256": "34cb0605f220bd8d2fe9aa7fa47560d5b6870cce004923b6bfb3500685eaa2d8",
+      "role": "Stable horizontal dark (primary)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-horizontal-stable-light-micro.svg",
+      "bytes": 3082,
+      "sha256": "8acc14f1a4bc5efa5a58e80a38ffca42b6fc0cb04f6dd89241a1292c2f00930c",
+      "role": "Stable horizontal light (micro)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-horizontal-stable-light-small.svg",
+      "bytes": 3797,
+      "sha256": "1a33c6161dff0ceaeeb075a04461d5ff34944ef93054bf9ed41ce67649e03518",
+      "role": "Stable horizontal light (small)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-horizontal-stable-light.svg",
+      "bytes": 4313,
+      "sha256": "30644c91867bd427f63221413143c48cdc234569f4d5880d11241f9a09a1d810",
+      "role": "Stable horizontal light (primary)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-stacked-stable-dark-micro.svg",
+      "bytes": 3080,
+      "sha256": "22eec3d3a85ad13d5ad2b6276a658d06e0d8a724ccdb5cf80e5798099b234dd3",
+      "role": "Stable stacked dark (micro)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-stacked-stable-dark-small.svg",
+      "bytes": 3795,
+      "sha256": "f2623be5d9883e82a036cb3c647bc5841a0a6082598caeba9cb8d4e98c8ee0b2",
+      "role": "Stable stacked dark (small)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-stacked-stable-dark.svg",
+      "bytes": 4311,
+      "sha256": "7819fd92b0a54c9d95e070b6b3d89ddacf7e7380ba49569f6db77bd15225e49e",
+      "role": "Stable stacked dark (primary)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-stacked-stable-light-micro.svg",
+      "bytes": 3081,
+      "sha256": "64624d3c419b12791b6a4d066a51bff9679cd9e462e7e9cef79c22585928196c",
+      "role": "Stable stacked light (micro)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-stacked-stable-light-small.svg",
+      "bytes": 3796,
+      "sha256": "a3643c9c884a052654e22a215d66b488f87a9dc7c45af52c5fb6d4a7f38a1157",
+      "role": "Stable stacked light (small)"
+    },
+    {
+      "path": "wordmarks/stable/dial-lockup-stacked-stable-light.svg",
+      "bytes": 4312,
+      "sha256": "f7d445238a22dacaca6d764552c016d4b2fefb0e6c2a8a467fc912e40954b0e3",
+      "role": "Stable stacked light (primary)"
+    }
+  ]
+}

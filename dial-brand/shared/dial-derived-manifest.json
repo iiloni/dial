@@ -1,0 +1,178 @@
+{
+  "brand": "Dial",
+  "version": "1.0.0",
+  "opticalCutoffs": {
+    "microMaxPx": 24,
+    "smallMaxPx": 48,
+    "primaryMinPx": 64
+  },
+  "channels": [
+    "stable",
+    "preview",
+    "dev"
+  ],
+  "sizeLadderPx": [
+    16,
+    24,
+    32,
+    48,
+    64,
+    128,
+    192,
+    512,
+    1024
+  ],
+  "derivedSizes": {
+    "stable": [
+      {
+        "size": 16,
+        "file": "validation/sizes/stable-16.png",
+        "opticalSource": "stable/dial-favicon-stable.svg"
+      },
+      {
+        "size": 24,
+        "file": "validation/sizes/stable-24.png",
+        "opticalSource": "stable/dial-favicon-stable.svg"
+      },
+      {
+        "size": 32,
+        "file": "validation/sizes/stable-32.png",
+        "opticalSource": "stable/dial-icon-stable-small.svg"
+      },
+      {
+        "size": 48,
+        "file": "validation/sizes/stable-48.png",
+        "opticalSource": "stable/dial-icon-stable-small.svg"
+      },
+      {
+        "size": 64,
+        "file": "validation/sizes/stable-64.png",
+        "opticalSource": "stable/dial-icon-stable.svg"
+      },
+      {
+        "size": 128,
+        "file": "validation/sizes/stable-128.png",
+        "opticalSource": "stable/dial-icon-stable.svg"
+      },
+      {
+        "size": 192,
+        "file": "validation/sizes/stable-192.png",
+        "opticalSource": "stable/dial-icon-stable.svg"
+      },
+      {
+        "size": 512,
+        "file": "validation/sizes/stable-512.png",
+        "opticalSource": "stable/dial-icon-stable.svg"
+      },
+      {
+        "size": 1024,
+        "file": "validation/sizes/stable-1024.png",
+        "opticalSource": "stable/dial-icon-stable.svg"
+      }
+    ],
+    "preview": [
+      {
+        "size": 16,
+        "file": "validation/sizes/preview-16.png",
+        "opticalSource": "preview/dial-favicon-preview.svg"
+      },
+      {
+        "size": 24,
+        "file": "validation/sizes/preview-24.png",
+        "opticalSource": "preview/dial-favicon-preview.svg"
+      },
+      {
+        "size": 32,
+        "file": "validation/sizes/preview-32.png",
+        "opticalSource": "preview/dial-icon-preview-small.svg"
+      },
+      {
+        "size": 48,
+        "file": "validation/sizes/preview-48.png",
+        "opticalSource": "preview/dial-icon-preview-small.svg"
+      },
+      {
+        "size": 64,
+        "file": "validation/sizes/preview-64.png",
+        "opticalSource": "preview/dial-icon-preview.svg"
+      },
+      {
+        "size": 128,
+        "file": "validation/sizes/preview-128.png",
+        "opticalSource": "preview/dial-icon-preview.svg"
+      },
+      {
+        "size": 192,
+        "file": "validation/sizes/preview-192.png",
+        "opticalSource": "preview/dial-icon-preview.svg"
+      },
+      {
+        "size": 512,
+        "file": "validation/sizes/preview-512.png",
+        "opticalSource": "preview/dial-icon-preview.svg"
+      },
+      {
+        "size": 1024,
+        "file": "validation/sizes/preview-1024.png",
+        "opticalSource": "preview/dial-icon-preview.svg"
+      }
+    ],
+    "dev": [
+      {
+        "size": 16,
+        "file": "validation/sizes/dev-16.png",
+        "opticalSource": "dev/dial-favicon-dev.svg"
+      },
+      {
+        "size": 24,
+        "file": "validation/sizes/dev-24.png",
+        "opticalSource": "dev/dial-favicon-dev.svg"
+      },
+      {
+        "size": 32,
+        "file": "validation/sizes/dev-32.png",
+        "opticalSource": "dev/dial-icon-dev-small.svg"
+      },
+      {
+        "size": 48,
+        "file": "validation/sizes/dev-48.png",
+        "opticalSource": "dev/dial-icon-dev-small.svg"
+      },
+      {
+        "size": 64,
+        "file": "validation/sizes/dev-64.png",
+        "opticalSource": "dev/dial-icon-dev.svg"
+      },
+      {
+        "size": 128,
+        "file": "validation/sizes/dev-128.png",
+        "opticalSource": "dev/dial-icon-dev.svg"
+      },
+      {
+        "size": 192,
+        "file": "validation/sizes/dev-192.png",
+        "opticalSource": "dev/dial-icon-dev.svg"
+      },
+      {
+        "size": 512,
+        "file": "validation/sizes/dev-512.png",
+        "opticalSource": "dev/dial-icon-dev.svg"
+      },
+      {
+        "size": 1024,
+        "file": "validation/sizes/dev-1024.png",
+        "opticalSource": "dev/dial-icon-dev.svg"
+      }
+    ]
+  },
+  "validationProofs": [
+    "validation/dial-adaptive-mask-proof.png",
+    "validation/dial-channel-comparison.png",
+    "validation/dial-pwa-maskable-proof.png",
+    "validation/dial-size-sheet-stable.png",
+    "validation/dial-size-sheet-preview.png",
+    "validation/dial-size-sheet-dev.png",
+    "validation/dial-small-simplifications.png",
+    "validation/dial-wordmark-proof.png"
+  ]
+}

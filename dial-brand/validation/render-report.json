@@ -1,0 +1,190 @@
+{
+  "generatedAt": "2026-12-25T03:11:36.381Z",
+  "rasterCount": 27,
+  "proofSheetCount": 8,
+  "entries": [
+    {
+      "file": "validation/sizes/stable-16.png",
+      "sizePx": 16,
+      "ms": 15
+    },
+    {
+      "file": "validation/sizes/stable-24.png",
+      "sizePx": 24,
+      "ms": 8
+    },
+    {
+      "file": "validation/sizes/stable-32.png",
+      "sizePx": 32,
+      "ms": 7
+    },
+    {
+      "file": "validation/sizes/stable-48.png",
+      "sizePx": 48,
+      "ms": 6
+    },
+    {
+      "file": "validation/sizes/stable-64.png",
+      "sizePx": 64,
+      "ms": 6
+    },
+    {
+      "file": "validation/sizes/stable-128.png",
+      "sizePx": 128,
+      "ms": 23
+    },
+    {
+      "file": "validation/sizes/stable-192.png",
+      "sizePx": 192,
+      "ms": 17
+    },
+    {
+      "file": "validation/sizes/stable-512.png",
+      "sizePx": 512,
+      "ms": 38
+    },
+    {
+      "file": "validation/sizes/stable-1024.png",
+      "sizePx": 1024,
+      "ms": 271
+    },
+    {
+      "file": "validation/sizes/preview-16.png",
+      "sizePx": 16,
+      "ms": 9
+    },
+    {
+      "file": "validation/sizes/preview-24.png",
+      "sizePx": 24,
+      "ms": 6
+    },
+    {
+      "file": "validation/sizes/preview-32.png",
+      "sizePx": 32,
+      "ms": 7
+    },
+    {
+      "file": "validation/sizes/preview-48.png",
+      "sizePx": 48,
+      "ms": 6
+    },
+    {
+      "file": "validation/sizes/preview-64.png",
+      "sizePx": 64,
+      "ms": 7
+    },
+    {
+      "file": "validation/sizes/preview-128.png",
+      "sizePx": 128,
+      "ms": 19
+    },
+    {
+      "file": "validation/sizes/preview-192.png",
+      "sizePx": 192,
+      "ms": 15
+    },
+    {
+      "file": "validation/sizes/preview-512.png",
+      "sizePx": 512,
+      "ms": 41
+    },
+    {
+      "file": "validation/sizes/preview-1024.png",
+      "sizePx": 1024,
+      "ms": 116
+    },
+    {
+      "file": "validation/sizes/dev-16.png",
+      "sizePx": 16,
+      "ms": 9
+    },
+    {
+      "file": "validation/sizes/dev-24.png",
+      "sizePx": 24,
+      "ms": 7
+    },
+    {
+      "file": "validation/sizes/dev-32.png",
+      "sizePx": 32,
+      "ms": 7
+    },
+    {
+      "file": "validation/sizes/dev-48.png",
+      "sizePx": 48,
+      "ms": 7
+    },
+    {
+      "file": "validation/sizes/dev-64.png",
+      "sizePx": 64,
+      "ms": 7
+    },
+    {
+      "file": "validation/sizes/dev-128.png",
+      "sizePx": 128,
+      "ms": 12
+    },
+    {
+      "file": "validation/sizes/dev-192.png",
+      "sizePx": 192,
+      "ms": 15
+    },
+    {
+      "file": "validation/sizes/dev-512.png",
+      "sizePx": 512,
+      "ms": 36
+    },
+    {
+      "file": "validation/sizes/dev-1024.png",
+      "sizePx": 1024,
+      "ms": 109
+    },
+    {
+      "file": "validation/dial-channel-comparison.png",
+      "width": 1400,
+      "height": 760,
+      "ms": 116
+    },
+    {
+      "file": "validation/dial-adaptive-mask-proof.png",
+      "width": 1400,
+      "height": 660,
+      "ms": 68
+    },
+    {
+      "file": "validation/dial-pwa-maskable-proof.png",
+      "width": 1280,
+      "height": 620,
+      "ms": 78
+    },
+    {
+      "file": "validation/dial-small-simplifications.png",
+      "width": 1360,
+      "height": 600,
+      "ms": 55
+    },
+    {
+      "file": "validation/dial-wordmark-proof.png",
+      "width": 1400,
+      "height": 740,
+      "ms": 63
+    },
+    {
+      "file": "validation/dial-size-sheet-stable.png",
+      "width": 1400,
+      "height": 740,
+      "ms": 94
+    },
+    {
+      "file": "validation/dial-size-sheet-preview.png",
+      "width": 1400,
+      "height": 740,
+      "ms": 82
+    },
+    {
+      "file": "validation/dial-size-sheet-dev.png",
+      "width": 1400,
+      "height": 740,
+      "ms": 82
+    }
+  ]
+}
