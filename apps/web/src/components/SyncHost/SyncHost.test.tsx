@@ -8,6 +8,8 @@ const stop = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/collections', () => ({}));
 vi.mock('@/lib/updates', () => ({ watchUpdates: vi.fn(() => stop) }));
 vi.mock('@/lib/userSettings', () => ({ watchSound: vi.fn(() => stop) }));
+// Shown in the Android app alone, and needs a router.
+vi.mock('@/components/AppUpdatePrompt/AppUpdatePrompt', () => ({ AppUpdatePrompt: () => null }));
 vi.mock('@/components/WebUpdatePrompt/WebUpdatePrompt', () => ({
   WebUpdatePrompt: () => <p>An update</p>,
 }));

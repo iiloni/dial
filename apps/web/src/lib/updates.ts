@@ -1,4 +1,6 @@
+import { Capacitor } from '@capacitor/core';
 import { checkCompatibility } from './compatibility';
+import { fetchServerVersion } from './serverVersion';
 import { checkForWebUpdates } from './webUpdates';
 
 /** Returning to the app checks again only after this long; switching windows is frequent. */
@@ -14,6 +16,8 @@ export function watchUpdates() {
       lastCheck = Number.NEGATIVE_INFINITY;
     });
     void checkForWebUpdates();
+    // The Android app updates to its server's release, so it asks which one that is.
+    if (Capacitor.isNativePlatform()) fetchServerVersion().catch(() => {});
   };
   const refresh = () => {
     if (document.visibilityState === 'hidden') return;

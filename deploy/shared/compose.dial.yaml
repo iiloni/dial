@@ -1,0 +1,76 @@
+# Dial beside other apps on a Postgres 17 they share. Copy this file next to the Compose file that
+# runs that Postgres as the service `postgres`, and follow docs/deployment.md. It only adds to that
+# file: its services and volumes stay as they are.
+services:
+  dial:
+    image: ${DIAL_IMAGE:-ghcr.io/iiloni/dial:stable}
+    restart: unless-stopped
+    ports: ['${DIAL_BIND_ADDRESS:-127.0.0.1}:${DIAL_PORT:-3300}:3000']
+    environment:
+      DATABASE_URL: postgres://dial:${DIAL_DATABASE_PASSWORD:?Set DIAL_DATABASE_PASSWORD}@postgres:5432/dial
+      ELECTRIC_URL: http://dial-electric:3000
+      ELECTRIC_SECRET: ${DIAL_ELECTRIC_SECRET:?Set DIAL_ELECTRIC_SECRET}
+      BETTER_AUTH_URL: ${DIAL_URL:?Set DIAL_URL}
+      BETTER_AUTH_SECRET: ${DIAL_AUTH_SECRET:?Set DIAL_AUTH_SECRET}
+      REGISTRATION: ${DIAL_REGISTRATION:-closed}
+      TRUSTED_PROXIES: ${DIAL_TRUSTED_PROXIES:-}
+      DIAL_BACKUPS_DIR: /data/backups
+      DIAL_UPDATE_BACKUPS: ${DIAL_UPDATE_BACKUPS:-true}
+      DIAL_UPDATE_BACKUPS_KEPT: ${DIAL_UPDATE_BACKUPS_KEPT:-10}
+    volumes:
+      - ${DIAL_BACKUPS_MOUNT:-dial_backups}:/data/backups
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    depends_on:
+      postgres: { condition: service_healthy }
+      dial-electric: { condition: service_started }
+
+  # Dial's own: another app's Electric follows another database. Not published to the host.
+  dial-electric:
+    image: electricsql/electric:1.8.1
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://dial:${DIAL_DATABASE_PASSWORD}@postgres:5432/dial?sslmode=disable
+      ELECTRIC_SECRET: ${DIAL_ELECTRIC_SECRET}
+      # Names its replication slot, which every database in this Postgres shares.
+      ELECTRIC_REPLICATION_STREAM_ID: dial
+    volumes: ['dial_electric:/app/persistent']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # Run once, by hand: `docker compose run --rm dial-database`. Adds the database and its owner, which
+  # is not a superuser, and changes nothing when they are there. CREATEDB is for checking a backup
+  # before it is restored, and REPLICATION for Electric.
+  dial-database:
+    profiles: [dial-setup]
+    image: postgres:17
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD, of the administrator of this Postgres}
+      PGDATABASE: postgres
+      DIAL_DATABASE_PASSWORD: ${DIAL_DATABASE_PASSWORD}
+    entrypoint: ['bash', '-euc']
+    command:
+      - |
+        psql -v ON_ERROR_STOP=1 --quiet --no-align --tuples-only <<'SQL'
+        \getenv password DIAL_DATABASE_PASSWORD
+        SELECT format('CREATE ROLE dial LOGIN CREATEDB REPLICATION PASSWORD %L', :'password')
+          WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'dial') \gexec
+        SELECT 'CREATE DATABASE dial OWNER dial'
+          WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'dial') \gexec
+        REVOKE CONNECT ON DATABASE dial FROM PUBLIC;
+        SELECT 'wal_level is ' || current_setting('wal_level') || ' and has to be logical';
+        SELECT count(*) || ' of ' || current_setting('max_replication_slots') || ' replication slots are used, and Dial needs one more'
+          FROM pg_replication_slots;
+        SQL
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  dial_backups:
+  dial_electric:
