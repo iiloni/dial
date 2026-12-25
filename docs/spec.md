@@ -223,7 +223,7 @@ Changing the taste later works out a new recommendation, until a next shot exist
 new one is not accepted until the user accepts it. Other archetypes ask for the taste and give no recommendation.
 
 **In Streamlined**, the taste stores the same recommendation without showing it, so the steps move on and switching modes keeps the place. After the taste, for every
-archetype, **Next shot** offers a stepper for the grind. Setting it replaces the recommendation with a `manual` one, accepted.
+archetype, **Next shot** (**Next brew**, for anything but espresso) offers a stepper for the grind. Setting it replaces the recommendation with a `manual` one, accepted.
 
 ## Cellar
 

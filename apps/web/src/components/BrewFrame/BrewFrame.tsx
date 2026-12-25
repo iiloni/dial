@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
  * they scroll under it if the page is tall enough for both, and puts `action`, Save, in the dock,
  * where Brew was. Where the dock is at the left, on a desktop or a phone on its
  * side, the timer stands beside the fields with Save under it, and both stay in view while the
- * fields scroll. Folding changes only classes, so a running timer and typed text stay.
+ * fields scroll. A phone on its side has no room for that at a very large font (under 28rem), and
+ * shows them one after the other. Folding changes only classes, so a running timer and typed text stay.
  */
 export function BrewFrame({
   title = 'Brew',
@@ -32,7 +33,7 @@ export function BrewFrame({
       <div
         className={
           aside
-            ? 'grid items-start gap-3 side:gap-6 side:grid-cols-[minmax(0,1fr)_minmax(11rem,38%)] md:side:gap-8'
+            ? 'grid items-start gap-3 side:gap-6 side:min-[28rem]:grid-cols-[minmax(0,1fr)_minmax(11rem,38%)] md:side:gap-8'
             : undefined
         }
       >
@@ -41,7 +42,7 @@ export function BrewFrame({
             data-brew-aside=""
             className={cn(
               // Over the header's blur, which would fade the digits.
-              'flex flex-col gap-4 side:sticky side:top-[calc(var(--safe-top)+var(--header-height)+0.5rem)] side:z-30 side:col-start-2 side:row-start-1',
+              'flex flex-col gap-4 side:min-[28rem]:sticky side:min-[28rem]:top-[calc(var(--safe-top)+var(--header-height)+0.5rem)] side:min-[28rem]:z-30 side:min-[28rem]:col-start-2 side:min-[28rem]:row-start-1',
               // `styles.css` makes it stay on an upright phone, and hides what scrolls under it.
               'not-side:-mx-(--gutter) not-side:px-(--gutter) not-side:pb-3',
             )}
@@ -61,7 +62,7 @@ export function BrewFrame({
         )}
         <div
           className={cn(
-            'flex min-w-0 flex-col gap-6 side:col-start-1 side:row-start-1',
+            'flex min-w-0 flex-col gap-6 side:min-[28rem]:col-start-1 side:min-[28rem]:row-start-1',
             // What takes the focus stops below the timer.
             timer && 'not-side:[&_:is(button,input)]:scroll-mt-60',
           )}

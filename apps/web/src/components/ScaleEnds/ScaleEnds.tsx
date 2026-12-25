@@ -28,12 +28,12 @@ export function ScaleEnds({ scale }: { scale: GrinderScale }) {
     </p>
   );
   return (
-    <div className="flex items-center gap-4">
+    <div className="@container flex items-center gap-4">
       {end(scale.scaleMin, lowIsFine)}
       <span
         aria-hidden
         className={cn(
-          'flex min-w-0 flex-1 items-center justify-between overflow-hidden',
+          'flex min-w-0 flex-1 items-center justify-between overflow-hidden @max-[14rem]:invisible',
           !lowIsFine && 'flex-row-reverse',
         )}
       >

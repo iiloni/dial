@@ -19,7 +19,7 @@ export function NextShot({ brew, grinder }: { brew: BrewLog; grinder: Grinder })
     <div className="flex items-center gap-3 pt-4">
       <div className="min-w-0 flex-1 pl-1">
         <p aria-hidden className="font-medium leading-tight">
-          Next shot
+          {brew.archetype === 'espresso' ? 'Next shot' : 'Next brew'}
         </p>
         <p className="text-muted-foreground text-sm leading-tight">
           {value === null || (own === null && value === brew.grindSetting)

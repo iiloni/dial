@@ -24,9 +24,11 @@ it('asks an account without a mode, and one tap answers', async () => {
   expect(question()).toHaveFocus();
   fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
   expect(question()).toBeInTheDocument();
-  expect(
-    screen.getByText('One change at a time, with plain advice after each shot.'),
-  ).toBeVisible();
+  await vi.waitFor(() =>
+    expect(
+      screen.getByText('One change at a time, with plain advice after each shot.'),
+    ).toBeVisible(),
+  );
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Guided/ })));
   expect(getUserSettings().mode).toBe('guided');
   await vi.waitFor(() => expect(question()).toBeNull());

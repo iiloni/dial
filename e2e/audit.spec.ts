@@ -1,7 +1,7 @@
 import { openBar } from './barStock';
 import { DESKTOP, DUO, DUO_BETWEEN, FOLD } from './devices';
 import { expect, type Page, test } from './fixtures';
-import { APP_LOAD_TIMEOUT, changeSettings, createAccount, openAs } from './helpers';
+import { APP_LOAD_TIMEOUT, changeSettings, createAccount, openAs, settled } from './helpers';
 import { atRest, lowContrast, watchFrames } from './paint';
 
 // Every page in light and dark, as painted: whether all of it can be read, and whether nothing
@@ -23,6 +23,25 @@ const press = (name: string | RegExp) => (page: Page) =>
     .first()
     .click({ timeout: APP_LOAD_TIMEOUT });
 const key = (key: string) => (page: Page) => page.keyboard.press(key);
+/** Pulls a shot of 18 s, and says that it was sour. */
+async function save(page: Page) {
+  await press(/^Pull Kenya/)(page);
+  await page
+    .getByRole('group', { name: 'Shot time', exact: true })
+    .getByRole('spinbutton')
+    .fill('18');
+  await press('Save')(page);
+  await settled(page.getByRole('dialog', { name: 'How did it taste?' }));
+}
+async function advise(page: Page) {
+  await save(page);
+  await expect(async () => {
+    await press('Sour / Sharp')(page);
+    await expect(page.getByRole('dialog', { name: /finer/ })).toBeVisible({ timeout: 500 });
+  }).toPass();
+}
+
+const grinderOf = ({ grinderId }: Bar) => `/cellar?view=gear&grinder=${grinderId}`;
 
 const PAGES: Audited[] = [
   { name: 'Sign in', path: '/login', as: 'nobody' },
@@ -36,7 +55,17 @@ const PAGES: Audited[] = [
   { name: 'Beans', path: '/cellar' },
   { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}` },
   { name: 'New bag', path: '/cellar', open: press('New bag') },
+  { name: 'Freeze', path: ({ ids }) => `/cellar?bag=${ids[0]}`, open: press('Freeze') },
+  { name: 'Gear', path: '/cellar?view=gear' },
+  { name: 'A grinder', path: grinderOf },
+  { name: 'Swap burrs', path: grinderOf, open: press(/^Swap burrs/) },
+  { name: 'New grinder', path: '/cellar?view=gear', open: press('New grinder') },
+  { name: 'What do you brew with?', path: '/cellar?view=gear', open: press('New brewer') },
   { name: 'Caffeine', path: '/insights' },
+  { name: 'History', path: '/insights?view=history' },
+  { name: 'A brew', path: '/insights?view=history', open: press(/^Kenya/) },
+  { name: 'History filters', path: '/insights?view=history', open: press('Filter') },
+  { name: 'Drift', path: '/insights?view=drift' },
   { name: 'Brew', path: ({ ids, machine }) => `/brew?bag=${ids[0]}&brewer=${machine}` },
   {
     name: 'Brew, Guided',
@@ -44,6 +73,8 @@ const PAGES: Audited[] = [
     as: 'guided',
   },
   { name: 'Brew, pour-over', path: ({ ids, v60 }) => `/brew?bag=${ids[0]}&brewer=${v60}` },
+  { name: 'How did it taste?', path: '/', open: save },
+  { name: 'Advice', path: '/', open: advise, as: 'guided' },
   { name: 'Settings, Bar', path: '/settings/bar' },
   { name: 'Settings, Caffeine', path: '/settings/caffeine' },
   { name: 'Settings, Appearance', path: '/settings/appearance' },
