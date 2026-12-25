@@ -16,7 +16,10 @@ import { ServerRequestError, serverRequest } from './serverRequest';
  * The server's user directory and invites, for its admins (Throw's ADR 0018). These are
  * plain requests rather than queued writes: each needs the server's answer now.
  */
-async function send(path: string, options?: Parameters<typeof serverRequest>[1]): Promise<unknown> {
+export async function adminRequest(
+  path: string,
+  options?: Parameters<typeof serverRequest>[1],
+): Promise<unknown> {
   const token = getAuthToken();
   try {
     return await serverRequest(`/admin${path}`, options);
@@ -47,23 +50,25 @@ export const adminApi = {
       offset: String(query.offset),
       limit: String(query.limit),
     });
-    return usersResponseSchema.parse(await send(`/users?${search}`, { signal }));
+    return usersResponseSchema.parse(await adminRequest(`/users?${search}`, { signal }));
   },
   setRole: async (id: string, role: UserRole) =>
-    adminUserSchema.parse(await send(`${user(id)}/role`, { method: 'PATCH', body: { role } })),
+    adminUserSchema.parse(
+      await adminRequest(`${user(id)}/role`, { method: 'PATCH', body: { role } }),
+    ),
   resetPassword: async (id: string) =>
     resetUserPasswordResponseSchema.parse(
-      await send(`${user(id)}/reset-password`, { method: 'POST' }),
+      await adminRequest(`${user(id)}/reset-password`, { method: 'POST' }),
     ),
   deleteUser: async (id: string) =>
-    userActionResponseSchema.parse(await send(user(id), { method: 'DELETE' })),
+    userActionResponseSchema.parse(await adminRequest(user(id), { method: 'DELETE' })),
   invites: async (signal?: AbortSignal) =>
-    invitesResponseSchema.parse(await send('/invites', { signal })),
+    invitesResponseSchema.parse(await adminRequest('/invites', { signal })),
   createInvite: async (body: CreateInvite) =>
-    createInviteResponseSchema.parse(await send('/invites', { method: 'POST', body })),
+    createInviteResponseSchema.parse(await adminRequest('/invites', { method: 'POST', body })),
   deleteInvite: async (id: string) =>
     userActionResponseSchema.parse(
-      await send(`/invites/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      await adminRequest(`/invites/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     ),
 };
 

@@ -16,6 +16,7 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 | `components/DetailHost`, `lib/detailView.ts` | What the address opens, in `DetailPane` or `SheetFrame` |
 | `lib/splitView.ts` | The widths of the page and the pane, and `paneReveal`, which everything beside a sliding pane follows |
 | `lib/pageTransition.ts` | The slide between other pages, as view transitions. `styles.css` draws them |
+| `lib/backButton.ts` | Android's Back: what is open closes first, newest first, and a main page leaves the app |
 | `lib/shortcuts.ts` | Keyboard shortcuts, which leave fields and dialogs alone |
 
 ## Adding to it
@@ -34,7 +35,8 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
   way. The dock shows Back there by itself.
 - **A page of Settings.** Add it to `SETTINGS_PAGES` (`lib/settings.ts`) and its route under `routes/_app/settings/`. The list and the picker follow.
 - **The brew logger.** Return `BrewFrame` with `timer` ([brew-timer.md](brew-timer.md)) and `action`, a memoized `{ label, onPress, disabled }`. It puts them where the layout has room.
-- **A shortcut.** `useShortcut('c', action)`. `/` searches the Cellar from any page (`lib/cellarSearch.ts`).
+- **A shortcut.** `useShortcut('c', action)`. `B` and the dock's Brew are in `lib/startBrew.ts` ([bar.md](bar.md)). `/` searches the Cellar from any page (`lib/cellarSearch.ts`).
+- **Something else that opens over a page.** Android's Back has to close it: `useBackHandler(open, close)`. Sheets, dialogs, menus and popovers do it already.
 - **A field with its own Escape.** Mark it with `OWN_ESCAPE` (`lib/ownEscape.ts`) while it has something to undo, or the sheet it is in closes instead.
 
 ## What depends on what

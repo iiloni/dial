@@ -12,6 +12,7 @@ import {
 import { type Collection, createCollection, withCollectionConfigFactory } from '@tanstack/react-db';
 import type { z } from 'zod';
 import { getAuthToken, isSigningOut, resolveSignedInUser } from './auth';
+import { trackLocalRows } from './localRows';
 import { openLocalDatabase, openOutbox } from './localStore';
 import { getServerUrl } from './serverUrl';
 import { shapeFetch } from './shapeFetch';
@@ -60,7 +61,7 @@ function persisted<TOptions extends object>(options: TOptions, schemaVersion: nu
   };
   // Keep our wrapper when TanStack materializes a fresh adapter for the collection.
   return withCollectionConfigFactory(
-    { ...wrapped },
+    { ...(database ? trackLocalRows(wrapped) : wrapped) },
     () => persisted(options, schemaVersion) as unknown as typeof wrapped,
   ) as unknown as TOptions;
 }

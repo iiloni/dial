@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./base.css";
+/* No classes are there, and each save or build would reload the pages of the dev server. */
+@source not "../android";
 
 /*
  * Theme tokens use light-dark(), so switching theme only means changing

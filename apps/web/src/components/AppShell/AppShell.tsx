@@ -9,7 +9,6 @@ import { MainPagePager } from '@/components/MainPagePager/MainPagePager';
 import { PageBottomBlur } from '@/components/PageBottomBlur/PageBottomBlur';
 import { PageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
 import { SyncHost } from '@/components/SyncHost/SyncHost';
-import { useStartBrew } from '@/lib/brewPage';
 import { useSearchCellar } from '@/lib/cellarSearch';
 import { detailAt, followDetail } from '@/lib/detailView';
 import { noteFocus } from '@/lib/keepFocus';
@@ -19,6 +18,7 @@ import { useOpenTab } from '@/lib/openTab';
 import { pageBounceY, watchScrollBounce } from '@/lib/scrollBounce';
 import { useShortcut } from '@/lib/shortcuts';
 import { PaneGeometryContext, useDetailLayout } from '@/lib/splitView';
+import { useStartBrew } from '@/lib/startBrew';
 
 /**
  * What every signed-in page shows around its own content (ADR 0005), after Bounce's: the floating

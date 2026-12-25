@@ -5,10 +5,13 @@ import { AppShell } from '@/components/AppShell/AppShell';
 import { arrivedBySwitching, followAccountChanges } from '@/lib/accounts';
 import { getAuthToken, getSignedInUser } from '@/lib/auth';
 import { watchBrewTimer } from '@/lib/brewTimer';
+import { needsServerUrl } from '@/lib/serverUrl';
 
 /** Every page that belongs to an account. */
 export const Route = createFileRoute('/_app')({
   beforeLoad: ({ location }) => {
+    if (needsServerUrl())
+      throw redirect({ to: '/setup', search: { redirect: location.href }, hash: location.hash });
     if (!getAuthToken()) throw redirect({ to: '/login', search: { redirect: location.href } });
   },
   component: App,

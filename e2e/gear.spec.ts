@@ -72,6 +72,21 @@ test('gear is added, logged and put away offline, and the server gets it all', a
   await expectAgreement(page, account, ['grinders', 'burrZeroEvents', 'brewers']);
 });
 
+test('a new bar opens the forms for its first grinder and brewer', async ({ page }) => {
+  await signUp(page);
+  await expect(button(page, /^Add your grinder/)).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await button(page, /^Add your grinder/).click();
+  const sheet = dialog(page, 'New grinder');
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Niche');
+  await sheet.getByRole('button', { name: 'Add grinder' }).click();
+  await expect(button(page, /^Add your grinder/)).toHaveCount(0);
+  await button(page, /^Add your brewer/).click();
+  await button(page, 'AeroPress').click();
+  await button(page, 'Add brewer').click();
+  await expect(button(page, /^Add your brewer/)).toHaveCount(0);
+  await expect(button(page, /^Add your bag/)).toBeVisible();
+});
+
 test('a form survives a fold, and closing it can be undone', async ({ page }) => {
   await openGear(page);
   await page.setViewportSize(DUO.folded);

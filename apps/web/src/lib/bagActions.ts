@@ -22,6 +22,7 @@ import { bags } from './synced/bags';
 import { bars } from './synced/bars';
 import { coffees } from './synced/coffees';
 import { freezeIntervals } from './synced/freezeIntervals';
+import { undoToast } from './undoToast';
 
 /**
  * What one tap does to a bag or a coffee, wherever it is pressed: it is done at once, a toast says
@@ -31,23 +32,9 @@ import { freezeIntervals } from './synced/freezeIntervals';
  * another device too, keeps its beans.
  */
 
-/** Long enough to find Undo with a scoop in the other hand. */
-const UNDO_MS = 8000;
-
 /** One toast for each bag or other row, so that only what was done to it last can be undone. */
-export function offerUndo(id: string, said: string, undo: () => void) {
-  toast(said, {
-    id: `cellar-${id}`,
-    duration: UNDO_MS,
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        haptics.selection();
-        undo();
-      },
-    },
-  });
-}
+export const offerUndo = (id: string, said: string, undo: () => void) =>
+  undoToast(`cellar-${id}`, said, undo);
 
 const nameOf = (bagId: string) => coffees.get(bags.get(bagId)?.coffeeId ?? '')?.name ?? 'the bag';
 

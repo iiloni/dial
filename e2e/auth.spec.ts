@@ -46,6 +46,11 @@ test('signing in again returns to the page that was asked for', async ({ page })
   await expectPageOf(page, account);
 });
 
+test('the web app has no server to choose', async ({ page }) => {
+  await page.goto('/setup');
+  await expect(page).toHaveURL(/\/login/, { timeout: APP_LOAD_TIMEOUT });
+});
+
 test('an unreachable server is said so, and signing in works once it is back', async ({ page }) => {
   const account = await createAccount(page.request);
   await page.goto('/login');

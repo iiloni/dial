@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The web app's light and dark page (docs/branding.md), in sRGB. -->
+    <color name="splashBackground">#F6F3ED</color>
+    <color name="accent">#853D1E</color>
+</resources>

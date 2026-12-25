@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppBrewRouteImport } from './routes/_app/brew'
 import { Route as AppCellarRouteImport } from './routes/_app/cellar'
@@ -24,6 +25,7 @@ import { Route as AppSettingsBarRouteImport } from './routes/_app/settings/bar'
 import { Route as AppSettingsCaffeineRouteImport } from './routes/_app/settings/caffeine'
 import { Route as AppSettingsUpdateRouteImport } from './routes/_app/settings/update'
 import { Route as AppSettingsAdminIndexRouteImport } from './routes/_app/settings/admin/index'
+import { Route as AppSettingsAdminBackupsRouteImport } from './routes/_app/settings/admin/backups'
 import { Route as AppSettingsAdminUsersRouteImport } from './routes/_app/settings/admin/users'
 
 const AppRoute = AppRouteImport.update({
@@ -33,6 +35,11 @@ const AppRoute = AppRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -100,6 +107,11 @@ const AppSettingsAdminIndexRoute = AppSettingsAdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSettingsAdminRoute,
 } as any)
+const AppSettingsAdminBackupsRoute = AppSettingsAdminBackupsRouteImport.update({
+  id: '/backups',
+  path: '/backups',
+  getParentRoute: () => AppSettingsAdminRoute,
+} as any)
 const AppSettingsAdminUsersRoute = AppSettingsAdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -109,6 +121,7 @@ const AppSettingsAdminUsersRoute = AppSettingsAdminUsersRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
   '/brew': typeof AppBrewRoute
   '/cellar': typeof AppCellarRoute
   '/insights': typeof AppInsightsRoute
@@ -120,11 +133,13 @@ export interface FileRoutesByFullPath {
   '/settings/caffeine': typeof AppSettingsCaffeineRoute
   '/settings/update': typeof AppSettingsUpdateRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin/': typeof AppSettingsAdminIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
   '/brew': typeof AppBrewRoute
   '/cellar': typeof AppCellarRoute
   '/insights': typeof AppInsightsRoute
@@ -135,6 +150,7 @@ export interface FileRoutesByTo {
   '/settings/caffeine': typeof AppSettingsCaffeineRoute
   '/settings/update': typeof AppSettingsUpdateRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin': typeof AppSettingsAdminIndexRoute
 }
@@ -142,6 +158,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
   '/_app/brew': typeof AppBrewRoute
   '/_app/cellar': typeof AppCellarRoute
   '/_app/insights': typeof AppInsightsRoute
@@ -154,6 +171,7 @@ export interface FileRoutesById {
   '/_app/settings/caffeine': typeof AppSettingsCaffeineRoute
   '/_app/settings/update': typeof AppSettingsUpdateRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
   '/_app/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/_app/settings/admin/': typeof AppSettingsAdminIndexRoute
 }
@@ -162,6 +180,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/setup'
     | '/brew'
     | '/cellar'
     | '/insights'
@@ -173,11 +192,13 @@ export interface FileRouteTypes {
     | '/settings/caffeine'
     | '/settings/update'
     | '/settings/'
+    | '/settings/admin/backups'
     | '/settings/admin/users'
     | '/settings/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/setup'
     | '/brew'
     | '/cellar'
     | '/insights'
@@ -188,12 +209,14 @@ export interface FileRouteTypes {
     | '/settings/caffeine'
     | '/settings/update'
     | '/settings'
+    | '/settings/admin/backups'
     | '/settings/admin/users'
     | '/settings/admin'
   id:
     | '__root__'
     | '/_app'
     | '/login'
+    | '/setup'
     | '/_app/brew'
     | '/_app/cellar'
     | '/_app/insights'
@@ -206,6 +229,7 @@ export interface FileRouteTypes {
     | '/_app/settings/caffeine'
     | '/_app/settings/update'
     | '/_app/settings/'
+    | '/_app/settings/admin/backups'
     | '/_app/settings/admin/users'
     | '/_app/settings/admin/'
   fileRoutesById: FileRoutesById
@@ -213,6 +237,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
+  SetupRoute: typeof SetupRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -229,6 +254,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -322,6 +354,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsAdminIndexRouteImport
       parentRoute: typeof AppSettingsAdminRoute
     }
+    '/_app/settings/admin/backups': {
+      id: '/_app/settings/admin/backups'
+      path: '/backups'
+      fullPath: '/settings/admin/backups'
+      preLoaderRoute: typeof AppSettingsAdminBackupsRouteImport
+      parentRoute: typeof AppSettingsAdminRoute
+    }
     '/_app/settings/admin/users': {
       id: '/_app/settings/admin/users'
       path: '/users'
@@ -333,11 +372,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSettingsAdminRouteChildren {
+  AppSettingsAdminBackupsRoute: typeof AppSettingsAdminBackupsRoute
   AppSettingsAdminUsersRoute: typeof AppSettingsAdminUsersRoute
   AppSettingsAdminIndexRoute: typeof AppSettingsAdminIndexRoute
 }
 
 const AppSettingsAdminRouteChildren: AppSettingsAdminRouteChildren = {
+  AppSettingsAdminBackupsRoute: AppSettingsAdminBackupsRoute,
   AppSettingsAdminUsersRoute: AppSettingsAdminUsersRoute,
   AppSettingsAdminIndexRoute: AppSettingsAdminIndexRoute,
 }
@@ -390,6 +431,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
+  SetupRoute: SetupRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

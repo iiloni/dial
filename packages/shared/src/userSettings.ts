@@ -37,6 +37,11 @@ export const DEFAULT_CAFFEINE_PRESETS: readonly CaffeinePreset[] = [
   { id: 'soda', label: 'Soda', caffeineMg: 34 },
 ];
 
+/** A time of day as `HH:MM`. */
+export const timeOfDaySchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 22:30');
+
 const fields = {
   /** Null, which only the server's default can be, means not chosen yet. */
   mode: modeSchema,
@@ -47,7 +52,7 @@ const fields = {
   caffeineDailyLimitMg: z.number().int().min(0).max(2000),
   caffeineHalfLifeHours: decimalSchema(1, 24, 1),
   /** `HH:MM`, read in the bar's zone. */
-  bedtime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 22:30'),
+  bedtime: timeOfDaySchema,
   bedtimeCutoffMg: z.number().int().min(0).max(1000),
   /** Null uses `DEFAULT_CAFFEINE_PRESETS`. */
   caffeinePresets: caffeinePresetsSchema.nullable(),

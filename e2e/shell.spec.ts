@@ -33,7 +33,10 @@ async function expectReachable(page: Page, target: Locator, least = 44) {
 test('the main pages, their tabs and Back', async ({ page }) => {
   await signUp(page);
   await expect(title(page, 'Bar')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Your bar is empty' })).toBeVisible();
+  // Said once the server has: until then there may be bags on their way.
+  await expect(page.getByRole('heading', { name: 'Your bar is empty' })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
 
   await page.getByRole('button', { name: 'Brew', exact: true }).click();
   await expect(page).toHaveURL(/\/brew$/);
