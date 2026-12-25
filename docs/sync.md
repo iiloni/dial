@@ -7,7 +7,7 @@ and Catch changed it.
 
 - [How it works](#how-it-works): [down](#down), [up](#up), [taken changes](#taken-changes), [predicted
   rows](#predicted-rows), [tabs](#tabs), [accounts and sessions](#accounts-and-sessions), [the
-  protocol](#the-protocol-and-updates)
+  protocol](#the-protocol-and-updates), [the Android app](#in-the-android-app)
 - [Add a collection](#add-a-collection) and [change one](#change-a-collection)
 - [Known limits](#known-limits)
 - [Test it](#test-it)
@@ -133,6 +133,19 @@ time. `WebUpdatePrompt` offers it, and reloads only once every change is stored 
 
 The service worker (`src/sw.ts`) caches the app's files, never an answer of the API. A file over 2 MB fails the
 build (`vite.config.ts`): split it.
+
+### In the Android app
+
+All of the above holds there. What differs is in `lib/localStore.ts`:
+
+- The rows are in a native SQLite database, `dial-<user id>`, under the same rules for saving (`orderedAdapters`). The
+  outbox is the same IndexedDB database, in the WebView.
+- The app is one page, so saves wait in line in the page instead of behind a Web Lock.
+- Connections to the databases outlive a page load. Each page first closes those of the one before, and with them a
+  transaction it left half done. A killed app leaves none, and SQLite rolls its last one back.
+- Android says whether there is a network (`NativeOnlineDetector`). One without the internet counts, as the server can
+  be at home.
+- A database that does not close in 5 seconds holds up no sign-out. The next page deletes it (`finishSignOuts`).
 
 ## Add a collection
 

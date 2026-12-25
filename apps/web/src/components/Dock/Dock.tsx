@@ -32,6 +32,7 @@ import {
   SettingsTabSelector,
 } from '@/components/SettingsTabPicker/SettingsTabPicker';
 import { TimerDigits } from '@/components/TimerDigits/TimerDigits';
+import { useBackHandler } from '@/lib/backButton';
 import { isRunning } from '@/lib/brewClock';
 import { brewAction, isBrewPath, useStartBrew } from '@/lib/brewPage';
 import { useBrewTimer } from '@/lib/brewTimer';
@@ -124,6 +125,7 @@ export function Dock() {
     setPickerOn(null);
     row.current?.querySelector<HTMLElement>('[data-settings-selector]')?.focus();
   }, []);
+  useBackHandler(picking, closePicker);
   useEffect(() => {
     if (!picking) return;
     const outside = (event: Event) => {

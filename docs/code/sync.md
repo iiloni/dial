@@ -18,7 +18,7 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 | `syncedCollection.ts` | What makes one of them: the stream, the device's copy and the registry. Opens the account's data as it loads |
 | `collections.ts` | The outbox: storing, sending, undoing, `predict`, and showing older changes under newer ones |
 | `takenWrites.ts`, `shapeLog.ts` | Changes the server has and the device has not saved, and where each stream is in its log |
-| `localStore.ts` | The SQLite database on OPFS, the IndexedDB outbox, and what tells whether the server can be reached |
+| `localStore.ts` | The SQLite database, on OPFS or Android's own, the IndexedDB outbox, and what tells whether the server can be reached |
 | `outboxLeader.ts` | Which tab has the outbox |
 | `compatibility.ts`, `shapeFetch.ts` | The protocol, an ended session, and answers that are not Electric's |
 | `writeRequests.ts` | Request bodies from what the outbox kept of a change |

@@ -3,11 +3,21 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import type * as React from 'react';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { ScrollBox } from '@/components/ui/scroll-area';
+import { useBackHandler } from '@/lib/backButton';
 import { leaveOwnEscape } from '@/lib/ownEscape';
 import { cn } from '@/lib/utils';
 
-/** Throw's centred dialog, in Catch's glass: a decision to make, at every width. */
-function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
+/**
+ * Throw's centred dialog, in Catch's glass: a decision to make, at every width. Its owner says
+ * whether it is `open`, or Android's Back could not close it.
+ */
+function Dialog(
+  props: React.ComponentProps<typeof DialogPrimitive.Root> & {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  },
+) {
+  useBackHandler(props.open, () => props.onOpenChange(false));
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 

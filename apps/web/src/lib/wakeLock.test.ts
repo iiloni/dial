@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createWakeLock } from './wakeLock';
 
+const native = vi.hoisted(() => ({ is: false, set: vi.fn(async () => {}) }));
+vi.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: () => native.is },
+  registerPlugin: () => ({ set: native.set }),
+}));
+
 class Lock extends EventTarget {
   released = false;
   release = vi.fn(async () => {
@@ -60,4 +66,15 @@ it('does without one that is missing or refused, and tries again later', async (
   refused.set(true);
   await settle();
   expect(asked).toHaveBeenCalledTimes(2);
+});
+
+it('asks the Android app, whose WebView has no lock to give', () => {
+  native.is = true;
+  const asked = withLocks(async () => new Lock());
+  const awake = createWakeLock();
+  awake.set(true);
+  awake.set(false);
+  expect(native.set.mock.calls).toEqual([[{ on: true }], [{ on: false }]]);
+  expect(asked).not.toHaveBeenCalled();
+  native.is = false;
 });

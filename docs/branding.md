@@ -32,7 +32,12 @@ Things to know when building from it:
 **The app's icons are made from the package**, for all three channels: `pnpm brand:generate`
 (`scripts/generate-brand-assets.ts`) writes the favicons, the Apple icon and the installable app's icons to `apps/web/public`, the stable
 ones at its root and the others in `preview/` and `dev/`. `pnpm brand:check`, which `check` runs, fails when one differs from the package.
-A build links the icons of its own channel, and its manifest carries that channel's name.
+A build links the icons of its own channel, and its manifest carries that channel's name. The same command writes the Android app's
+launcher icons and launch screens to `apps/web/android/app/src/main/res`; the adaptive icons' XML and the colors there are written by hand.
+
+**Dev and preview builds can wear another icon**, chosen in Settings > Appearance: their own channel's or that of an earlier one, so a
+stable build has nothing to choose (`lib/appIconChannels.ts`). The choice is the device's. On Android it switches the launcher's entry
+(`AppIcons.java`), and in a browser the icons and the install manifest.
 
 ## Neutrals, type and motion
 

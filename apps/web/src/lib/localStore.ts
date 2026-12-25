@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { type ConnectionStatus, Network } from '@capacitor/network';
+import type { SQLiteConnection } from '@capacitor-community/sqlite';
 import type { BrowserWASQLiteDatabase } from '@tanstack/browser-db-sqlite-persistence';
 import type {
   PersistedCollectionPersistence,
@@ -42,7 +45,8 @@ export async function openLocalDatabase(
   onUnread: (collectionId: string) => void = () => {},
 ): Promise<LocalDatabase | null> {
   try {
-    const database = await openBrowserDatabase(databaseName(userId), onUnread);
+    const open = Capacitor.isNativePlatform() ? openNativeDatabase : openBrowserDatabase;
+    const database = await open(databaseName(userId), onUnread);
     // Ask the browser not to evict the database under storage pressure. Installed PWAs are
     // usually granted this; elsewhere it is a hint.
     void navigator.storage?.persist?.().catch(() => false);
@@ -328,7 +332,10 @@ export function countQueuedWrites(userId: string): Promise<number> {
 }
 
 /** Deletes the database of an account this page has not opened: one that is not in use. */
-export const deleteLocalDatabase = (userId: string) => removeBrowserDatabase(databaseName(userId));
+export const deleteLocalDatabase = (userId: string) =>
+  Capacitor.isNativePlatform()
+    ? removeNativeDatabase(databaseName(userId))
+    : removeBrowserDatabase(databaseName(userId));
 
 const databaseFile = (name: string) => `${name}.sqlite`;
 
@@ -729,12 +736,95 @@ function browserStore(
   };
 }
 
+let connections: Promise<SQLiteConnection> | null = null;
+
+/**
+ * The page's connections to the app's databases. One object for the whole page: a second knows
+ * none of the first's connections, and its check would close them.
+ */
+function nativeConnections() {
+  connections ??= (async () => {
+    const { CapacitorSQLite, SQLiteConnection } = await import('@capacitor-community/sqlite');
+    const sqlite = new SQLiteConnection(CapacitorSQLite);
+    // Native connections outlive a page load. This closes the earlier page's, and with them any
+    // transaction it left half done.
+    await sqlite.checkConnectionsConsistency();
+    return sqlite;
+  })();
+  // Rejects for whoever is waiting; the next one to ask tries again.
+  connections.catch(() => {
+    connections = null;
+  });
+  return connections;
+}
+
+async function openNativeConnection(name: string) {
+  const sqlite = await nativeConnections();
+  if ((await sqlite.isConnection(name, false)).result) {
+    const connection = await sqlite.retrieveConnection(name, false);
+    if (!(await connection.isDBOpen()).result) await connection.open();
+    return connection;
+  }
+  const connection = await sqlite.createConnection(name, false, 'no-encryption', 1, false);
+  await connection.open();
+  return connection;
+}
+
+/** Deletes a database, open or not. */
+async function removeNativeDatabase(name: string) {
+  const sqlite = await nativeConnections();
+  // Opening one that is gone would make it. Every start asks about signed-out accounts.
+  const connected = (await sqlite.isConnection(name, false)).result;
+  if (!connected && !(await sqlite.isDatabase(name)).result) return;
+  const connection = await openNativeConnection(name);
+  await connection.delete();
+  await sqlite.closeConnection(name, false);
+}
+
+async function openNativeDatabase(
+  name: string,
+  onUnread: (collectionId: string) => void,
+): Promise<LocalDatabase> {
+  const { createCapacitorSQLitePersistence } = await import(
+    '@tanstack/capacitor-db-sqlite-persistence'
+  );
+  const persistence = createCapacitorSQLitePersistence({
+    database: await openNativeConnection(name),
+  });
+  // The app is one page, so saves only wait for one another here. Live reload serves it from an
+  // origin without Web Locks.
+  const saving = new Map<string, Promise<void>>();
+  const { resolve, ...device } = orderedAdapters(
+    persistence,
+    (id, save) => {
+      const saved = (saving.get(id) ?? Promise.resolve()).then(save, save);
+      saving.set(id, saved);
+      return saved;
+    },
+    onUnread,
+  );
+  return {
+    persistence: { ...persistence, resolvePersistenceForCollection: resolve },
+    ...device,
+    destroy: () => {
+      // As in the browser: one that does not answer must not keep the account from leaving. The
+      // next page deletes it (`finishSignOuts`).
+      const tooLong = new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('The database does not close.')), CLOSE_MS);
+      });
+      return Promise.race([removeNativeDatabase(name), tooLong]);
+    },
+  };
+}
+
 /**
  * Whether writes can be sent: the device has a connection, and the server and this app speak
- * one protocol.
+ * one protocol. The Android app asks the system rather than the WebView's `navigator.onLine`.
  */
 export function createOnlineDetector(): OnlineDetector & { isConnected: () => boolean } {
-  const network = new WebOnlineDetector();
+  const network = Capacitor.isNativePlatform()
+    ? new NativeOnlineDetector()
+    : new WebOnlineDetector();
   let last = getSyncStatus();
   let blocked = Boolean(last.incompatibility);
   const unsubscribe = subscribeToSyncStatus(() => {
@@ -758,4 +848,45 @@ export function createOnlineDetector(): OnlineDetector & { isConnected: () => bo
       network.dispose();
     },
   };
+}
+
+class NativeOnlineDetector extends WebOnlineDetector {
+  private status: Pick<ConnectionStatus, 'connected' | 'connectionType'> = {
+    connected: navigator.onLine,
+    connectionType: navigator.onLine ? 'unknown' : 'none',
+  };
+  private disposed = false;
+  private readonly listener = Network.addListener('networkStatusChange', (status) =>
+    this.update(status),
+  );
+
+  constructor() {
+    super();
+    void Network.getStatus()
+      .then((status) => this.update(status))
+      .catch(() => {});
+  }
+
+  private update(status: ConnectionStatus) {
+    const { connected, connectionType } = this.status;
+    if (this.disposed) return;
+    if (status.connected === connected && status.connectionType === connectionType) return;
+    this.status = status;
+    // Listeners check `isOnline`, so telling them about a lost connection is harmless.
+    this.notifyOnline();
+  }
+
+  /**
+   * Any network counts, not just one that Android found the internet on (`connected`): the server
+   * can be at home, where it still answers while the internet is down.
+   */
+  override isOnline() {
+    return this.status.connected || this.status.connectionType !== 'none';
+  }
+
+  override dispose() {
+    this.disposed = true;
+    void this.listener.then((handle) => handle.remove()).catch(() => {});
+    super.dispose();
+  }
 }

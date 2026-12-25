@@ -23,8 +23,7 @@ update it in the same change rather than working around it.
 | `dial-brand` | The owner's brand package. Never edited by hand. |
 | `docs` | `spec.md` (the product), `data-model.md` (fields, who sets them, write rules), `sync.md` (sync, adding a collection), `algorithms.md` (the calculations, with examples), `branding.md`, `decisions/` (short decision records), `rules/` (rules for one area) and `code/` (where each feature's code is). |
 
-V1 is being built. The Android project is not here yet: it comes with the task that needs it, which then
-adds its commands below. So does each shadcn/ui part.
+V1 is being built. Each shadcn/ui part comes with the task that needs it.
 
 ## Rules for one area
 
@@ -34,8 +33,9 @@ A change that brings in the first code of an area adds its rules file and row he
 
 | Area | Paths | Rules in `docs/rules/` | Maps in `docs/code/` |
 | --- | --- | --- | --- |
-| Artwork, accent colors | `dial-brand`, `apps/web/public` | `branding.md` | |
+| Artwork, accent colors | `dial-brand`, `apps/web/public`, Android's launcher and splash images | `branding.md` | |
 | Web interface | `apps/web/src` | `web-ui.md` | `app-shell.md`, `brew-timer.md`, `settings.md` |
+| Android app | `apps/web/android`, `capacitor.config.ts`, the native helpers in `apps/web/src/lib` | `android.md` | |
 | Server, database | `apps/server` | `server.md` | |
 | Accounts, the hidden bar | sign-in, users, invites and accounts in `apps/server` and `apps/web` | `accounts.md` | `accounts.md` |
 | Gear, the cellar | grinders, brewers, coffees, bags and portions in both apps and `packages/shared` | `cellar.md` | `cellar.md` |
@@ -75,6 +75,7 @@ checkout's stack. Never hard-code container or project names.
 - `./scripts/dev.sh up`: start this worktree's stack and print its URL. Hot reload is on.
 - `./scripts/dev.sh check`: lint, typecheck, unit tests, build. **Must pass before you finish.**
 - `./scripts/dev.sh e2e <file> [--grep <pattern>]`: targeted Playwright tests.
+- `./scripts/dev.sh android [--static] [--usb]` (host): install Dial Dev on a phone or emulator (`docs/android.md`).
 - `./scripts/dev.sh generate`: create a migration after editing `apps/server/src/db/schema.ts`.
 - `./scripts/dev.sh production-smoke`: a disposable production build, boot, migration and offline check.
 - `./scripts/dev.sh logs app`, `psql`, `shell`, `seed`, `reset -y`, `down`: see

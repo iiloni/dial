@@ -18,7 +18,7 @@ test('an icon that was edited or is missing is reported', async (t) => {
   // On a copy: an interrupted run must not leave the checkout changed.
   const copy = mkdtempSync(join(tmpdir(), 'dial-icons-'));
   t.after(() => rmSync(copy, { recursive: true, force: true }));
-  for (const path of ['dial-brand', 'apps/web/public'])
+  for (const path of ['dial-brand', 'apps/web/public', 'apps/web/android/app/src/main/res'])
     await cp(join(root, path), join(copy, path), { recursive: true });
   await appendFile(join(copy, 'apps/web/public/favicon-mark.svg'), '\n');
   rmSync(join(copy, 'apps/web/public/dev/favicon.ico'));
@@ -31,6 +31,21 @@ test('an icon that was edited or is missing is reported', async (t) => {
 test('each channel has artwork of its own', async () => {
   for (const file of ['favicon.ico', 'pwa-512x512.png', 'maskable-512x512.png']) {
     const images = await Promise.all(folders.map((folder) => readFile(join(root, folder, file))));
+    assert.equal(new Set(images.map((bytes) => bytes.toString('base64'))).size, 3, file);
+  }
+});
+
+test('each channel has launcher artwork of its own', async () => {
+  const res = join(root, 'apps/web/android/app/src/main/res');
+  for (const file of [
+    'mipmap-xxxhdpi/ic_launcher',
+    'mipmap-xxxhdpi/ic_launcher_foreground',
+    'mipmap-xxxhdpi/ic_launcher_background',
+    'drawable-xxxhdpi/splash',
+  ]) {
+    const images = await Promise.all(
+      ['', '_preview', '_dev'].map((channel) => readFile(join(res, `${file}${channel}.png`))),
+    );
     assert.equal(new Set(images.map((bytes) => bytes.toString('base64'))).size, 3, file);
   }
 });

@@ -1,3 +1,7 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+// A local plugin in the Android project (KeepAwakePlugin.java): the WebView has no wake lock.
+const KeepAwake = registerPlugin<{ set(options: { on: boolean }): Promise<void> }>('KeepAwake');
 /**
  * Keeps the screen on while it is wanted (Screen Wake Lock API). The browser lets go of the lock
  * whenever the page is hidden, and may at any time, such as on a low battery, so it is asked for
@@ -5,6 +9,8 @@
  * refused, nothing else changes.
  */
 export function createWakeLock() {
+  if (Capacitor.isNativePlatform())
+    return { set: (on: boolean) => void KeepAwake.set({ on }).catch(() => {}) };
   let wanted = false;
   let asking = false;
   let lock: WakeLockSentinel | null = null;

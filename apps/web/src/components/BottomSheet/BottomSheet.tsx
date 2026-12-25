@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui';
 import { type ReactNode, type RefObject, useRef } from 'react';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { ScrollBox } from '@/components/ui/scroll-area';
+import { useBackHandler } from '@/lib/backButton';
 import { useDesktop } from '@/lib/media';
 import { springs } from '@/lib/motion';
 import { leaveOwnEscape } from '@/lib/ownEscape';
@@ -33,6 +34,7 @@ export function BottomSheet({
   footer?: ReactNode;
   initialFocusRef?: RefObject<HTMLElement | null>;
 }) {
+  useBackHandler(sheet.open, () => sheet.onOpenChange(false));
   return (
     <SheetFrame {...sheet} initialFocusRef={initialFocusRef}>
       <div className="flex shrink-0 items-center justify-between gap-1 pt-3 pr-3 pb-3 pl-5">
@@ -53,7 +55,7 @@ export function BottomSheet({
 
 /**
  * The sheet alone, for content that brings its own title and Close, as an open bag's view does
- * (`DetailView`). Everything else wants `BottomSheet`.
+ * (`DetailView`). Everything else wants `BottomSheet`, which also closes on Android's Back.
  */
 export function SheetFrame({
   open,

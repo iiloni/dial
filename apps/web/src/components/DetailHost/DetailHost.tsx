@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { SheetFrame } from '@/components/BottomSheet/BottomSheet';
 import { DetailPane } from '@/components/DetailPane/DetailPane';
 import { DETAIL_TITLE_ID, DetailPlacementContext } from '@/components/DetailView/DetailView';
+import { useBackHandler } from '@/lib/backButton';
 import {
   closeDetail,
   connectDetailView,
@@ -39,6 +40,8 @@ export function DetailHost({ layout }: { layout: Pick<DetailLayout, 'split' | 'd
   useDetailNavigation();
   // A sheet is a dialog, which closes on Escape by itself.
   useShortcut('Escape', closeDetail, split && key !== null);
+  // Here rather than in the sheet, so that a fold leaves it below a dialog opened from the view.
+  useBackHandler(key !== null, closeDetail);
 
   // What is on screen: the open view, and the last one until it has slid away.
   const [held, setHeld] = useState({ key, swapped: false });
