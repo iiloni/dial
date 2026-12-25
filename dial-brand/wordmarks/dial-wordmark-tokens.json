@@ -1,0 +1,29 @@
+{
+  "brand": "Dial",
+  "text": "Dial",
+  "casing": "Titlecase",
+  "tagline": null,
+  "fontFamily": "Manrope",
+  "fontWeight": 800,
+  "letterSpacingEm": -0.03,
+  "outlineSource": "manrope-800-geometric-outline",
+  "viewBox": "0 0 186 96",
+  "inks": {
+    "lightSurface": "#292B2D",
+    "darkSurface": "#FFF9F0"
+  },
+  "lockupOrientations": [
+    "horizontal",
+    "stacked"
+  ],
+  "opticalTiers": [
+    "primary",
+    "small",
+    "micro"
+  ],
+  "channels": [
+    "stable",
+    "preview",
+    "dev"
+  ]
+}

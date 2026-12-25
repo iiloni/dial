@@ -1,0 +1,64 @@
+{
+  "generatedAt": "2026-12-25T03:11:34.912Z",
+  "lockedVariant": "A4",
+  "allPassed": true,
+  "passedCount": 7,
+  "totalChecks": 7,
+  "metrics": {
+    "maskableMaxRadiusPx": 281.6,
+    "wellStable": 14.27,
+    "wellPreview": 15.47,
+    "wellDev": 8.93
+  },
+  "checks": [
+    {
+      "id": "clean-production-svgs",
+      "title": "Zero Guide Circles in Production SVGs",
+      "passed": true,
+      "metric": "18 Clean SVGs · Guides Isolated",
+      "detail": "All production icons and lockups contain zero dashed safe-zone circles; construction guides live strictly in shared/dial-icon-geometry.svg."
+    },
+    {
+      "id": "channel-parity",
+      "title": "Exact Throw Preview & Bounce Dev Parity",
+      "passed": true,
+      "metric": "Vibrant Violet (0.14) · Sky Blue (0.14)",
+      "detail": "Preview and Dev token JSONs mirror throw-preview-tokens.json and bounce-dev-tokens.json stops (0 / 0.55 / 1) and applicationUiOverrides: {}."
+    },
+    {
+      "id": "safezone",
+      "title": "66% Maskable & Adaptive Safe-Zone",
+      "passed": true,
+      "metric": "r=281.6px / 338px",
+      "detail": "Variant A4 ceramic mug, handle, and steam wisps sit comfortably inside the 66% Android/PWA circular keyline."
+    },
+    {
+      "id": "contrast",
+      "title": "Latte-Art Well Contrast (All 3 Channels)",
+      "passed": true,
+      "metric": "St 14.27:1 · Pr 15.47:1 · Dv 8.93:1",
+      "detail": "High-contrast deep interior wells keep the #FFF9F0 foreshortened dial legible across Cinnamon Crema, Vibrant Violet, and Sky Blue."
+    },
+    {
+      "id": "outlined",
+      "title": "38 Outlined Wordmarks & Lockups",
+      "passed": true,
+      "metric": "38 SVGs · 0 <text> nodes",
+      "detail": "Outline method: manrope-800-geometric-outline. Covers standalone light/dark + 36 horizontal/stacked lockups."
+    },
+    {
+      "id": "archive-count",
+      "title": "Exact 116-File ZIP Structure",
+      "passed": true,
+      "metric": "116 Entries · SHA-256 Manifest",
+      "detail": "1-to-1 directory parity with bounce-brand-source.zip across stable/, preview/, dev/, shared/, specs/, tools/, validation/, wordmarks/."
+    },
+    {
+      "id": "neutral-ui",
+      "title": "Neutral Coffee Bar UI Surface Policy",
+      "passed": true,
+      "metric": "Cream #FFF9F0 · Espresso #191310",
+      "detail": "No user-assigned tag colors; channel paints scoped exclusively to icon and lockup icon assets."
+    }
+  ]
+}

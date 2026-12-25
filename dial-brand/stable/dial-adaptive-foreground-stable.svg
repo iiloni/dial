@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Dial Stable Adaptive Foreground">
+  <defs>
+    <linearGradient id="channel-background" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#C48352" />
+      <stop offset="55%" stop-color="#9A5B32" />
+      <stop offset="100%" stop-color="#6E3D1E" />
+    </linearGradient>
+    <linearGradient id="dial-ceramic-depth" x1="15%" y1="10%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#FFF9F0" />
+      <stop offset="55%" stop-color="#F5E9D9" />
+      <stop offset="100%" stop-color="#E7D4BD" />
+    </linearGradient>
+    <linearGradient id="dial-handle-depth" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF9F0" />
+      <stop offset="100%" stop-color="#E7D4BD" />
+    </linearGradient>
+    <linearGradient id="dial-crema-halo" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D99B6C" />
+      <stop offset="55%" stop-color="#B36F3F" />
+      <stop offset="100%" stop-color="#874D27" />
+    </linearGradient>
+    <filter id="dial-tile-shadow" x="-18%" y="-18%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#2E1608" flood-opacity="0.18" />
+    </filter>
+  </defs>
+  <g transform="translate(512 512) scale(0.92) translate(-512 -512)">
+  <g filter="url(#dial-tile-shadow)">
+    <!-- Two Minimal Rising Steam Wisps -->
+    <path d="M 436 332 C 414 294, 464 264, 444 222" fill="none" stroke="#FFF9F0" stroke-width="26" stroke-linecap="round" stroke-opacity="0.88" />
+    <path d="M 526 322 C 508 292, 550 266, 534 234" fill="none" stroke="#FFF9F0" stroke-width="24" stroke-linecap="round" stroke-opacity="0.56" />
+    <!-- Sculpted Ceramic D-Handle -->
+    <path d="M 684 556 C 784 552, 790 684, 650 698" fill="none" stroke="url(#dial-handle-depth)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Sculpted Ceramic Mug Body (48° pitch) -->
+    <path d="M 254 500 C 254 676, 336 794, 478 794 C 620 794, 702 676, 702 500 Z" fill="url(#dial-ceramic-depth)" />
+    <!-- Crisp Cream Ceramic Rim Lip -->
+    <ellipse cx="478" cy="500" rx="224" ry="140" fill="#FFF9F0" />
+    <!-- Warm Crema / Channel Outer Halo -->
+    <ellipse cx="478" cy="504" rx="194" ry="118" fill="url(#dial-crema-halo)" />
+    <!-- Deep High-Contrast Espresso / Channel Well -->
+    <ellipse cx="478" cy="506" rx="176" ry="105" fill="#3A2112" />
+    <!-- Foreshortened Classic Gauge Latte Art -->
+    <g transform="translate(478, 507) scale(0.92, 0.56)">
+      <path d="M -111.4 78.0 A 136 136 0 1 1 111.4 78.0" fill="none" stroke="#FFF9F0" stroke-width="25" stroke-linecap="round" />
+      <g fill="#FFF9F0">
+        <circle cx="-136" cy="0" r="14.5" />
+        <circle cx="-96.2" cy="-96.2" r="14.5" />
+        <circle cx="0" cy="-136" r="14.5" />
+        <circle cx="96.2" cy="-96.2" r="14.5" />
+        <circle cx="136" cy="0" r="14.5" />
+      </g>
+      <g transform="rotate(-30)">
+        <line x1="0" y1="0" x2="96" y2="0" stroke="#FFF9F0" stroke-width="27" stroke-linecap="round" />
+      </g>
+      <circle cx="0" cy="0" r="26" fill="#FFF9F0" />
+    </g>
+  </g>
+  </g>
+</svg>

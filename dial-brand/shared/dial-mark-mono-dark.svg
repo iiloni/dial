@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Dial Monochrome Dark">
+  <defs>
+    <mask id="dial-mono-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF" />
+      <ellipse cx="478" cy="504" rx="190" ry="115" fill="#000000" />
+      <g transform="translate(478, 507) scale(0.92, 0.56)">
+        <path d="M -111.4 78.0 A 136 136 0 1 1 111.4 78.0" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" />
+        <g fill="#FFFFFF">
+          <circle cx="-136" cy="0" r="15" />
+          <circle cx="-96.2" cy="-96.2" r="15" />
+          <circle cx="0" cy="-136" r="15" />
+          <circle cx="96.2" cy="-96.2" r="15" />
+          <circle cx="136" cy="0" r="15" />
+        </g>
+        <g transform="rotate(-30)">
+          <line x1="0" y1="0" x2="96" y2="0" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" />
+        </g>
+        <circle cx="0" cy="0" r="26" fill="#FFFFFF" />
+      </g>
+    </mask>
+  </defs>
+  <g>
+    <path d="M 436 332 C 414 294, 464 264, 444 222" fill="none" stroke="#292B2D" stroke-width="26" stroke-linecap="round" stroke-opacity="0.90" />
+    <path d="M 526 322 C 508 292, 550 266, 534 234" fill="none" stroke="#292B2D" stroke-width="24" stroke-linecap="round" stroke-opacity="0.62" />
+    <g mask="url(#dial-mono-mask)">
+      <path d="M 684 556 C 784 552, 790 684, 650 698" fill="none" stroke="#292B2D" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 254 500 C 254 676, 336 794, 478 794 C 620 794, 702 676, 702 500 Z" fill="#292B2D" />
+      <ellipse cx="478" cy="500" rx="224" ry="140" fill="#292B2D" />
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,250 @@
+{
+  "tokenFormatVersion": 1,
+  "brand": "Dial",
+  "buildTreatment": "dev",
+  "officialReleaseChannel": false,
+  "extends": "../shared/dial-brand-tokens.json",
+  "scope": "icon and lockup icon paints only",
+  "palette": {
+    "backgroundStart": {
+      "hex": "#9AD6FA",
+      "rgb": [
+        154,
+        214,
+        250
+      ],
+      "alpha": 1,
+      "usage": "dev background gradient stop at 0%"
+    },
+    "backgroundMid": {
+      "hex": "#69B3F4",
+      "rgb": [
+        105,
+        179,
+        244
+      ],
+      "alpha": 1,
+      "usage": "dev background gradient stop at 55%"
+    },
+    "backgroundEnd": {
+      "hex": "#3C86EC",
+      "rgb": [
+        60,
+        134,
+        236
+      ],
+      "alpha": 1,
+      "usage": "dev background gradient stop at 100%"
+    },
+    "ringUpperStart": {
+      "hex": "#76BBEF",
+      "rgb": [
+        118,
+        187,
+        239
+      ],
+      "alpha": 1,
+      "usage": "dev cup rim/highlight gradient stop at 0%"
+    },
+    "ringUpperMid": {
+      "hex": "#C7EBFF",
+      "rgb": [
+        199,
+        235,
+        255
+      ],
+      "alpha": 1,
+      "usage": "dev cup rim/highlight gradient stop at 55%"
+    },
+    "ringUpperEnd": {
+      "hex": "#EAF8FF",
+      "rgb": [
+        234,
+        248,
+        255
+      ],
+      "alpha": 1,
+      "usage": "dev cup rim/highlight gradient stop at 100%"
+    },
+    "ringLowerStart": {
+      "hex": "#69B3F4",
+      "rgb": [
+        105,
+        179,
+        244
+      ],
+      "alpha": 1,
+      "usage": "dev lower mug/crema gradient stop at 0%"
+    },
+    "ringLowerMid": {
+      "hex": "#AEE0FD",
+      "rgb": [
+        174,
+        224,
+        253
+      ],
+      "alpha": 1,
+      "usage": "dev lower mug/crema gradient stop at 55%"
+    },
+    "ringLowerEnd": {
+      "hex": "#D8F2FF",
+      "rgb": [
+        216,
+        242,
+        255
+      ],
+      "alpha": 1,
+      "usage": "dev lower mug/crema gradient stop at 100%"
+    },
+    "dialAccentStart": {
+      "hex": "#9AD6FA",
+      "rgb": [
+        154,
+        214,
+        250
+      ],
+      "alpha": 1,
+      "usage": "dev dialAccent gradient stop at 0%"
+    },
+    "dialAccentMid": {
+      "hex": "#69B3F4",
+      "rgb": [
+        105,
+        179,
+        244
+      ],
+      "alpha": 1,
+      "usage": "dev dialAccent gradient stop at 55%"
+    },
+    "dialAccentEnd": {
+      "hex": "#3C86EC",
+      "rgb": [
+        60,
+        134,
+        236
+      ],
+      "alpha": 1,
+      "usage": "dev dialAccent gradient stop at 100%"
+    },
+    "espressoWell": {
+      "hex": "#1B4973",
+      "rgb": [
+        27,
+        73,
+        115
+      ],
+      "alpha": 1,
+      "usage": "dev deep contrast well fill for dial legibility"
+    },
+    "tileShadow": {
+      "hex": "#225E92",
+      "rgb": [
+        34,
+        94,
+        146
+      ],
+      "alpha": 0.14,
+      "usage": "tile-attached primary shadow only"
+    },
+    "microUpper": {
+      "hex": "#DAF1FE",
+      "rgb": [
+        218,
+        241,
+        254
+      ],
+      "alpha": 1,
+      "usage": "dev micro ceramic highlight flat fill"
+    },
+    "microLower": {
+      "hex": "#B4DFFD",
+      "rgb": [
+        180,
+        223,
+        253
+      ],
+      "alpha": 1,
+      "usage": "dev micro lower accent flat fill"
+    }
+  },
+  "gradientOverrides": {
+    "background": {
+      "gradientId": "channel-background",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "backgroundStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "backgroundMid"
+        },
+        {
+          "offset": 1,
+          "color": "backgroundEnd"
+        }
+      ]
+    },
+    "ringUpper": {
+      "gradientId": "ring-upper-paint",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "ringUpperStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "ringUpperMid"
+        },
+        {
+          "offset": 1,
+          "color": "ringUpperEnd"
+        }
+      ]
+    },
+    "ringLower": {
+      "gradientId": "ring-lower-paint",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "ringLowerStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "ringLowerMid"
+        },
+        {
+          "offset": 1,
+          "color": "ringLowerEnd"
+        }
+      ]
+    },
+    "dialAccent": {
+      "gradientId": "dial-accent-paint",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "dialAccentStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "dialAccentMid"
+        },
+        {
+          "offset": 1,
+          "color": "dialAccentEnd"
+        }
+      ]
+    }
+  },
+  "shadowOverride": {
+    "color": "tileShadow",
+    "opacity": 0.14
+  },
+  "microOverrides": {
+    "upper": "microUpper",
+    "lower": "microLower",
+    "accent": "dialAccentMid"
+  },
+  "applicationUiOverrides": {}
+}

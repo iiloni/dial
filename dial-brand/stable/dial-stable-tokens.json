@@ -1,0 +1,250 @@
+{
+  "tokenFormatVersion": 1,
+  "brand": "Dial",
+  "buildTreatment": "stable",
+  "officialReleaseChannel": true,
+  "extends": "../shared/dial-brand-tokens.json",
+  "scope": "icon and lockup icon paints only",
+  "palette": {
+    "backgroundStart": {
+      "hex": "#C48352",
+      "rgb": [
+        196,
+        131,
+        82
+      ],
+      "alpha": 1,
+      "usage": "stable background gradient stop at 0%"
+    },
+    "backgroundMid": {
+      "hex": "#9A5B32",
+      "rgb": [
+        154,
+        91,
+        50
+      ],
+      "alpha": 1,
+      "usage": "stable background gradient stop at 55%"
+    },
+    "backgroundEnd": {
+      "hex": "#6E3D1E",
+      "rgb": [
+        110,
+        61,
+        30
+      ],
+      "alpha": 1,
+      "usage": "stable background gradient stop at 100%"
+    },
+    "ceramicUpperStart": {
+      "hex": "#FFF9F0",
+      "rgb": [
+        255,
+        249,
+        240
+      ],
+      "alpha": 1,
+      "usage": "stable ceramicUpper gradient stop at 0%"
+    },
+    "ceramicUpperMid": {
+      "hex": "#F5E9D9",
+      "rgb": [
+        245,
+        233,
+        217
+      ],
+      "alpha": 1,
+      "usage": "stable ceramicUpper gradient stop at 55%"
+    },
+    "ceramicUpperEnd": {
+      "hex": "#E7D4BD",
+      "rgb": [
+        231,
+        212,
+        189
+      ],
+      "alpha": 1,
+      "usage": "stable ceramicUpper gradient stop at 100%"
+    },
+    "cremaOuterStart": {
+      "hex": "#D99B6C",
+      "rgb": [
+        217,
+        155,
+        108
+      ],
+      "alpha": 1,
+      "usage": "stable cremaOuter gradient stop at 0%"
+    },
+    "cremaOuterMid": {
+      "hex": "#B36F3F",
+      "rgb": [
+        179,
+        111,
+        63
+      ],
+      "alpha": 1,
+      "usage": "stable cremaOuter gradient stop at 55%"
+    },
+    "cremaOuterEnd": {
+      "hex": "#874D27",
+      "rgb": [
+        135,
+        77,
+        39
+      ],
+      "alpha": 1,
+      "usage": "stable cremaOuter gradient stop at 100%"
+    },
+    "espressoWellStart": {
+      "hex": "#3A2112",
+      "rgb": [
+        58,
+        33,
+        18
+      ],
+      "alpha": 1,
+      "usage": "stable espressoWell gradient stop at 0%"
+    },
+    "espressoWellMid": {
+      "hex": "#2E1608",
+      "rgb": [
+        46,
+        22,
+        8
+      ],
+      "alpha": 1,
+      "usage": "stable espressoWell gradient stop at 55%"
+    },
+    "espressoWellEnd": {
+      "hex": "#1F0F05",
+      "rgb": [
+        31,
+        15,
+        5
+      ],
+      "alpha": 1,
+      "usage": "stable espressoWell gradient stop at 100%"
+    },
+    "tileShadow": {
+      "hex": "#2E1608",
+      "rgb": [
+        46,
+        22,
+        8
+      ],
+      "alpha": 0.18,
+      "usage": "tile-attached primary shadow only"
+    },
+    "microUpper": {
+      "hex": "#F4DFC8",
+      "rgb": [
+        244,
+        223,
+        200
+      ],
+      "alpha": 1,
+      "usage": "stable micro ceramic flat fill"
+    },
+    "microLower": {
+      "hex": "#DFBA98",
+      "rgb": [
+        223,
+        186,
+        152
+      ],
+      "alpha": 1,
+      "usage": "stable micro shaded accent"
+    },
+    "microAccent": {
+      "hex": "#3A2112",
+      "rgb": [
+        58,
+        33,
+        18
+      ],
+      "alpha": 1,
+      "usage": "stable micro espresso well fill"
+    }
+  },
+  "gradientOverrides": {
+    "background": {
+      "gradientId": "channel-background",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "backgroundStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "backgroundMid"
+        },
+        {
+          "offset": 1,
+          "color": "backgroundEnd"
+        }
+      ]
+    },
+    "ceramicUpper": {
+      "gradientId": "ceramic-upper-paint",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "ceramicUpperStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "ceramicUpperMid"
+        },
+        {
+          "offset": 1,
+          "color": "ceramicUpperEnd"
+        }
+      ]
+    },
+    "cremaOuter": {
+      "gradientId": "crema-outer-paint",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "cremaOuterStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "cremaOuterMid"
+        },
+        {
+          "offset": 1,
+          "color": "cremaOuterEnd"
+        }
+      ]
+    },
+    "espressoWell": {
+      "gradientId": "espresso-well-paint",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "espressoWellStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "espressoWellMid"
+        },
+        {
+          "offset": 1,
+          "color": "espressoWellEnd"
+        }
+      ]
+    }
+  },
+  "shadowOverride": {
+    "color": "tileShadow",
+    "opacity": 0.18
+  },
+  "microOverrides": {
+    "upper": "microUpper",
+    "lower": "microLower",
+    "accent": "microAccent"
+  },
+  "applicationUiOverrides": {}
+}

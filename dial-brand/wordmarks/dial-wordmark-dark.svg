@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 96" width="186" height="96" role="img" aria-label="Dial Wordmark (dark)">
+  <g>
+    <path d="M 4 14 H 30 C 50.5 14 64 27.5 64 49 C 64 70.5 50.5 84 30 84 H 4 Z M 19 28 V 70 H 29 C 41.5 70 48.5 61.5 48.5 49 C 48.5 36.5 41.5 28 29 28 Z" fill="#FFF9F0" fill-rule="evenodd" class="wordmark-outlined-path" />
+    <path d="M 83.5 10 A 8.5 8.5 0 1 0 83.5 27 A 8.5 8.5 0 1 0 83.5 10 Z M 76 34 H 91 V 84 H 76 Z" fill="#FFF9F0" fill-rule="evenodd" class="wordmark-outlined-path" />
+    <path d="M 105 46.5 C 107.5 37 116.5 32.5 129.5 32.5 C 145.5 32.5 154.5 40.5 154.5 55 V 84 H 141.5 V 78.2 C 137.5 83 131 85.5 122.5 85.5 C 109.5 85.5 102 79 102 69 C 102 58.5 110 53.5 125.5 52.8 L 140 52.2 V 51.5 C 140 46.5 136 44 129 44 C 122.5 44 119 46 117.8 49.5 Z M 140 61.5 L 127.5 62.2 C 119.5 62.6 116 65 116 68.8 C 116 73 120 75.5 126.5 75.5 C 134 75.5 140 71.5 140 65.5 Z" fill="#FFF9F0" fill-rule="evenodd" class="wordmark-outlined-path" />
+    <path d="M 167 11 H 182 V 84 H 167 Z" fill="#FFF9F0" fill-rule="evenodd" class="wordmark-outlined-path" />
+  </g>
+</svg>
