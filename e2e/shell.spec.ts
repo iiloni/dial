@@ -176,6 +176,7 @@ test('an open view and what is typed in it survive folding and unfolding', async
   // Any part of the view that was drawn again would come back without it.
   await page.locator('[data-detail-view] [class*="@container"]').evaluate((content) => {
     const filler = document.createElement('div');
+    filler.id = 'filler';
     filler.style.cssText = 'height: 1600px; flex: none';
     const notes = document.createElement('input');
     notes.id = 'notes';
@@ -186,11 +187,20 @@ test('an open view and what is typed in it survive folding and unfolding', async
   await page.keyboard.type('jasmine, peach');
   await page.keyboard.press('ArrowLeft');
   const scroller = page.locator('[data-detail-view] [data-slot="scroll-area-viewport"]');
-  await scroller.evaluate(async (element) => {
-    element.scrollTo({ top: 1200, behavior: 'instant' });
-    // Until the page has heard of it.
-    await new Promise((heard) => requestAnimationFrame(() => requestAnimationFrame(heard)));
-  });
+  // Firefox brings the cursor back into sight a moment after typing, so wait until this holds.
+  await expect(async () => {
+    await scroller.evaluate((element) => element.scrollTo({ top: 900, behavior: 'instant' }));
+    await page.waitForTimeout(200);
+    expect(await scroller.evaluate((element) => element.scrollTop)).toBe(900);
+  }).toPass();
+  // What is in sight, which is another number of pixels where the text above wraps differently.
+  const inSight = () =>
+    scroller.evaluate((element) => {
+      const filler = element.querySelector('#filler') as Element;
+      return filler.getBoundingClientRect().top - element.getBoundingClientRect().top;
+    });
+  const seen = await inSight();
+  expect(seen).toBeLessThan(-500);
   const layouts = await watchLayouts(page);
 
   const expectKept = async (place: Locator) => {
@@ -201,8 +211,7 @@ test('an open view and what is typed in it survive folding and unfolding', async
     expect(await notes.evaluate((field) => (field as HTMLInputElement).selectionStart)).toBe(
       'jasmine, peac'.length,
     );
-    // Both have room for all of it, though the sheet does not on its way to the pane.
-    expect(await scroller.evaluate((element) => element.scrollTop)).toBeCloseTo(1200, -1);
+    await expect.poll(async () => Math.abs((await inSight()) - seen)).toBeLessThan(3);
     await expect(page).toHaveURL(/\/cellar\?view=gear&bag=/);
   };
 

@@ -1,16 +1,18 @@
 import { type MotionValue, motionValue, useMotionValue, useReducedMotion } from 'motion/react';
-import { createContext, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, use, useLayoutEffect, useRef } from 'react';
 import { openedDetail } from './detailView';
 import {
   DETAIL_MIN,
   dockInlineSpace,
   GUTTER,
   LIST_MIN,
+  onBeforeLayoutChange,
   pageSize,
   useLayoutMode,
   type Viewport,
 } from './layout';
 import { afterPaint, animateSteadySpring, springs, stopSteady } from './motion';
+import { createStore } from './store';
 
 /** The widest a page gets (`max-w-7xl`), which its header's corners keep to. */
 export const PAGE_MAX = 1280;
@@ -34,32 +36,41 @@ export function listWidthFor(space: number) {
  */
 export const paneReveal = motionValue(0);
 
+/**
+ * The page's size as it is, where `useLayoutMode` waits for it to rest. A store, so that a new
+ * layout is drawn at the size it was chosen for, not at the one before it.
+ */
+const viewport = createStore<Viewport>(pageSize());
+
+function updateViewport() {
+  const next = pageSize();
+  const now = viewport.get();
+  if (now.width !== next.width || now.height !== next.height) viewport.set(next);
+}
+
 function useViewport(): Viewport {
-  const [viewport, setViewport] = useState(pageSize);
-  useEffect(() => {
+  useLayoutEffect(() => {
     let frame = 0;
-    const update = () =>
-      setViewport((previous) => {
-        const next = pageSize();
-        return previous.width === next.width && previous.height === next.height ? previous : next;
-      });
     const resize = () => {
-      update();
+      updateViewport();
       // The root's client size stays within the screen while mobile innerWidth can briefly
       // include content from before a fold. Recheck after that content paints too.
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(update);
+      frame = requestAnimationFrame(updateViewport);
     };
+    updateViewport();
     window.addEventListener('resize', resize);
+    const stop = onBeforeLayoutChange(updateViewport);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize);
     observer?.observe(document.documentElement);
     return () => {
       window.removeEventListener('resize', resize);
+      stop();
       observer?.disconnect();
       cancelAnimationFrame(frame);
     };
   }, []);
-  return viewport;
+  return viewport.use();
 }
 
 export type DetailLayout = {
@@ -81,10 +92,10 @@ export type DetailLayout = {
  * free on the right, following the pane as it slides. Called once, by the shell.
  */
 export function useDetailLayout(): DetailLayout {
-  const viewport = useViewport();
+  const { width: pageWidth } = useViewport();
   const open = openedDetail.use() !== null;
   const { split } = useLayoutMode();
-  const space = viewport.width - dockInlineSpace();
+  const space = pageWidth - dockInlineSpace();
   const listWidth = listWidthFor(space);
   const detailWidth = space - listWidth;
   const shown = split && open;

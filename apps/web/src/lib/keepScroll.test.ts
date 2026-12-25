@@ -1,22 +1,32 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { followScroll } from './keepScroll';
 import { updateLayout, useLayoutWatcher } from './layout';
 
+// jsdom lays nothing out: these are rows under each other in a list 300 px tall.
 let root: HTMLElement;
 let list: HTMLElement;
-let room: number;
+let heights: number[];
+
+const box = (top: number, height: number) => ({ top, height, bottom: top + height }) as DOMRect;
 
 beforeEach(() => {
   vi.useFakeTimers();
   renderHook(() => useLayoutWatcher());
+  heights = [200, 400, 400, 400];
   root = document.createElement('div');
   list = root.appendChild(document.createElement('div'));
-  // jsdom lays nothing out. This is a box with `room` to scroll, which moves it when it runs out.
-  room = 1400;
-  Object.defineProperty(list, 'clientHeight', { value: 400 });
-  Object.defineProperty(list, 'scrollHeight', { get: () => 400 + room });
-  list.scrollTo = vi.fn();
+  list.getBoundingClientRect = () => box(50, 300);
+  list.scrollTo = ((to: ScrollToOptions) => {
+    list.scrollTop = to.top ?? 0;
+  }) as typeof list.scrollTo;
+  heights.forEach((_, at) => {
+    const row = list.appendChild(document.createElement('p'));
+    row.getBoundingClientRect = () => {
+      const above = heights.slice(0, at).reduce((sum, height) => sum + height, 0);
+      return box(50 + above - list.scrollTop, heights[at] ?? 0);
+    };
+  });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -24,39 +34,64 @@ function scroll(top: number) {
   list.scrollTop = top;
   list.dispatchEvent(new Event('scroll'));
 }
-const back = () => vi.mocked(list.scrollTo).mock.lastCall?.[0];
 
-it('puts back what a size on the way of a fold cut', () => {
+it('puts back what was in sight, wherever the new width has moved it', () => {
   const { restore } = followScroll(root);
-  scroll(1200);
+  scroll(700);
+  // Its first row wraps to more lines in a narrow pane.
+  heights[0] = 384;
+  list.scrollTop = 0;
+  restore();
+  expect(list.scrollTop).toBe(884);
+});
+
+it('follows a width that comes a frame late', () => {
+  const { restore } = followScroll(root);
+  scroll(700);
+  heights[0] = 384;
+  restore();
+  heights[0] = 250;
+  act(() => vi.advanceTimersToNextFrame());
+  expect(list.scrollTop).toBe(750);
+});
+
+it('leaves out what the sizes on the way of a fold do to the scroll', () => {
+  const { restore } = followScroll(root);
+  scroll(1000);
   window.dispatchEvent(new Event('resize'));
-  room = 1145;
-  scroll(1145);
+  scroll(640);
   updateLayout();
   restore();
-  expect(back()).toEqual({ top: 1200, left: 0, behavior: 'instant' });
+  expect(list.scrollTop).toBe(1000);
+  // At rest again, scrolling counts.
+  scroll(300);
+  list.scrollTop = 0;
+  restore();
+  expect(list.scrollTop).toBe(300);
 });
 
-it('keeps the end when that is where someone scrolled, and what they scroll on the way', () => {
+it('stays at the top, and goes by pixels when what was in sight is gone', () => {
   const { restore } = followScroll(root);
-  scroll(1400);
+  scroll(0);
+  heights[0] = 384;
   restore();
-  expect(back()).toMatchObject({ top: 1400 });
-  window.dispatchEvent(new Event('resize'));
-  scroll(900);
+  expect(list.scrollTop).toBe(0);
+  scroll(500);
+  list.children[1]?.remove();
+  list.scrollTop = 0;
   restore();
-  expect(back()).toMatchObject({ top: 900 });
+  expect(list.scrollTop).toBe(500);
 });
 
-it('leaves alone what is gone, and stops when told', () => {
+it('leaves alone a list that is gone, and stops when told', () => {
   const { restore, stop } = followScroll(root);
   scroll(300);
   stop();
   scroll(500);
   restore();
-  expect(back()).toMatchObject({ top: 300 });
-  vi.mocked(list.scrollTo).mockClear();
+  expect(list.scrollTop).toBe(300);
+  list.scrollTop = 7;
   list.remove();
   restore();
-  expect(list.scrollTo).not.toHaveBeenCalled();
+  expect(list.scrollTop).toBe(7);
 });
