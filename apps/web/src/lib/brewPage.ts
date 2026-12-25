@@ -1,17 +1,12 @@
-import { idSchema } from '@dial/shared';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useCallback, useLayoutEffect } from 'react';
-import { z } from 'zod';
+import { isRunning } from './brewClock';
+import { getBrewTimer } from './brewTimer';
 import { trimPath } from './dockState';
 import { createStore } from './store';
 
 export const BREW_PATH = '/brew';
 export const isBrewPath = (pathname: string) => trimPath(pathname) === BREW_PATH;
-
-const id = idSchema.optional().catch(undefined);
-
-/** `/brew`'s search: what to brew, or the brew to make again or to edit (docs/spec.md). */
-export const brewSearchSchema = z.object({ bag: id, brewer: id, from: id, edit: id });
 
 /** What `/brew` offers to do with the brew: Save. */
 export type BrewAction = { label: string; onPress: () => void; disabled?: boolean };
@@ -25,11 +20,16 @@ export function useBrewAction(action: BrewAction | null) {
   useLayoutEffect(() => () => brewAction.set(null), []);
 }
 
-/** The dock's Brew, and `B`. Does nothing on the page itself. */
+/**
+ * The dock's Brew, and `B`. While a timer runs it leads back to the brew it belongs to. Does
+ * nothing on the page itself.
+ */
 export function useStartBrew() {
   const navigate = useNavigate();
   const brewing = useRouterState({ select: ({ location }) => isBrewPath(location.pathname) });
   return useCallback(() => {
-    if (!brewing) void navigate({ to: BREW_PATH });
+    if (brewing) return;
+    const timer = getBrewTimer();
+    void navigate({ to: BREW_PATH, search: timer && isRunning(timer) ? timer.brew : {} });
   }, [brewing, navigate]);
 }

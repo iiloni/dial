@@ -27,6 +27,11 @@ function subscribe(listener: () => void) {
 
 export { subscribe as watchPreferences };
 
+/** Has every reader in this tab look again, after a time in which it could miss a change. */
+export function rereadPreferences() {
+  for (const listener of listeners) listener();
+}
+
 /** Reads a stored preference outside React; a missing or invalid value gives the fallback. */
 export function readPreference<T extends z.ZodType>(
   key: string,
@@ -52,7 +57,18 @@ export function writePreference(key: string, value: unknown) {
   } catch {
     sessionPreferences.set(key, raw);
   }
-  for (const listener of listeners) listener();
+  rereadPreferences();
+}
+
+/** Removes a stored preference, which reads as its fallback from then on. */
+export function removePreference(key: string) {
+  sessionPreferences.delete(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nothing was stored there.
+  }
+  rereadPreferences();
 }
 
 /**

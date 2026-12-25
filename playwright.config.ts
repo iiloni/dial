@@ -68,5 +68,8 @@ export default defineConfig({
     ...(process.env.E2E_FIREFOX === '1'
       ? [{ name: 'firefox', grepInvert: apiTests, use: { ...devices['Desktop Firefox'] } }]
       : []),
+    ...(process.env.E2E_WEBKIT === '1'
+      ? [{ name: 'webkit', grepInvert: apiTests, use: { ...devices['iPhone 15'] } }]
+      : []),
   ],
 });
