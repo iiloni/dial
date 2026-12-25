@@ -68,6 +68,7 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | A row in a list | `ListRow`; in Settings, `SettingsRow` in a `SettingsSection`, `roomy` when its control needs a line of its own on a phone |
 | A form in a sheet | `Field` around each input, `useDraft` for what is typed, `FormError`, and `FormActions` in `footer` (`FormParts`) |
 | A number | `Stepper`, `large` in the brew logger |
+| How many servings | `ServingsStepper` |
 | A date | `DateField` |
 | Something on or off in a form | `SwitchField` |
 | Some of several choices | `ChoicePills` |
@@ -81,4 +82,7 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | A list the user puts in order | `ReorderList`, with Move up and Move down in each row's menu too |
 | A short fact, such as freshness | `Badge`, always with words |
 | How a brew tasted | `TasteMark` |
+| A chart | The parts in `Chart` and `lib/chartScale.ts`, always with its `ChartTable` |
+| Something done that can be undone | `undoToast` (`lib/undoToast.ts`) |
+| A shortcut for holding a button | `useHold` (`lib/useHold.ts`), with another button beside it that does the same |
 | An icon alone | `IconButton`, which names it and shows a hint |
