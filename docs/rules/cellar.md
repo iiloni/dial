@@ -3,7 +3,7 @@ paths:
   - "apps/server/src/db/demo.ts"
   - "apps/server/src/lib/cellar.ts"
   - "apps/web/src/lib/{bags,brewers,coffees,flags,grinders,newRow}.ts"
-  - "apps/web/src/lib/{bagActions,bagFacts,gearActions,gearText,gearView,zeroPreview,cellarSheets,cellarText,cellarView,useCellar}.ts"
+  - "apps/web/src/lib/{bagActions,bagFacts,gearActions,gearText,gearView,logPreview,cellarSheets,cellarText,cellarView,useCellar}.ts"
   - "apps/web/src/components/{BagForm,BagRow,BagView,Beans,CellarSheets,CoffeeForm,CoffeeView,Gear,GearActions,GearSheets,GrinderForm,GrinderView,BrewerForm,BrewerView,BurrLog}/**"
   - "apps/web/src/lib/synced/{bags,brewers,burrZeroEvents,coffees,freezeIntervals,grinders}.ts"
   - "apps/server/src/routes/{bags,brewers,burrZeroEvents,coffees,freezeIntervals,grinders}.ts"

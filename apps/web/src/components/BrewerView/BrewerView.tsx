@@ -20,7 +20,7 @@ import { useTemperature } from '@/lib/userSettings';
 export default function BrewerView({ id }: DetailViewProps) {
   const { brewers, isLoading } = useBrewers();
   const isAwaited = useAwaitingSync(isLoading, 0);
-  const brews = useBrewsWith('brewerId', id);
+  const { brews, isAwaited: brewsAwaited } = useBrewsWith('brewerId', id);
   const temperature = useTemperature();
   const brewer = useOpenRow(
     id,
@@ -65,7 +65,12 @@ export default function BrewerView({ id }: DetailViewProps) {
         ]}
       />
       <DetailRows title="Caffeine" rows={[['It gets out of the beans', extractionText(brewer)]]} />
-      <PutAway kind="brewer" id={id} archived={archived} isBrewed={brews.length > 0} />
+      <PutAway
+        kind="brewer"
+        id={id}
+        archived={archived}
+        canDelete={!brewsAwaited && brews.length === 0}
+      />
     </DetailView>
   );
 }

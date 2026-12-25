@@ -67,6 +67,21 @@ describe('stepping', () => {
     expect(field()).toHaveValue('-0.4');
   });
 
+  it('empties when it is erased only where it can be empty', () => {
+    const onEmpty = vi.fn();
+    const erase = () => {
+      fireEvent.change(field(), { target: { value: '' } });
+      fireEvent.blur(field());
+    };
+    const { unmount } = render(<Example initial={18} />);
+    erase();
+    expect(field()).toHaveValue('18.0');
+    unmount();
+    render(<Example initial={18} onEmpty={onEmpty} />);
+    erase();
+    expect(onEmpty).toHaveBeenCalledOnce();
+  });
+
   it('stops at its limits and says so, without losing the focus', () => {
     const seen = vi.fn();
     render(<Example initial={0.9} max={1} seen={seen} />);

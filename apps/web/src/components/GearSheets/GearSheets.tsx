@@ -8,6 +8,7 @@ import { useBrewsWith } from '@/lib/brews';
 import { closeCellarSheet, type GearSheet } from '@/lib/cellarSheets';
 import { archiveGear, type GearKind, removeGear } from '@/lib/gearActions';
 import { useGrinders, useLogEntry } from '@/lib/grinders';
+import { useHeld } from '@/lib/useHeld';
 
 /** The forms and questions about grinders, their log and brewers. `CellarSheets` draws them. */
 export function GearSheets({ sheet, wanted }: { sheet: GearSheet; wanted: boolean }) {
@@ -17,18 +18,22 @@ export function GearSheets({ sheet, wanted }: { sheet: GearSheet; wanted: boolea
   const { grinders, isLoading: grindersLoading } = useGrinders();
   const { brewers, isLoading: brewersLoading } = useBrewers();
   const asked = 'id' in sheet ? sheet.id : '';
-  const { entry, isLoading: logLoading } = useLogEntry(asked);
+  const { entry: entryNow, isLoading: logLoading } = useLogEntry(asked);
   const isEntry = sheet.kind === 'editLogEntry';
-  const grinder = grinders.find(({ id }) => id === (isEntry ? entry?.grinderId : asked));
-  const brewer = brewers.find(({ id }) => id === asked);
+  const grinderNow = grinders.find(({ id }) => id === (isEntry ? entryNow?.grinderId : asked));
+  const brewerNow = brewers.find(({ id }) => id === asked);
+  // One that its own sheet has just deleted stays until the sheet has slid away.
+  const entry = useHeld(entryNow !== undefined, entryNow);
+  const grinder = useHeld(grinderNow !== undefined, grinderNow);
+  const brewer = useHeld(brewerNow !== undefined, brewerNow);
 
   // Another device deleted what it is about.
   const gone =
     wanted &&
     !(grindersLoading || brewersLoading || logLoading) &&
     asked !== '' &&
-    !grinder &&
-    !brewer;
+    !grinderNow &&
+    !brewerNow;
   useEffect(() => {
     if (gone) closeCellarSheet();
   }, [gone]);
@@ -87,9 +92,25 @@ function DeleteQuestion({
   kind: GearKind;
   row: { id: string; name: string; archivedAt: string | null };
 }) {
-  const isBrewed = useBrewsWith(kind === 'grinder' ? 'grinderId' : 'brewerId', id).length > 0;
+  const { brews } = useBrewsWith(kind === 'grinder' ? 'grinderId' : 'brewerId', id);
+  // Archiving it must not turn the question into another one on its way out.
+  const { isBrewed, isArchived } = useHeld(open, {
+    isBrewed: brews.length > 0,
+    isArchived: archivedAt !== null,
+  });
   const confirm = { open, onOpenChange: (next: boolean) => !next && onClose() };
-  if (isBrewed && archivedAt === null)
+  if (isBrewed && isArchived)
+    return (
+      <ConfirmDialog
+        {...confirm}
+        title={`${name} has brews`}
+        description="It can't be deleted, so it stays archived. Its past brews stay as they are."
+        cancel="Close"
+        confirm="Keep it"
+        onConfirm={() => {}}
+      />
+    );
+  if (isBrewed)
     return (
       <ConfirmDialog
         {...confirm}

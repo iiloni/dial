@@ -39,10 +39,16 @@ export function FormSheet({
   const form = useId();
   const body = useRef<HTMLFormElement>(null);
   const [tried, setTried] = useState(false);
+  const sent = useRef(false);
 
   function submit() {
-    if (label === null) return;
-    if (isValid) return onSubmit();
+    // A second tap reaches the form while it slides away.
+    if (label === null || sent.current) return;
+    if (isValid) {
+      sent.current = true;
+      onSubmit();
+      return;
+    }
     haptics.warning();
     setTried(true);
     requestAnimationFrame(() =>

@@ -1,6 +1,6 @@
 import type { BurrEvent } from '@dial/shared/engine/burrs';
 import { describe, expect, it } from 'vitest';
-import { zeroPreview } from './zeroPreview';
+import { brewsAfterSwap, zeroPreview } from './logPreview';
 
 const grinder = {
   id: 'g',
@@ -70,6 +70,9 @@ describe('what an adjusted zero makes of an old setting', () => {
 
   it('takes the middle of the scale while there is no brew', () => {
     expect(preview({ brews: [] })).toMatchObject({ from: 5, to: 6.5, isBrew: false });
+    // With what was adjusted after it, as for a brew.
+    const events = [event('26', 2), event('27', null, 'swap_burrs'), event('28', 1)];
+    expect(preview({ brews: [], events })).toMatchObject({ from: 5, to: 8.5, isCurrent: false });
   });
 
   it('notices an amount that takes a setting off the scale', () => {
@@ -78,4 +81,17 @@ describe('what an adjusted zero makes of an old setting', () => {
     // The scale was corrected since this brew: the amount is not to blame.
     expect(preview({ brews: [brew('20', 14)] }).isOffScale).toBe(false);
   });
+});
+
+it('counts the brews of a swap only until the next one', () => {
+  const swap = (occurredAt: string, events: BurrEvent[] = []) =>
+    brewsAfterSwap({
+      grinderId: 'g',
+      brews: ['24', '20', '10', '05'].map((day) => brew(day, 4)),
+      events,
+      occurredAt,
+    });
+  expect(swap('2026-12-08T09:00:00.000Z')).toBe(3);
+  expect(swap('2026-12-08T09:00:00.000Z', [event('15', null, 'swap_burrs')])).toBe(1);
+  expect(swap('2026-12-25T09:00:00.000Z', [event('15', null, 'swap_burrs')])).toBe(0);
 });

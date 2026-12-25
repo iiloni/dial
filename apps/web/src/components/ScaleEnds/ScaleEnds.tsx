@@ -2,8 +2,18 @@ import type { GrinderScale } from '@dial/shared/engine/scale';
 import { settingText } from '@/lib/gearText';
 import { cn } from '@/lib/utils';
 
-/** From a fine grind to a coarse one. Drawn out in full, so that Tailwind finds each. */
-const GRAINS = ['size-1', 'size-1.5', 'size-2', 'size-2.5', 'size-3', 'size-3.5', 'size-4'];
+/**
+ * From a fine grind to a coarse one, in pixels: a large system font leaves them less room. Drawn out
+ * in full, so that Tailwind finds each.
+ */
+const GRAINS = [
+  'size-[4px]',
+  'size-[6px]',
+  'size-[8px]',
+  'size-[10px]',
+  'size-[12px]',
+  'size-[14px]',
+];
 
 /**
  * Which end of a grinder's scale is which: its lowest and highest setting, each with its word, over
@@ -23,12 +33,12 @@ export function ScaleEnds({ scale }: { scale: GrinderScale }) {
       <span
         aria-hidden
         className={cn(
-          'flex min-w-0 flex-1 items-center justify-between',
+          'flex min-w-0 flex-1 items-center justify-between overflow-hidden',
           !lowIsFine && 'flex-row-reverse',
         )}
       >
         {GRAINS.map((size) => (
-          <span key={size} className={cn('shrink rounded-full bg-foreground/25', size)} />
+          <span key={size} className={cn('shrink-0 rounded-full bg-foreground/25', size)} />
         ))}
       </span>
       {end(scale.scaleMax, !lowIsFine, 'text-right')}

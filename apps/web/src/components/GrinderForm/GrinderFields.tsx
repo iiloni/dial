@@ -81,22 +81,22 @@ function ScaleFields({ draft, onChange, errors }: Props & { errors: GrinderError
   return (
     <>
       <div className="grid grid-cols-1 gap-x-3 gap-y-5 min-[22rem]:grid-cols-2">
-        <Field label="Lowest number">
+        <Field label="Lowest">
           <Stepper
             {...end}
-            label="Lowest number"
+            label="Lowest"
             value={scaleMin}
             onChange={(value) => onChange({ scaleMin: value })}
           />
         </Field>
         <Field
-          label="Highest number"
+          label="Highest"
           error={errors.scaleMax}
           hint={last !== scaleMax && `With this step it stops at ${settingText(last)}.`}
         >
           <Stepper
             {...end}
-            label="Highest number"
+            label="Highest"
             value={scaleMax}
             onChange={(value) => onChange({ scaleMax: value })}
           />

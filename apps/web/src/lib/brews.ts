@@ -22,6 +22,7 @@ import { caffeineEntries } from './synced/caffeineEntries';
 import { coffees } from './synced/coffees';
 import { freezeIntervals } from './synced/freezeIntervals';
 import { grinders } from './synced/grinders';
+import { useAwaitingSync } from './syncStatus';
 
 /**
  * Brews. Each write is one request, and what it makes of the bag, the portion and the caffeine
@@ -43,9 +44,12 @@ export function useBrews() {
   return { brews: data, isLoading };
 }
 
-/** The brews made with a grinder or a brewer, newest first, without the deleted ones. */
+/**
+ * The brews made with a grinder or a brewer, newest first, without the deleted ones. While
+ * `isAwaited`, there may be more: having none is not known yet.
+ */
 export function useBrewsWith(what: 'grinderId' | 'brewerId', id: string) {
-  const { data } = useLiveQuery(
+  const { data, isLoading } = useLiveQuery(
     (q) =>
       q
         .from({ brew: brewLogs })
@@ -54,7 +58,9 @@ export function useBrewsWith(what: 'grinderId' | 'brewerId', id: string) {
         .orderBy(({ brew }) => brew.id, 'desc'),
     [what, id],
   );
-  return useMemo(() => data.filter(({ deletedAt }) => deletedAt === null), [data]);
+  const isAwaited = useAwaitingSync(isLoading, 0);
+  const brews = useMemo(() => data.filter(({ deletedAt }) => deletedAt === null), [data]);
+  return { brews, isAwaited };
 }
 
 /** One brew, deleted or not. Undefined when there is none, or none yet while it is loading. */

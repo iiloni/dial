@@ -1,6 +1,5 @@
 import { type BurrEvent, burrHistory } from '@dial/shared/engine/burrs';
 import { type Instant, instantMs } from '@dial/shared/engine/days';
-import { roundTo } from '@dial/shared/engine/rounding';
 import { type GrinderScale, snap } from '@dial/shared/engine/scale';
 
 type Brew = { brewedAt: Instant; grindSetting: number | null };
@@ -42,7 +41,11 @@ export function zeroPreview({
   }
   const middle = snap((grinder.scaleMin + grinder.scaleMax) / 2, grinder);
   const isOff = (value: number) => value < grinder.scaleMin || value > grinder.scaleMax;
-  const { from, to } = last ?? { from: middle, to: roundTo(middle + delta, 2) };
+  const before = new Date(instantMs(occurredAt) - 1).toISOString();
+  const { from, to } = last ?? {
+    from: middle,
+    to: history.stitch({ brewedAt: before, grindSetting: middle }).adjusted,
+  };
   return {
     from,
     to,
@@ -52,4 +55,25 @@ export function zeroPreview({
     /** The entry takes it off the scale: most likely the sign is the wrong way round. */
     isOffScale: isOff(to) && !isOff(from),
   };
+}
+
+/** How many brews count as made with the burrs of a swap: those until the next one. */
+export function brewsAfterSwap({
+  grinderId,
+  brews,
+  events,
+  occurredAt,
+}: {
+  grinderId: string;
+  brews: readonly Pick<Brew, 'brewedAt'>[];
+  /** Its log, without the entry this is about. */
+  events: readonly BurrEvent[];
+  occurredAt: Instant;
+}) {
+  const { baselineAt } = burrHistory(grinderId, [
+    ...events,
+    { grinderId, eventType: 'swap_burrs', occurredAt, zeroOffsetDelta: null },
+  ]);
+  const baseline = baselineAt(occurredAt);
+  return brews.filter(({ brewedAt }) => baselineAt(brewedAt) === baseline).length;
 }

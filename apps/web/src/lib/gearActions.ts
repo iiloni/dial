@@ -28,12 +28,14 @@ const GEAR = {
   grinder: {
     name: (id: string) => grinders.get(id)?.name,
     isBrewed: (id: string) => hasBrews('grinderId', id),
+    isArchived: (id: string) => Boolean(grinders.get(id)?.archivedAt),
     archive: (id: string, archived: boolean) => updateGrinder(id, { archived }),
     remove: deleteGrinder,
   },
   brewer: {
     name: (id: string) => brewers.get(id)?.name,
     isBrewed: (id: string) => hasBrews('brewerId', id),
+    isArchived: (id: string) => Boolean(brewers.get(id)?.archivedAt),
     archive: (id: string, archived: boolean) => updateBrewer(id, { archived }),
     remove: deleteBrewer,
   },
@@ -77,12 +79,14 @@ export function archiveGear(kind: GearKind, id: string, archived: boolean) {
 
 /** For good, once it has been asked. */
 export function removeGear(kind: GearKind, id: string) {
-  const { name, isBrewed, remove } = GEAR[kind];
+  const { name, isBrewed, isArchived, remove } = GEAR[kind];
   // A brew can have come from another device while it was asked. The server would refuse.
   if (isBrewed(id)) {
     toast(`${name(id)} has brews now, so it stays`, {
       id: `cellar-${id}`,
-      action: { label: 'Archive', onClick: () => archiveGear(kind, id, true) },
+      action: isArchived(id)
+        ? undefined
+        : { label: 'Archive', onClick: () => archiveGear(kind, id, true) },
     });
     return;
   }

@@ -1,4 +1,4 @@
-import type { BurrEventType, BurrZeroEvent, Grinder } from '@dial/shared';
+import type { BrewLog, BurrEventType, BurrZeroEvent, Grinder } from '@dial/shared';
 import { Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { DateField } from '@/components/DateField/DateField';
@@ -14,9 +14,10 @@ import { logBurrEvent, removeLogEntry } from '@/lib/gearActions';
 import { scaleText, settingText } from '@/lib/gearText';
 import { updateBurrZeroEvent, useBurrZeroEvents } from '@/lib/grinders';
 import { haptics } from '@/lib/haptics';
+import { brewsAfterSwap, zeroPreview } from '@/lib/logPreview';
 import { useBarZone, useToday } from '@/lib/useCellar';
 import { useDraft } from '@/lib/useDraft';
-import { zeroPreview } from '@/lib/zeroPreview';
+import { useHeld } from '@/lib/useHeld';
 import {
   type LogDraft,
   logChanges,
@@ -53,6 +54,10 @@ export function LogSheet({
     before ? logDraftOf(before, zone) : newLogDraft(today),
     restored?.draft,
   );
+  const { brews } = useBrewsWith('grinderId', grinder.id);
+  const { events } = useBurrZeroEvents(grinder.id);
+  // What this sheet logs must not count twice while it slides away.
+  const log = useHeld(open, { brews, events: events.filter(({ id }) => id !== before?.id) });
   const occurredAt = occurredAtOf(draft, { zone, now: Date.now(), before: before?.occurredAt });
 
   function close() {
@@ -87,12 +92,7 @@ export function LogSheet({
       isValid
       summary={
         isSwap ? undefined : (
-          <ZeroSummary
-            grinder={grinder}
-            entry={before}
-            occurredAt={occurredAt}
-            delta={draft.delta}
-          />
+          <ZeroSummary grinder={grinder} {...log} occurredAt={occurredAt} delta={draft.delta} />
         )
       }
       onSubmit={submit}
@@ -101,7 +101,7 @@ export function LogSheet({
       {() => (
         <>
           {isSwap ? (
-            <SwapWords grinder={grinder} occurredAt={occurredAt} />
+            <SwapWords grinder={grinder} {...log} occurredAt={occurredAt} />
           ) : (
             <p className="text-sm">
               For when the same grind shows another number than before, such as after you cleaned
@@ -180,11 +180,10 @@ export function LogSheet({
   );
 }
 
-function SwapWords({ grinder, occurredAt }: { grinder: Grinder; occurredAt: string }) {
-  const brews = useBrewsWith('grinderId', grinder.id);
-  const since = brews.filter(
-    ({ brewedAt }) => Date.parse(brewedAt) >= Date.parse(occurredAt),
-  ).length;
+type Log = { brews: readonly BrewLog[]; events: readonly BurrZeroEvent[]; occurredAt: string };
+
+function SwapWords({ grinder, ...log }: Log & { grinder: Grinder }) {
+  const since = brewsAfterSwap({ grinderId: grinder.id, ...log });
   return (
     <div className="flex flex-col gap-2 text-sm">
       <p>
@@ -197,7 +196,7 @@ function SwapWords({ grinder, occurredAt }: { grinder: Grinder; occurredAt: stri
         </li>
         <li>Suggested grinds start over, from what you brew after the swap.</li>
         {since > 0 && (
-          <li>{`${plural(since, 'brew')} since then ${since === 1 ? 'counts' : 'count'} as made with the new burrs.`}</li>
+          <li>{`${plural(since, 'brew')} from then on ${since === 1 ? 'counts' : 'count'} as made with the new burrs.`}</li>
         )}
       </ul>
     </div>
@@ -207,19 +206,7 @@ function SwapWords({ grinder, occurredAt }: { grinder: Grinder; occurredAt: stri
 const strong = (text: string): ReactNode => <strong className="font-semibold">{text}</strong>;
 
 /** How an old setting reads with the entry, from the last brew it is about. */
-function ZeroSummary({
-  grinder,
-  entry,
-  occurredAt,
-  delta,
-}: {
-  grinder: Grinder;
-  entry: BurrZeroEvent | undefined;
-  occurredAt: string;
-  delta: number | null;
-}) {
-  const brews = useBrewsWith('grinderId', grinder.id);
-  const { events } = useBurrZeroEvents(grinder.id);
+function ZeroSummary({ grinder, delta, ...log }: Log & { grinder: Grinder; delta: number | null }) {
   if (!delta)
     return (
       <p className="text-muted-foreground">
@@ -228,8 +215,7 @@ function ZeroSummary({
           : 'At 0, old settings read as they do now.'}
       </p>
     );
-  const others = events.filter(({ id }) => id !== entry?.id);
-  const preview = zeroPreview({ grinder, brews, events: others, occurredAt, delta });
+  const preview = zeroPreview({ grinder, ...log, delta });
   const from = settingText(preview.from, grinder);
   const to = settingText(preview.to, grinder);
   return (

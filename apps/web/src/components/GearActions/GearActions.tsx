@@ -51,12 +51,12 @@ export function PutAway({
   kind,
   id,
   archived,
-  isBrewed,
+  canDelete,
 }: {
   kind: GearKind;
   id: string;
   archived: boolean;
-  isBrewed: boolean;
+  canDelete: boolean;
 }) {
   return (
     <div className="flex flex-wrap justify-center gap-2">
@@ -70,7 +70,7 @@ export function PutAway({
           {`Archive ${kind}`}
         </Button>
       )}
-      {!isBrewed && (
+      {canDelete && (
         <Button
           variant="ghost"
           className="text-muted-foreground"

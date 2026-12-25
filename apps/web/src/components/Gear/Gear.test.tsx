@@ -6,7 +6,7 @@ import { CellarSheets } from '@/components/CellarSheets/CellarSheets';
 import GrinderView from '@/components/GrinderView/GrinderView';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { addBag } from '@/lib/bags';
-import { addBrewer } from '@/lib/brewers';
+import { addBrewer, updateBrewer } from '@/lib/brewers';
 import { logBrew } from '@/lib/brews';
 import { cellarSheet, openCellarSheet } from '@/lib/cellarSheets';
 import { addCoffee } from '@/lib/coffees';
@@ -217,10 +217,25 @@ it('shows how an old setting reads before a zero is adjusted, and leaves the bre
   expect(sheet.getByRole('alert')).toHaveTextContent("off this grinder's scale, 0 to 10 by 0.1");
   fireEvent.change(amount, { target: { value: '+1.5' } });
   fireEvent.blur(amount);
-  fireEvent.click(sheet.getByRole('button', { name: 'Log it' }));
+  // A second tap lands while the sheet slides away.
+  const logIt = sheet.getByRole('button', { name: 'Log it' });
+  fireEvent.click(logIt);
+  fireEvent.click(logIt);
   await closed();
+  expect(burrZeroEvents.size).toBe(1);
   expect(await screen.findByRole('button', { name: /^Adjusted zero point.*\+1\.5/ })).toBeVisible();
   expect([...brewLogs.values()]).toMatchObject([{ grindSetting: 4.3 }]);
+
+  // Erased, it is not measured after all.
+  press(/^Adjusted zero point/);
+  const again = await dialog('Adjust zero point');
+  const amountAgain = again.getByRole('spinbutton', { name: 'The same grind now reads' });
+  expect(amountAgain).toHaveValue('+1.5');
+  fireEvent.change(amountAgain, { target: { value: '' } });
+  fireEvent.blur(amountAgain);
+  fireEvent.click(again.getByRole('button', { name: 'Save' }));
+  await closed();
+  expect([...burrZeroEvents.values()]).toMatchObject([{ zeroOffsetDelta: null }]);
 });
 
 it('says what a swap does before it is logged, and corrects an entry', async () => {
@@ -309,4 +324,19 @@ it('closes a form about a grinder that another device deleted', async () => {
     });
   });
   await waitFor(() => expect(cellarSheet.get()).toBeNull());
+});
+
+it('never says of archived gear with brews that no brew was made with it', async () => {
+  let id = '';
+  act(() => {
+    id = addBrewer({ name: 'Chemex', archetype: 'pour_over' });
+    updateBrewer(id, { archived: true });
+    brewed(null, id);
+  });
+  show(<BrewerView id={id} />);
+  act(() => openCellarSheet({ kind: 'deleteBrewer', id }));
+  const question = await screen.findByRole('alertdialog', { name: 'Chemex has brews' });
+  fireEvent.click(within(question).getByRole('button', { name: 'Keep it' }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  expect(brewers.has(id)).toBe(true);
 });

@@ -23,15 +23,15 @@ export function Gear() {
   const { grinders, isLoading: grindersLoading } = useGrinders();
   const { brewers, isLoading: brewersLoading } = useBrewers();
   const temperature = useTemperature();
-  const isAwaited = useAwaitingSync(
-    grindersLoading || brewersLoading,
-    grinders.length + brewers.length,
-  );
+  // Each for itself: the two stream apart.
+  const awaited = {
+    grinders: useAwaitingSync(grindersLoading, grinders.length),
+    brewers: useAwaitingSync(brewersLoading, brewers.length),
+  };
   const lists = useMemo(
     () => ({ grinders: listedGrinders(grinders), brewers: listedBrewers(brewers) }),
     [grinders, brewers],
   );
-  if (isAwaited) return null;
   return (
     <div className="@container pb-2">
       <div className="grid items-start gap-x-4 gap-y-6 @2xl:grid-cols-2">
@@ -40,6 +40,7 @@ export function Gear() {
           title="Grinders"
           icon={Settings2}
           {...lists.grinders}
+          isAwaited={awaited.grinders}
           line={scaleText}
           onNew={() => openCellarSheet({ kind: 'newGrinder' })}
         />
@@ -48,6 +49,7 @@ export function Gear() {
           title="Brewers"
           icon={CupSoda}
           {...lists.brewers}
+          isAwaited={awaited.brewers}
           line={(brewer) =>
             [ARCHETYPE_NAMES[brewer.archetype], recipeText(brewer, temperature.format)]
               .filter(Boolean)
@@ -66,6 +68,7 @@ function GearList<T extends { id: string; name: string }>({
   icon,
   inUse,
   archived,
+  isAwaited,
   line,
   onNew,
 }: {
@@ -74,6 +77,8 @@ function GearList<T extends { id: string; name: string }>({
   icon: LucideIcon;
   inUse: readonly Listed<T>[];
   archived: readonly T[];
+  /** Whether to hold off saying that there are none. */
+  isAwaited: boolean;
   line: (row: T) => string;
   onNew: () => void;
 }) {
@@ -90,6 +95,7 @@ function GearList<T extends { id: string; name: string }>({
       onPress={() => openDetail({ kind, id: each.id })}
     />
   );
+  if (isAwaited) return null;
   if (inUse.length + archived.length === 0)
     return (
       <EmptyState

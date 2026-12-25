@@ -49,6 +49,7 @@ export function Stepper({
   digits = decimalsOf(step),
   trim = false,
   signed = false,
+  onEmpty,
   start = min,
   large = false,
   className,
@@ -68,6 +69,8 @@ export function Stepper({
   trim?: boolean;
   /** Writes a plus too, for a difference: "+1.5". */
   signed?: boolean;
+  /** Erasing the number empties it. Without this, the last one comes back. */
+  onEmpty?: () => void;
   start?: number;
   large?: boolean;
   className?: string;
@@ -77,6 +80,8 @@ export function Stepper({
   const latest = useRef(value);
   latest.current = value;
   const shown = draft ?? (value === null ? '' : format(value, digits, trim ? 0 : digits, signed));
+
+  const isErased = onEmpty !== undefined && draft?.trim() === '';
 
   function set(next: number) {
     const kept = roundTo(Math.min(max, Math.max(min, next)), digits);
@@ -89,7 +94,7 @@ export function Stepper({
   function move(direction: 1 | -1) {
     const typed = draft === null ? null : parse(draft);
     setDraft(null);
-    const from = typed ?? latest.current;
+    const from = isErased ? null : (typed ?? latest.current);
     const moved = set(from === null ? start : from + direction * step);
     if (moved) haptics.selection();
     return moved;
@@ -99,7 +104,8 @@ export function Stepper({
     if (draft === null) return;
     const typed = parse(draft);
     setDraft(null);
-    if (typed !== null) set(typed);
+    if (isErased) onEmpty?.();
+    else if (typed !== null) set(typed);
   }
 
   const button = { large, label, onStep: move };
@@ -118,7 +124,8 @@ export function Stepper({
       <label className="flex min-w-0 flex-1 cursor-text items-baseline justify-center gap-1 self-center px-1">
         <input
           type="text"
-          inputMode="decimal"
+          // The number keyboard of an iPhone has no minus.
+          inputMode={signed ? 'text' : 'decimal'}
           autoComplete="off"
           enterKeyHint="done"
           role="spinbutton"

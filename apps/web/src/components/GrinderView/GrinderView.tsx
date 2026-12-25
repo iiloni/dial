@@ -29,7 +29,7 @@ export default function GrinderView({ id }: DetailViewProps) {
   const { events } = useBurrZeroEvents(id);
   const zone = useBarZone();
   const today = useToday();
-  const brews = useBrewsWith('grinderId', id);
+  const { brews, isAwaited: brewsAwaited } = useBrewsWith('grinderId', id);
   const isStreamlined = useMode() === 'streamlined';
   const grinder = useOpenRow(
     id,
@@ -80,7 +80,12 @@ export default function GrinderView({ id }: DetailViewProps) {
         ]}
       />
       {isStreamlined && <BurrLog grinder={grinder} />}
-      <PutAway kind="grinder" id={id} archived={archived} isBrewed={brews.length > 0} />
+      <PutAway
+        kind="grinder"
+        id={id}
+        archived={archived}
+        canDelete={!brewsAwaited && brews.length === 0}
+      />
     </DetailView>
   );
 }
