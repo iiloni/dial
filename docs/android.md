@@ -1,7 +1,8 @@
 # The Android app
 
 A [Capacitor](https://capacitorjs.com) shell around the web app, in `apps/web/android`, after Bounce's. It needs
-Android 7 (API 24) or later.
+Android 7 (API 24) or later, with an Android System WebView of version 111 or later: that is what Vite builds for, as for a
+browser. A phone gets it from the Play Store. An older one shows a message instead of the app (`index.html`).
 
 | Channel | Name | Application ID |
 | --- | --- | --- |

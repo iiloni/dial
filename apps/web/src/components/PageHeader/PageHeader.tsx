@@ -65,7 +65,16 @@ const follow = { ...slide, delay: 0.1 };
  * page column; the blur behind them spans the screen (`PageTopBlur`).
  */
 export function PageHeader({ title }: { title: string }) {
-  const [measures] = useState(titleMeasures);
+  const [measures, setMeasures] = useState(titleMeasures);
+  useEffect(() => {
+    const measure = () =>
+      setMeasures((last) => {
+        const next = titleMeasures();
+        return next.size === last.size && next.shortSize === last.shortSize ? last : next;
+      });
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
   const pageSurface = usePageSurface();
   const { scrollY: windowScrollY } = useScroll();
   const scrollY = pageSurface?.scrollY ?? windowScrollY;
@@ -79,14 +88,17 @@ export function PageHeader({ title }: { title: string }) {
   const { short } = useLayoutMode();
   const collapsed = scrolled || short;
   const across = collapsed ? lead : follow;
-  const titleSlide = {
-    ...slide,
-    left: across,
-    x: across,
-    marginLeft: across,
-    fontSize: across,
-    paddingInline: across,
-  };
+  // `MotionConfig` holds only transforms still, and the title moves by its place and its size.
+  const titleSlide = reducedMotion
+    ? { duration: 0 }
+    : {
+        ...slide,
+        left: across,
+        x: across,
+        marginLeft: across,
+        fontSize: across,
+        paddingInline: across,
+      };
   // How far the title has risen into its corner, from 0 riding the page to 1 in the row.
   const rise = useMotionValue(collapsed ? 1 : 0);
   useEffect(() => {
@@ -195,7 +207,8 @@ export function PageHeader({ title }: { title: string }) {
                   animate={{ opacity: scrolled ? 1 : 0 }}
                   transition={slide}
                 />
-                <h1 className="relative min-w-0 truncate py-1 font-display font-extrabold leading-none tracking-[-0.03em]">
+                {/* The tight tracking also takes from the last letter, which `truncate` would cut. */}
+                <h1 className="relative min-w-0 truncate px-[0.05em] py-1 font-display font-extrabold leading-none tracking-[-0.03em]">
                   {title}
                 </h1>
                 <button

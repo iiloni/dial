@@ -65,6 +65,25 @@ it('keeps the name of the cutoff clear of the line going up at a drink', () => {
   expect(rise < from || rise > from + width).toBe(true);
 });
 
+it('is read with the arrow keys, from now on', () => {
+  const { container } = show();
+  const slider = screen.getByRole('slider', { name: 'Active caffeine by time' });
+  const press = (key: string) => {
+    fireEvent.keyDown(slider, { key });
+    return plain(slider.getAttribute('aria-valuetext'));
+  };
+  expect(press('ArrowRight')).toBe('143 mg, 3:15 PM');
+  expect(press('ArrowLeft')).toBe('148 mg, 3:00 PM');
+  expect(press('PageDown')).toMatch(/2:00 PM$/);
+  expect(press('Home')).toBe('0 mg, 12:00 AM');
+  expect(press('ArrowLeft')).toBe('0 mg, 12:00 AM');
+  expect(press('End')).toBe('40 mg, 12:30 AM tomorrow');
+  const readout = container.querySelector('[data-part=readout]');
+  expect(plain(readout?.textContent ?? '')).toBe('40 mg 12:30 AM tomorrow');
+  expect(press('Escape')).toBe('Use the arrow keys to read each time');
+  expect(readout?.textContent).toBe('');
+});
+
 it('reads any time under the mouse, and a tap, but not a finger that scrolls', () => {
   const { container } = show();
   const readout = container.querySelector('[data-part=readout]') as HTMLElement;

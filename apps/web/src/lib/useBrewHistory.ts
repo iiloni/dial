@@ -47,6 +47,11 @@ export function useBrewHistory() {
   const brewsAwaited = useAwaitingSync(brewsLoading, brews.length);
   const isNeeded = bagsAwaited || brewersAwaited;
   const isRestAwaited = useGrace(!isNeeded && (grindersAwaited || brewsAwaited));
+  // A device that comes back online awaits what it still lacks. Hiding for that what it already
+  // shows would close what was opened there.
+  const isAwaited = isNeeded || isRestAwaited;
+  const [isShown, setIsShown] = useState(false);
+  if (!isShown && !isAwaited && bags.length > 0) setIsShown(true);
   return {
     bags,
     zone,
@@ -55,6 +60,6 @@ export function useBrewHistory() {
     /** The Burr & Zero Log, which can come after the rest and correct a grind. */
     events,
     /** Whether to hold off showing anything, or saying that there is nothing. */
-    isAwaited: isNeeded || isRestAwaited,
+    isAwaited: isAwaited && !isShown,
   };
 }

@@ -20,3 +20,13 @@ test('an unknown address leads back to the start page', async ({ page }) => {
   await page.getByRole('link', { name: 'Go to the start page' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Bar' })).toBeVisible();
 });
+
+test('a browser that is too old for the app is told so', async ({ page }) => {
+  const notice = page.getByRole('alert').filter({ hasText: 'Dial needs a newer browser' });
+  await page.goto('/login');
+  await expect(page.getByLabel('Email')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await expect(notice).toHaveCount(0);
+  await page.addInitScript(() => Reflect.deleteProperty(Array.prototype, 'toSorted'));
+  await page.reload();
+  await expect(notice).toBeInViewport({ ratio: 1 });
+});

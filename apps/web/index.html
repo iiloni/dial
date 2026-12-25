@@ -40,6 +40,22 @@
   <body>
     <div id="root"></div>
     <script>
+      // The build is for Chrome and WebView 111, Safari 16.4 and Firefox 115 (docs/android.md). An
+      // older one leaves the page blank or without its colors, so it says so. Old syntax only.
+      if (![].toSorted || !window.CSS || !CSS.supports('color', 'oklch(0 0 0)')) {
+        const notice = document.createElement('p');
+        notice.id = 'old-browser';
+        notice.setAttribute('role', 'alert');
+        notice.textContent = window.Capacitor
+          ? 'Dial needs a newer Android System WebView. Update it in the Play Store, then open Dial again.'
+          : 'Dial needs a newer browser. Update this one, then open Dial again.';
+        notice.style.cssText =
+          'position:fixed;z-index:9999;top:0;right:0;bottom:0;left:0;margin:0;padding:25vh 24px 24px;' +
+          'background:#f6f3ed;color:#28211a;font:18px/1.5 sans-serif;text-align:center';
+        document.body.appendChild(notice);
+      }
+    </script>
+    <script>
       // Restore this device's app icon before the app starts, offline too (src/lib/appIcon.ts).
       try {
         const channel = '__DIAL_CHANNEL__';
