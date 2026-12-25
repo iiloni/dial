@@ -47,6 +47,14 @@ describe('stepping', () => {
     expect(field()).toHaveValue('18.2');
   });
 
+  it('leaves out zero decimals where asked', () => {
+    render(<Example trim digits={1} step={5} initial={250} />);
+    expect(field()).toHaveValue('250');
+    fireEvent.change(field(), { target: { value: '180.5' } });
+    fireEvent.blur(field());
+    expect(field()).toHaveValue('180.5');
+  });
+
   it('stops at its limits and says so, without losing the focus', () => {
     const seen = vi.fn();
     render(<Example initial={0.9} max={1} seen={seen} />);

@@ -25,7 +25,7 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 - **A tab in a main page.** Add its name to `PAGE_VIEWS` (`lib/pageView.ts`) and its panel to the page's `PageTabs`. The first tab has no `view` in the address.
   Leave a tab out of `tabs` to hide it.
 - **What a kind of address opens.** In `components/DetailHost/detailViews.tsx`, replace `missing('bag')` with `lazy(() => import(…))`. The component gets the `id` and
-  returns a `DetailView`; it returns `MissingDetail` once its rows have loaded without it. Open one with `openDetail({ kind, id })` from an event handler and
+  returns a `DetailView`, as `BagView` does; it returns `MissingDetail` once its rows have loaded without it. Open one with `openDetail({ kind, id })` from an event handler and
   close with `closeDetail()`. Opening one from another takes its place, so Back closes both at once.
   A main page opened beside it, from the dock or by shortcut (`lib/openTab.ts`), keeps it open.
 - **A sheet.** Render `BottomSheet` with `open` and `onOpenChange` where it is used, with the buttons that finish it in `footer`. A sheet can open over an open
@@ -34,7 +34,7 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
   way. The dock shows Back there by itself.
 - **A page of Settings.** Add it to `SETTINGS_PAGES` (`lib/settings.ts`) and its route under `routes/_app/settings/`. The list and the picker follow.
 - **The brew logger.** Return `BrewFrame` with `timer` ([brew-timer.md](brew-timer.md)) and `action`, a memoized `{ label, onPress, disabled }`. It puts them where the layout has room.
-- **A shortcut.** `useShortcut('c', action)`.
+- **A shortcut.** `useShortcut('c', action)`. `/` searches the Cellar from any page (`lib/cellarSearch.ts`).
 - **A field with its own Escape.** Mark it with `OWN_ESCAPE` (`lib/ownEscape.ts`) while it has something to undo, or the sheet it is in closes instead.
 
 ## What depends on what
