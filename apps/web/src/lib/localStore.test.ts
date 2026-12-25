@@ -17,7 +17,7 @@ vi.mock('@tanstack/browser-db-sqlite-persistence', async (importOriginal) => ({
 
 afterEach(() => vi.restoreAllMocks());
 
-function useSqlite() {
+function shareSqlite() {
   const sqlite = new DatabaseSync(':memory:');
   mocks.open.mockImplementation(async () => ({
     execute: async <T>(sql: string, params: readonly unknown[] = []): Promise<readonly T[]> => {
@@ -52,7 +52,7 @@ function useSqlite() {
 }
 
 it('resyncs an upgraded collection without resetting other collections during leadership', async () => {
-  const sqlite = useSqlite();
+  const sqlite = shareSqlite();
   const local = await openLocalDatabase('schema-routing-test');
   expect(local).not.toBeNull();
   if (!local) throw new Error('Database failed to open');
@@ -181,7 +181,7 @@ describe('saving rows from several tabs', () => {
   const c = { id: 'c', name: 'C' };
 
   it('keeps what both saved when they numbered it alike', async () => {
-    useSqlite();
+    shareSqlite();
     const one = await openTab();
     await one.snapshot(resume('h', '0_inf'), a);
     const two = await openTab();
@@ -195,7 +195,7 @@ describe('saving rows from several tabs', () => {
   });
 
   it('does not let a slow tab put older rows or an older offset back', async () => {
-    useSqlite();
+    shareSqlite();
     const fast = await openTab();
     await fast.snapshot(resume('h', '0_inf'), a);
     const slow = await openTab();
@@ -214,7 +214,7 @@ describe('saving rows from several tabs', () => {
   });
 
   it('claims no rows past a save that failed, until it has them all again', async () => {
-    const sqlite = useSqlite();
+    const sqlite = shareSqlite();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const tab = await openTab();
     await tab.snapshot(resume('h', '0_inf'), a);
@@ -234,7 +234,7 @@ describe('saving rows from several tabs', () => {
   });
 
   it('keeps a tab that streams an old log from adding to a new one', async () => {
-    useSqlite();
+    shareSqlite();
     const old = await openTab();
     await old.snapshot(resume('old', '0_inf'), a);
     const tab = await openTab();
@@ -249,7 +249,7 @@ describe('saving rows from several tabs', () => {
   });
 
   it('goes on saving in one tab after another closed before it had its snapshot', async () => {
-    useSqlite();
+    shareSqlite();
     const tab = await openTab();
     await tab.snapshot(resume('h', '0_inf', true), a);
     // Every page starts such rows over, and this one gets no further.
@@ -268,7 +268,7 @@ describe('saving rows from several tabs', () => {
   });
 
   it('starts over where rows could have been resumed and turned out wrong', async () => {
-    useSqlite();
+    shareSqlite();
     const tab = await openTab();
     await tab.snapshot(resume('h', '0_inf', false), a);
     await tab.save({ kind: 'reset', updatedAt: 0 });
@@ -283,7 +283,7 @@ describe('saving rows from several tabs', () => {
   });
 
   it('keeps a tab of the previous version out of an upgraded collection', async () => {
-    useSqlite();
+    shareSqlite();
     const previous = await openTab(1);
     await previous.snapshot(resume('v1', '0_inf'), a);
     const upgraded = await openTab(2);
@@ -295,7 +295,7 @@ describe('saving rows from several tabs', () => {
   });
 
   it('does not tell other tabs what this one saved', async () => {
-    useSqlite();
+    shareSqlite();
     const post = vi.spyOn(BroadcastChannel.prototype, 'postMessage');
     const { local } = await openTab();
     const coordinator = local?.persistence.coordinator;
@@ -308,6 +308,79 @@ describe('saving rows from several tabs', () => {
       payload: { type: 'tx:committed' },
     });
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('a database that stops answering while the server cannot be reached', () => {
+  let answering: Promise<void>;
+  let answer = () => {};
+  const stop = () => {
+    answering = new Promise((resolve) => {
+      answer = resolve;
+    });
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  async function open() {
+    shareSqlite();
+    const sqlite = await mocks.open();
+    mocks.open.mockResolvedValue({
+      ...sqlite,
+      execute: (...asked: unknown[]) => answering.then(() => sqlite.execute(...asked)),
+    });
+    const local = await openLocalDatabase('silent-test');
+    const read = (collectionId: string) =>
+      local?.persistence
+        .resolvePersistenceForCollection?.({
+          collectionId,
+          mode: 'sync-present',
+          schemaVersion: 1,
+        })
+        .adapter.loadSubset(collectionId, {});
+    let isOver = false;
+    void local?.whileAnswering(new Promise(() => {})).then(() => {
+      isOver = true;
+    });
+    return { read, isOver: () => isOver };
+  }
+
+  it('ends the wait for it after ten seconds, but not the reading', async () => {
+    stop();
+    const { read, isOver } = await open();
+    const rows = read('bags');
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(isOver()).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(isOver()).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    answer();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await rows).toEqual([]);
+  });
+
+  it('counts from its last answer, however long all of them take', async () => {
+    stop();
+    const { read, isOver } = await open();
+    for (const id of ['a', 'b', 'c', 'd']) {
+      const rows = read(id);
+      await vi.advanceTimersByTimeAsync(8000);
+      answer();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(await rows).toEqual([]);
+      stop();
+    }
+    expect(isOver()).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(isOver()).toBe(true);
   });
 });
 
@@ -448,7 +521,7 @@ describe('starting several tabs at once', () => {
     );
 
   it('lets one ask all it needs before the next', async () => {
-    useSqlite();
+    shareSqlite();
     let turns = Promise.resolve();
     useLocks((_name, _options, hold) => {
       turns = turns.then(hold);
@@ -464,7 +537,7 @@ describe('starting several tabs at once', () => {
   });
 
   it('does not wait for a tab that is stuck', async () => {
-    useSqlite();
+    shareSqlite();
     const asked = watchStatements();
     const tab = await openTab();
     const waited = new AbortController();

@@ -33,8 +33,11 @@ export type TakenMutation = {
 
 /** Where taken writes are kept: beside the outbox, so that one leaves it as the other gets it. */
 export interface TakenStore {
-  /** Keeps the write and takes it out of the outbox, both or neither. */
-  take: (id: string, value: string) => Promise<void>;
+  /**
+   * Keeps the write, takes it out of the outbox, and stores other `queued` writes, by id, as they
+   * are now: all of it or nothing.
+   */
+  take: (id: string, value: string, queued?: ReadonlyMap<string, string>) => Promise<void>;
   all: () => Promise<{ id: string; value: string }[]>;
   /** Forgets the write, or if `value` is given, only while that is still what is kept of it. */
   forget: (id: string, value?: string) => Promise<void>;
@@ -62,9 +65,7 @@ type Overlay = { transaction: Transaction; row: object | undefined; from: Held[]
 const FOREVER = 2 ** 31 - 1;
 /** How long a stream that has caught up may go on without the write before it is given up. */
 export const GIVE_UP_MS = 30_000;
-/** How long a page that opens waits to learn how far its saved rows are. */
-export const LOOK_MS = 5000;
-/** How long a write waits to be sent for the same. */
+/** How long a write waits to be sent to learn how far the saved rows are. */
 export const PLACE_MS = 1000;
 
 const keptSchema = z.object({
@@ -146,12 +147,21 @@ export class TakenWrites {
     return isFurther ? saved : streamed;
   }
 
-  /** Whether the write is now on the device, and out of the outbox. */
-  async take(id: string, mutations: readonly TakenMutation[]) {
+  /**
+   * Whether the write is now on the device, and out of the outbox. `queued` gives the queued writes
+   * that change with it, as they are once this has been called.
+   */
+  async take(
+    id: string,
+    mutations: readonly TakenMutation[],
+    queued?: () => ReadonlyMap<string, string>,
+  ) {
     const { device } = this;
     const kept = device
       ? // In a promise, so that what cannot be written down is only not kept.
-        Promise.resolve().then(() => device.store.take(id, this.serialize(id, mutations)))
+        Promise.resolve().then(() =>
+          device.store.take(id, this.serialize(id, mutations), queued?.()),
+        )
       : Promise.reject(new Error('Nothing is kept on this device.'));
     this.hold(id, mutations, kept);
     return kept.then(
@@ -169,9 +179,9 @@ export class TakenWrites {
 
   /**
    * Shows the writes that earlier pages or other tabs left, and forgets those that the saved rows
-   * may already have. Rejects when they cannot be read. Where the device is slow to say how far
-   * its rows are, a write is decided on later, and if it cannot say, by the next page. `onShown` is
-   * called each time one may have come to show under writes that are not sent yet.
+   * may already have. Settles once each is decided on, however long the device takes to say how far
+   * its rows are. If it cannot say, the next page decides. Rejects when they cannot be read.
+   * `onShown` is called each time one may have come to show under writes that are not sent yet.
    */
   async restore(onShown = () => {}) {
     const { device } = this;
@@ -213,12 +223,9 @@ export class TakenWrites {
       this.show(id);
       onShown();
     });
-    const decided = Promise.allSettled(deciding).then((results) => {
-      for (const result of results)
-        if (result.status === 'rejected')
-          console.warn('A change the server has waits for the next page.', result.reason);
-    });
-    await Promise.race([decided, new Promise((resolve) => setTimeout(resolve, LOOK_MS))]);
+    for (const result of await Promise.allSettled(deciding))
+      if (result.status === 'rejected')
+        console.warn('A change the server has waits for the next page.', result.reason);
   }
 
   private hold(

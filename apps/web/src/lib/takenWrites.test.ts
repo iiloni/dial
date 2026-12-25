@@ -1,7 +1,7 @@
 import { createCollection, createTransaction, type PendingMutation } from '@tanstack/react-db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type LogPosition, RESUME_KEY, ShapeLogs } from './shapeLog';
-import { GIVE_UP_MS, LOOK_MS, PLACE_MS, type TakenStore, TakenWrites } from './takenWrites';
+import { GIVE_UP_MS, PLACE_MS, type TakenStore, TakenWrites } from './takenWrites';
 
 type Row = { id: string; text: string; color?: string };
 type Params = {
@@ -505,13 +505,14 @@ it('waits for a slow database, and leaves it to the next page if that fails', as
     }),
   );
   const slow = kept.open();
-  const restored = slow.writes.restore();
-  await vi.advanceTimersByTimeAsync(LOOK_MS);
-  await restored;
+  const over = vi.fn();
+  const restored = slow.writes.restore().then(over);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(over).not.toHaveBeenCalled();
   expect(slow.text()).toBe('old');
   expect(kept.taken.size).toBe(1);
   answer();
-  await settle();
+  await restored;
   expect(slow.text()).toBe('mine');
 
   const broken = Promise.reject(new Error('SQLite'));

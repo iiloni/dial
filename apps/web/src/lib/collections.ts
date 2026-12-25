@@ -160,12 +160,12 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
   }
   updateSyncStatus({ offline: false, signedOut: false });
   unstoredWrites.delete(transaction.id);
-  settlePendingWrite(transaction.id);
   // Out of the outbox now rather than once it streams back: a page that closed in between would
   // send it again at its next start, over anything newer. That page shows it instead. What cannot
   // be kept leaves all the same, and the outbox removes it once more after this.
   if (!(await keepTaken(transaction.id, taken)))
     await executor.removeFromOutbox(transaction.id).catch(() => {});
+  settlePendingWrite(transaction.id);
   await Promise.all(
     taken.map(({ mutation, txid }) =>
       // The server has the write; a slow stream only delays the hand-over.
@@ -180,13 +180,19 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
 /**
  * Takes out of a write that failed what the server has of it, and keeps that as taken. A retry
  * would send it once more, over anything newer, and a refusal of the rest would undo it here. The
- * outbox stores the write as it is after this.
+ * rest is stored along with it: a page that closed in between would send all of it again.
  */
 async function splitTaken(transaction: QueuedWrite, taken: readonly TakenMutation[]) {
   const [first] = taken;
   if (!first || isSigningOut()) return;
   const part = `${transaction.id}:${first.txid}`;
-  const kept = takenWrites.take(part, taken);
+  const rest = () => {
+    // biome-ignore lint/complexity/useLiteralKeys: private, as is what it stores a write with.
+    const { serializer } = executor['outbox'];
+    const queued = queuedWrites().filter(({ id }) => id === transaction.id);
+    return new Map(queued.map((write) => [write.id, serializer.serialize(write)]));
+  };
+  const kept = takenWrites.take(part, taken, rest);
   // Shown under the write before it is taken out of it, so that it never leaves the screen.
   takenWrites.show(part);
   takeOut(transaction, new Set(taken.map(({ mutation }) => mutation.globalKey)));
@@ -312,7 +318,7 @@ function readOutbox() {
       });
   const read = queue.then(() => {
     void showThroughNewer();
-    return takenWrites.restore(showThroughNewer);
+    return restoreTaken();
   });
   reading = read;
   read.then(
@@ -342,6 +348,17 @@ executor['loadAndReplayTransactions'] = () => {
  */
 function olderWritesRead(read: Promise<void>) {
   return read.catch(() => (reading === read ? readOutbox() : reading));
+}
+
+/**
+ * Shows what the server has taken, before anyone can edit the rows from before that. So the page
+ * waits for the device's rows however long they take. If the device goes silent while the server
+ * answers, the rows come from there. With neither, the page opens without rows to edit, and shows
+ * these if the device answers after all.
+ */
+function restoreTaken() {
+  const restoring = takenWrites.restore(showThroughNewer);
+  return database ? database.whileAnswering(restoring) : restoring;
 }
 
 type State = PendingMutation['collection']['_state'];
@@ -459,8 +476,7 @@ function showThroughNewer() {
 async function storeAgain(ids: ReadonlySet<string>) {
   if (ids.size === 0 || isSigningOut()) return;
   const unsent = new Set(getPendingWriteIds());
-  // biome-ignore lint/complexity/useLiteralKeys: private, as below.
-  const queued: OfflineTransaction[] = executor['scheduler'].getAllPendingTransactions();
+  const queued = queuedWrites();
   for (const id of ids) if (!queued.some((each) => each.id === id)) correctedUnstored.add(id);
   try {
     await Promise.all(
@@ -472,6 +488,12 @@ async function storeAgain(ids: ReadonlySet<string>) {
   } catch (error) {
     console.warn('What older changes did could not be stored with newer ones.', error);
   }
+}
+
+/** The writes in the outbox, as this page has them. */
+function queuedWrites(): OfflineTransaction[] {
+  // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to them.
+  return executor['scheduler'].getAllPendingTransactions();
 }
 
 /** Takes changes that failed for good off the screen and out of the writes made after them. */
@@ -501,9 +523,9 @@ onlineDetector.subscribe(() => {
 await executor.waitForInit();
 // A tab without the outbox shows them too, before anyone can edit the rows from before them.
 if (!executor.isOfflineEnabled)
-  await takenWrites
-    .restore()
-    .catch((error: unknown) => console.error('The outbox could not be read.', error));
+  await restoreTaken().catch((error: unknown) =>
+    console.error('The outbox could not be read.', error),
+  );
 
 /**
  * Queue times order the outbox, so they only go up: two writes in one millisecond, or a clock

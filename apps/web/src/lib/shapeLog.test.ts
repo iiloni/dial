@@ -24,6 +24,8 @@ const POSITION = /FROM collection_metadata/;
 let sqlite: DatabaseSync;
 /** The queries of the device's database that fail, as ones to a damaged file would. */
 let broken: RegExp | null;
+/** How long the device takes over the rows of each collection. */
+let slowness: number;
 /** Whether the server answers when it is asked if it is there. */
 let online: boolean;
 /** Holds the device's rows back from a page that starts, until it is resolved. */
@@ -34,12 +36,14 @@ let savesLeft: number;
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:');
   reading = Promise.resolve();
+  slowness = 0;
   broken = null;
   online = true;
   savesLeft = Number.POSITIVE_INFINITY;
   mocks.open.mockImplementation(async () => ({
     execute: async (sql: string, params: readonly unknown[] = []) => {
       if (ROWS.test(sql)) await reading;
+      if (ROWS.test(sql) && slowness) await new Promise((resolve) => setTimeout(resolve, slowness));
       if (broken?.test(sql)) throw new Error('database disk image is malformed');
       try {
         return sqlite.prepare(sql).all(...(params as SQLInputValue[]));
@@ -68,6 +72,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -200,6 +205,29 @@ it('saves all that streamed while the device was read again, in a page that stay
   await vi.waitFor(() => expect(saved()).toEqual({ text: 'new', offset: '20_0' }));
 });
 
+it('waits its turn for the device’s rows while the database reads other collections', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  const warn = vi.spyOn(console, 'warn');
+  slowness = 6000;
+  const local = await openLocalDatabase('stream-test');
+  const read = vi.fn();
+  const reads = ['one', 'two', 'three', 'four'].map((collectionId) =>
+    local?.persistence
+      .resolvePersistenceForCollection?.({
+        collectionId,
+        mode: 'sync-present',
+        schemaVersion: 1,
+      })
+      .adapter.loadSubset(collectionId, {}),
+  );
+  void Promise.all(reads).then(read);
+  await vi.advanceTimersByTimeAsync(23_000);
+  expect(read).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(read).toHaveBeenCalledOnce();
+  expect(warn).not.toHaveBeenCalled();
+});
+
 describe('when the device’s rows cannot be read', () => {
   const news = () => [
     answer('30_0', [{ id: 'a', text: 'new' }], 'insert'),
@@ -238,7 +266,7 @@ describe('when the device’s rows cannot be read', () => {
   describe('for a long time', () => {
     beforeEach(async () => {
       await visited();
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
       reading = new Promise(() => {});
     });
     afterEach(() => {

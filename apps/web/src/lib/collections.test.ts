@@ -17,6 +17,12 @@ const mocks = vi.hoisted(() => ({
   reading: Promise.resolve(),
   /** The reading of what the server has taken. */
   readingTaken: Promise.resolve(),
+  /** The keeping of what the server has just taken. */
+  keeping: Promise.resolve(),
+  /** The device giving a collection its rows. */
+  opening: async (_collection: string) => {},
+  /** Settles once the device has answered nothing for too long. */
+  silence: new Promise<void>(() => {}),
   read: vi.fn(),
   /** Whether another tab keeps the outbox, and how it hands it over. */
   follows: false,
@@ -63,8 +69,10 @@ vi.mock('./localStore', async (importOriginal) => {
       return {
         persistence: {
           adapter: {
-            loadSubset: async (collection: string) =>
-              (rows[collection] ?? []).map((value) => ({ key: value.id, value })),
+            loadSubset: async (collection: string) => {
+              await mocks.opening(collection);
+              return (rows[collection] ?? []).map((value) => ({ key: value.id, value }));
+            },
             // All that Electric's collection wants to know to go on from the saved rows.
             loadCollectionMetadata: async (collection: string) => [
               {
@@ -86,14 +94,17 @@ vi.mock('./localStore', async (importOriginal) => {
           },
         },
         rows: { savedPosition: async () => position, isBehind: () => false },
+        whileAnswering: (work: Promise<void>) => Promise.race([work, mocks.silence]),
         destroy: async () => {},
       };
     },
     openOutbox: async () => ({
       durable: mocks.durable,
       taken: {
-        take: async (id: string, value: string) => {
+        take: async (id: string, value: string, queued?: ReadonlyMap<string, string>) => {
+          await mocks.keeping;
           mocks.taken.set(id, value);
+          for (const [other, write] of queued ?? []) mocks.stored.set(`tx:${other}`, write);
           mocks.stored.delete(`tx:${id}`);
         },
         all: async () => {
@@ -301,6 +312,9 @@ beforeEach(async () => {
   mocks.storing = Promise.resolve();
   mocks.reading = Promise.resolve();
   mocks.readingTaken = Promise.resolve();
+  mocks.keeping = Promise.resolve();
+  mocks.opening = async () => {};
+  mocks.silence = new Promise(() => {});
   mocks.read.mockReset();
   mocks.follows = false;
   mocks.signingOut = false;
@@ -1273,19 +1287,85 @@ describe('changes to one row', () => {
   });
 });
 
+describe('what the server has taken, on a page that opens', () => {
+  const first = sampleShelf('1', 'Kitchen');
+  const later = () => {
+    let settle = () => {};
+    const settled = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    return { settled, settle: () => settle() };
+  };
+  const rename = () =>
+    ignore(
+      collections.write(() =>
+        made.shelves.update(first.id, (shelf) => {
+          shelf.name = 'Pantry';
+        }),
+      ),
+    );
+  /** Has the server take a new name, and closes the page before it streams back. */
+  async function take() {
+    mocks.rows = { shelves: [first] };
+    await load();
+    mocks.send.mockReset().mockResolvedValue({ txid: 7 });
+    rename();
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(1));
+  }
+
+  it.each([false, true])(
+    'shows before anyone can edit it, however slow the device is (another tab: %s)',
+    async (follows) => {
+      await take();
+      mocks.follows = follows;
+      const device = later();
+      mocks.opening = (collection) => (collection === 'shelves' ? device.settled : later().settled);
+      const opened = vi.fn();
+      const loading = load().then(opened);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(opened).not.toHaveBeenCalled();
+      device.settle();
+      await loading;
+      expect(names()).toEqual(['Pantry']);
+    },
+  );
+
+  it('lets the page open when the device goes silent, and shows if it answers after all', async () => {
+    await take();
+    const device = later();
+    mocks.opening = () => device.settled;
+    mocks.silence = Promise.resolve();
+    await load();
+    expect(names()).toEqual([]);
+    expect(mocks.taken.size).toBe(1);
+    device.settle();
+    await vi.waitFor(() => expect(names()).toEqual(['Pantry']));
+  });
+
+  it('counts as sent only once it is out of the outbox', async () => {
+    mocks.rows = { shelves: [first] };
+    await load();
+    mocks.send.mockReset().mockResolvedValue({ txid: 7 });
+    const device = later();
+    mocks.keeping = device.settled;
+    rename();
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mocks.stored.size).toBe(1);
+    expect(status.getSyncStatus().pending).toBe(1);
+    device.settle();
+    await vi.waitFor(() => expect(status.getSyncStatus().pending).toBe(0));
+    expect(mocks.stored.size).toBe(0);
+  });
+});
+
 describe('a write the server took only a part of', () => {
   const [first, second] = [sampleShelf('1', 'Kitchen'), sampleShelf('2', 'Garden')];
   const open = async () => {
     mocks.rows = { shelves: [first, second] };
     await load();
   };
-  /** Renames both in one write, whose second change fails so, or already the first. */
-  async function renameBoth(error: () => Error, before?: () => Error) {
-    await open();
-    mocks.send.mockReset();
-    if (before) mocks.send.mockRejectedValueOnce(before());
-    else mocks.send.mockResolvedValueOnce({ txid: 7 }).mockRejectedValueOnce(error());
-    mocks.send.mockImplementation(() => new Promise(() => {}));
+  const renameThem = () =>
     ignore(
       collections.write(() => {
         for (const { id } of [first, second])
@@ -1294,6 +1374,14 @@ describe('a write the server took only a part of', () => {
           });
       }),
     );
+  /** Renames both in one write, whose second change fails so, or already the first. */
+  async function renameBoth(error: () => Error, before?: () => Error) {
+    await open();
+    mocks.send.mockReset();
+    if (before) mocks.send.mockRejectedValueOnce(before());
+    else mocks.send.mockResolvedValueOnce({ txid: 7 }).mockRejectedValueOnce(error());
+    mocks.send.mockImplementation(() => new Promise(() => {}));
+    renameThem();
     await vi.waitFor(() => expect((before ? mocks.stored : mocks.taken).size).toBe(1));
   }
 
@@ -1313,6 +1401,24 @@ describe('a write the server took only a part of', () => {
     expect(sent()).toEqual([`update ${second.id}`]);
     expect(names()).toEqual(['Kitchen 2', 'Garden 2']);
     expect(mocks.taken.size).toBe(2);
+  });
+
+  it('sends only the rest again though the page closed as that part was kept', async () => {
+    await open();
+    mocks.send.mockReset().mockResolvedValueOnce({ txid: 7 });
+    mocks.send.mockImplementationOnce(async () => {
+      // What the outbox stores by itself after a try that failed comes too late.
+      mocks.storing = new Promise(() => {});
+      throw new TypeError('Failed to fetch');
+    });
+    renameThem();
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(1));
+    mocks.storing = Promise.resolve();
+    mocks.send.mockReset().mockResolvedValue({ txid: 8 });
+    await open();
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+    expect(sent()).toEqual([`update ${second.id}`]);
+    expect(names()).toEqual(['Kitchen 2', 'Garden 2']);
   });
 
   it('goes on showing that part when the rest is refused, also after a reload', async () => {

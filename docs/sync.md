@@ -203,10 +203,16 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   Postgres and Electric. The user's own edit stays on screen meanwhile. To recognize it: the server has the
   change, the shape requests keep going, and they bring nothing new for several seconds. `sync-api.spec.ts`
   prints a line when a `txid` takes more than 5 seconds. Don't answer it with a longer timeout.
-- **On a very slow device** a page can open on the rows from before a taken change, if the database takes more
-  than 5 seconds to say how far they are (`LOOK_MS`). The change waits for the next page. If the database gives
-  no rows for 10 seconds while the server answers (`READ_MS`), the page starts that collection over from the
-  server and saves none of it.
+- **Two tabs can break each other's reading of the device's database.** With two open, one that closes or reloads
+  in the middle of a save can leave the other with "database disk image is malformed" or "Access Handles cannot
+  be created…" in its console. That tab then misses rows, or no longer keeps those of a collection, until it is
+  reloaded. Throw found it, and never saw a queued change lost to it. The fault is in
+  `@tanstack/browser-db-sqlite-persistence` 0.2.23, and Dial has no fix for it yet. A two-tab test that fails
+  without one of those errors found something else.
+- **When the device's database answers nothing for 10 seconds** (`READ_MS`, `localStore.ts`), a page goes on
+  without it. While the server answers, it takes those collections from there and saves none of them. Offline
+  it opens without rows, and shows them if the database answers after all, a moment before the changes that
+  the server has taken. A database that is only slow is waited for.
 - An edit whose answer was lost is sent again and counts as arriving then: it wins over one another device made
   in between.
 - A page that is killed after the server took a change, but before it could note that down, sends it again.

@@ -261,6 +261,7 @@ test('signing out another account deletes its queue and leaves the one showing a
   const reconnect = await disconnect(context, WRITES);
   await moveBar(page, 'Europe/Oslo');
   const second = await addAccount(page, 'Asia/Seoul');
+  await expectBarOf(page, second);
   await moveBar(page, 'Asia/Tokyo');
   await signOutAccount(page, first);
   await expect.poll(() => keptFor(page, first)).toEqual([]);

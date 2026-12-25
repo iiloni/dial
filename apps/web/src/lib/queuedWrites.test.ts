@@ -130,6 +130,25 @@ describe('a write the server has taken', () => {
     expect(await taken.all()).toEqual([]);
   });
 
+  it('is kept in one go with the queued writes that change along with it', async () => {
+    const { outbox, taken } = await open('ada');
+    await outbox.set('tx:1', 'whole');
+    await outbox.set('tx:2', 'left');
+    await outbox.delete('tx:2');
+    const { IDBDatabase } = await import('fake-indexeddb');
+    const begun = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    const queued = new Map([
+      ['1', 'rest'],
+      ['2', 'late'],
+    ]);
+    await taken.take('1:7', 'part', queued);
+    expect(begun).toHaveBeenCalledOnce();
+    expect(await taken.all()).toEqual([{ id: '1:7', value: 'part' }]);
+    expect(await outbox.get('tx:1')).toBe('rest');
+    // It has left, so it must not be sent again.
+    expect(await outbox.get('tx:2')).toBeNull();
+  });
+
   it('stays queued if it cannot be kept', async () => {
     const { outbox, taken } = await open('ada');
     await outbox.set('tx:1', '{}');

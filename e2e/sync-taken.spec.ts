@@ -275,6 +275,41 @@ test('a write cut off halfway is finished after a restart, not sent again from i
   await expectAgreement(reopened, account);
 });
 
+test('the app opens offline though the device’s database is silent, and shows one if it answers', async ({
+  page,
+  context,
+}) => {
+  const account = await withoutStream(page);
+  await moveBar(page, 'Asia/Seoul');
+  await expect.poll(() => takenCount(page, account)).toBe(1);
+  // It opens, and then answers nothing it is asked until it is let go.
+  await context.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    const held: (() => void)[] = [];
+    let isSilent = true;
+    Worker.prototype.postMessage = function (this: Worker, message: { type?: string }) {
+      if (isSilent && message.type === 'execute') held.push(() => post.call(this, message));
+      else post.call(this, message);
+    };
+    Object.assign(window, {
+      answer() {
+        isSilent = false;
+        for (const send of held.splice(0)) send();
+      },
+    });
+  });
+  const { page: reopened } = await reopenOffline(page);
+  // Nothing of the account renders before this has loaded.
+  await reopened.evaluate(async () => {
+    await import(/* @vite-ignore */ '/src/lib/collections.ts');
+  });
+  await expect(reopened.getByRole('heading', { name: 'Time zone' })).toHaveCount(0);
+  // Nothing was given up: this page or the next still has the change to show.
+  expect(await takenCount(reopened, account)).toBe(1);
+  await reopened.evaluate(() => (window as unknown as { answer: () => void }).answer());
+  await expectBarOf(reopened, account, 'Asia/Seoul');
+});
+
 test('signing out deletes one, and does not call it unsent', async ({ page }) => {
   const account = await withoutStream(page);
   await moveBar(page, 'Asia/Seoul');

@@ -278,6 +278,67 @@ test('tabs opened at once show the same rows, and keep them all', async ({ page,
   await expectShown(tab, 'userSettings', merged);
 });
 
+test('an offline reload shows a change that two tabs were saving at the same time', async ({
+  page,
+  context,
+}) => {
+  const shape = /\/api\/shapes\/bars\?/;
+  // Tabs number their saves to the shared database, and a busy one learns of the other's too late.
+  // Here neither hears of them at all.
+  await context.addInitScript(() => {
+    const post = BroadcastChannel.prototype.postMessage;
+    BroadcastChannel.prototype.postMessage = function (message) {
+      if (message?.payload?.type !== 'tx:committed') post.call(this, message);
+    };
+  });
+  /** Holds a tab's reads of the bar until it is released. */
+  async function hold(tab: Page) {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = false;
+    await tab.route(shape, async (route) => {
+      held = true;
+      await released;
+      await route.fallback();
+    });
+    await expect.poll(() => held, { timeout: APP_LOAD_TIMEOUT }).toBe(true);
+    return release;
+  }
+  function countReads(tab: Page) {
+    let reads = 0;
+    tab.on('response', (response) => {
+      if (shape.test(response.url())) reads++;
+    });
+    return () => reads;
+  }
+
+  const account = await signUpAtBar(page);
+  await expectAgreement(page, account);
+  await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
+  const second = await openTab(page);
+  await expectBarOf(second, account);
+
+  // The first tab reads on a few times, then both save the change of the second.
+  const releaseSecond = await hold(second);
+  const firstReads = countReads(page);
+  await expect.poll(firstReads, { timeout: APP_LOAD_TIMEOUT }).toBeGreaterThan(3);
+  await hold(page);
+  await moveBar(second, 'Asia/Seoul');
+  await expectServer(second, account, 'bars', { timeZone: 'Asia/Seoul' });
+  const secondReads = countReads(second);
+  releaseSecond();
+  await expect.poll(secondReads, { timeout: APP_LOAD_TIMEOUT }).toBeGreaterThan(5);
+  await second.close();
+
+  // Offline, or the page would take a new snapshot and put the device's rows right.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await disconnect(context);
+  await page.reload();
+  await expectBarOf(page, account, 'Asia/Seoul');
+});
+
 const withoutOpfs = () => {
   Object.defineProperty(StorageManager.prototype, 'getDirectory', { value: undefined });
 };

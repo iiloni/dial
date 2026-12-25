@@ -22,6 +22,8 @@ import type { SavedRows, TakenStore } from './takenWrites';
 export type LocalDatabase = {
   persistence: PersistedCollectionPersistence;
   rows: SavedRows;
+  /** Settles as `work` on its rows does, or once the database has answered nothing for too long. */
+  whileAnswering: (work: Promise<void>) => Promise<void>;
   /** Closes and deletes the database. The page must reload afterwards. */
   destroy: () => Promise<void>;
 };
@@ -147,11 +149,15 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
   };
   clear = () => this.change((store) => store.clear());
 
-  take = async (id: string, value: string) => {
+  take = async (id: string, value: string, queued: ReadonlyMap<string, string> = new Map()) => {
     this.refuseWhileSigningOut();
     this.gone.add(`${QUEUED}${id}`);
     await this.change((store) => {
       store.put(value, `${TAKEN}${id}`);
+      for (const [other, write] of queued) {
+        const key = `${QUEUED}${other}`;
+        if (!this.gone.has(key)) store.put(write, key);
+      }
       return store.delete(`${QUEUED}${id}`);
     });
   };
@@ -345,31 +351,48 @@ type Unsaved = {
   behind: Set<string>;
   /** The device did not give its rows. The page has the server's, and saves none of them. */
   unread: Set<string>;
+  /** When the database last answered. It does one thing at a time, for every collection. */
+  answeredAt: number;
 };
 
-/** How long a page waits for the device's rows before it asks whether the server is there. */
+/** How long the database may answer nothing before a page stops counting on it. */
 const READ_MS = 10_000;
 
 /**
- * Settles as the read does, but rejects one that is slow while the server answers, which can give
- * the rows instead. Offline the device's are all there is, so it waits on.
+ * Calls back once the database has answered nothing for `READ_MS`, and after as long again if told
+ * to go on. One that is busy with other collections is not silent: a cold start has all of them in
+ * line. Returns how to stop.
  */
-function readOrGiveUp<T>(reading: Promise<T>) {
+function onSilence(unsaved: Unsaved, onSilent: (goOn: () => void) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = (ms = READ_MS) => {
+    timer = setTimeout(() => {
+      const left = unsaved.answeredAt + READ_MS - performance.now();
+      if (left > 0) wait(left);
+      else onSilent(wait);
+    }, ms);
+  };
+  wait();
+  return () => clearTimeout(timer);
+}
+
+/**
+ * Settles as the read does, but rejects one of a silent database while the server answers, which
+ * can give the rows instead. Offline the device's are all there is, so it waits on.
+ */
+function readOrGiveUp<T>(reading: Promise<T>, unsaved: Unsaved) {
   return new Promise<T>((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let settled = false;
-    const wait = () => {
-      timer = setTimeout(() => {
-        checkCompatibility(true).then(
-          () => reject(new Error('The database does not answer.')),
-          () => settled || wait(),
-        );
-      }, READ_MS);
-    };
-    wait();
+    const stop = onSilence(unsaved, (goOn) =>
+      checkCompatibility(true).then(
+        () => reject(new Error('The database does not answer.')),
+        () => settled || goOn(),
+      ),
+    );
     reading.then(resolve, reject).finally(() => {
+      unsaved.answeredAt = performance.now();
       settled = true;
-      clearTimeout(timer);
+      stop();
     });
   });
 }
@@ -387,9 +410,10 @@ function readOrGiveUp<T>(reading: Promise<T>) {
 function saveInOrder(
   adapter: PersistenceAdapter,
   inTurn: SaveQueue,
-  { behind, unread }: Unsaved,
+  unsaved: Unsaved,
   onUnread: (collectionId: string) => void,
 ) {
+  const { behind, unread } = unsaved;
   const apply = adapter.applyCommittedTx.bind(adapter);
   const load = adapter.loadCollectionMetadata?.bind(adapter);
   const streamPosition = adapter.getStreamPosition?.bind(adapter);
@@ -438,6 +462,7 @@ function saveInOrder(
     if (unread.has(id)) return;
     try {
       await inTurn(id, () => save(id, transaction));
+      unsaved.answeredAt = performance.now();
     } catch (error) {
       // They are on screen all the same, and the next start streams them again.
       behind.add(id);
@@ -448,7 +473,7 @@ function saveInOrder(
   async function start<T>(id: string, ask: () => Promise<T>, nothing: T) {
     if (unread.has(id)) return nothing;
     try {
-      return await readOrGiveUp(ask());
+      return await readOrGiveUp(ask(), unsaved);
     } catch (error) {
       giveUp(id, error);
       return nothing;
@@ -479,7 +504,7 @@ function saveInOrder(
     if (unread.has(id)) return [];
     if (read.has(id)) return loadRows(id, ...asked);
     try {
-      const rows = await readOrGiveUp(loadRows(id, ...asked));
+      const rows = await readOrGiveUp(loadRows(id, ...asked), unsaved);
       read.add(id);
       return rows;
     } catch (error) {
@@ -503,7 +528,11 @@ function orderedAdapters(
   type Position = () => Promise<LogPosition | null>;
   const ordered = new Map<PersistenceAdapter, ReturnType<typeof saveInOrder>>();
   const positions = new Map<string, Position>();
-  const unsaved: Unsaved = { behind: new Set(), unread: new Set() };
+  const unsaved: Unsaved = {
+    behind: new Set(),
+    unread: new Set(),
+    answeredAt: Number.NEGATIVE_INFINITY,
+  };
   const resolve = (
     options: Parameters<
       NonNullable<PersistedCollectionPersistence['resolvePersistenceForCollection']>
@@ -519,11 +548,20 @@ function orderedAdapters(
   const rows: SavedRows = {
     savedPosition: async (id) => {
       if (unsaved.unread.has(id)) throw new Error(`The device did not give the rows of ${id}.`);
-      return (await positions.get(id)?.()) ?? null;
+      const reading = positions.get(id)?.();
+      return reading ? readOrGiveUp(reading, unsaved) : null;
     },
     isBehind: (id) => unsaved.behind.has(id) || unsaved.unread.has(id),
   };
-  return { resolve, rows };
+  const whileAnswering = (work: Promise<void>) =>
+    new Promise<void>((resolve, reject) => {
+      const stop = onSilence(unsaved, () => {
+        console.warn('This page goes on without a database that does not answer.');
+        resolve();
+      });
+      work.then(resolve, reject).finally(stop);
+    });
+  return { resolve, rows, whileAnswering };
 }
 
 /** How long a tab that starts waits for others. */
@@ -654,7 +692,7 @@ function browserStore(
   coordinator.publish = () => {};
   const subscribe = coordinator.subscribe.bind(coordinator);
   coordinator.subscribe = (collectionId) => subscribe(collectionId, () => {});
-  const { resolve, rows } = orderedAdapters(
+  const { resolve, ...device } = orderedAdapters(
     persistence,
     (id, save) => navigator.locks.request(`${name}:${id}:save`, save),
     onUnread,
@@ -669,7 +707,7 @@ function browserStore(
         return { ...resolved, coordinator };
       },
     },
-    rows,
+    ...device,
     destroy: async () => {
       coordinator.dispose();
       await database.close?.();
