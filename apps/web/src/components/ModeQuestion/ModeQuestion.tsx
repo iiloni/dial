@@ -1,14 +1,17 @@
+import { App } from '@capacitor/app';
 import type { Mode } from '@dial/shared';
 import { useRouterState } from '@tanstack/react-router';
 import { ListChecks, type LucideIcon, SlidersHorizontal } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Dialog } from 'radix-ui';
 import { BrandLockup } from '@/components/BrandLockup/BrandLockup';
+import { useBackHandler } from '@/lib/backButton';
 import { useUnfinishedBrew } from '@/lib/brewDraft';
 import { isBrewPath } from '@/lib/brewPath';
 import { haptics } from '@/lib/haptics';
 import { MODES } from '@/lib/modes';
 import { curves } from '@/lib/motion';
+import { tasteQuestion } from '@/lib/tasteQuestion';
 import { updateUserSettings, useModeUnchosen } from '@/lib/userSettings';
 
 const ICONS: Record<Mode, LucideIcon> = { guided: ListChecks, streamlined: SlidersHorizontal };
@@ -16,13 +19,16 @@ const ICONS: Record<Mode, LucideIcon> = { guided: ListChecks, streamlined: Slide
 /**
  * The first thing a new account is asked, over whatever page is open (docs/spec.md, "First run").
  * One tap answers it and nothing else closes it. It can come late, to a device that was offline
- * when it opened: it then waits for a brew that is on its way.
+ * when it opened: it then waits for a brew that is on its way, and for how it tasted.
  */
 export function ModeQuestion() {
   const unchosen = useModeUnchosen();
   const isBrewing = useRouterState({ select: ({ location }) => isBrewPath(location.pathname) });
   const unfinished = useUnfinishedBrew();
-  const open = unchosen && !(isBrewing && unfinished);
+  const isTasting = tasteQuestion.use() !== null;
+  const open = unchosen && !(isBrewing && unfinished) && !isTasting;
+  // Leaves the app, as from a main page. What the question covers is not Back's to close.
+  useBackHandler(open, () => void App.minimizeApp());
   return (
     <Dialog.Root open={open}>
       <AnimatePresence>

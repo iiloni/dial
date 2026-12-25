@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { askTaste, closeTaste } from '@/lib/tasteQuestion';
 import { getUserSettings, updateUserSettings } from '@/lib/userSettings';
 import { emptyBar, setMode, showAtBar } from '@/test/barRows';
 import { ModeQuestion } from './ModeQuestion';
@@ -32,6 +33,14 @@ it('asks an account without a mode, and one tap answers', async () => {
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: /^Guided/ })));
   expect(getUserSettings().mode).toBe('guided');
   await vi.waitFor(() => expect(question()).toBeNull());
+});
+
+it('waits for how a shot tasted', async () => {
+  act(() => askTaste('shot'));
+  await showAtBar(<ModeQuestion />);
+  expect(question()).toBeNull();
+  act(() => closeTaste('shot'));
+  expect(question()).toBeInTheDocument();
 });
 
 it('asks one that has changed something else, and none that has chosen', async () => {

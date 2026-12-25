@@ -23,7 +23,9 @@
       // was left with, before anything reads it (see src/lib/storageCopy.ts).
       try {
         const copy = JSON.parse(window.DialStorageCopy?.read(location.origin) ?? 'null');
-        if (copy && copy['dial-storage-copy'] !== localStorage.getItem('dial-storage-copy')) {
+        const mark = Number(localStorage.getItem('dial-storage-copy'));
+        // Not an older one, which is left when a copy could not be written.
+        if (copy && Number(copy['dial-storage-copy']) > mark) {
           localStorage.clear();
           for (const key in copy) localStorage.setItem(key, copy[key]);
         }

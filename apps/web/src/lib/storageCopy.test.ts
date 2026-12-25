@@ -40,19 +40,28 @@ it('puts back what the app was left with when the WebView has not stored it', ()
     once: true,
   });
   localStorage.removeItem('draft');
-  vi.spyOn(Date, 'now').mockReturnValue(1);
   leave('hidden');
   localStorage.clear();
   for (const [key, value] of Object.entries(onDisk)) localStorage.setItem(key, value);
 
   reopen();
-  expect({ ...localStorage }).toEqual({ timer: '9 s', 'dial-storage-copy': '1' });
+  expect({ ...localStorage }).toEqual({ timer: '9 s', 'dial-storage-copy': '2' });
 });
 
 it('leaves a storage that has the copy and more', () => {
   stop = keepStorageCopy();
   leave('hidden');
   localStorage.setItem('draft', 'newer');
+  reopen();
+  expect(localStorage.getItem('draft')).toBe('newer');
+});
+
+it('leaves a storage that is newer than a copy that could not be written', () => {
+  stop = keepStorageCopy();
+  leave('hidden');
+  if (window.DialStorageCopy) window.DialStorageCopy.write = () => false;
+  localStorage.setItem('draft', 'newer');
+  leave('hidden');
   reopen();
   expect(localStorage.getItem('draft')).toBe('newer');
 });

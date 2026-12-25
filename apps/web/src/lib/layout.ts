@@ -94,6 +94,9 @@ const read = (size: Viewport) =>
 let last = { page: pageSize(), full: pageSize() };
 export const layoutMode = createStore<LayoutMode>(read(last.full));
 
+/** What sizes in script are worked out from, in CSS pixels. It changes with the layout, not before. */
+export const pageMeasure = createStore({ width: last.full.width, rem: remInPixels(1) });
+
 /** What to do before the layout changes, such as noting what has the focus. */
 const beforeChange = new Set<() => void>();
 export function onBeforeLayoutChange(callback: () => void) {
@@ -120,17 +123,21 @@ export function updateLayout() {
   last = { page, full: sizeWithoutKeyboard(last, page, typing()) };
   const next = read(last.full);
   const now = layoutMode.get();
-  if (next.split === now.split && next.side === now.side && next.short === now.short) return;
-  for (const callback of beforeChange) callback();
-  // The attributes first: what renders for the new layout is measured with its styles.
-  publish(next);
-  layoutMode.set(next);
+  if (next.split !== now.split || next.side !== now.side || next.short !== now.short) {
+    for (const callback of beforeChange) callback();
+    // The attributes first: what renders for the new layout is measured with its styles.
+    publish(next);
+    layoutMode.set(next);
+  }
+  const { width, rem } = pageMeasure.get();
+  if (page.width !== width || remInPixels(1) !== rem)
+    pageMeasure.set({ width: page.width, rem: remInPixels(1) });
 }
 
 /** The layout in use. In CSS it is the `short:` and `side:` variants (styles.css). */
 export const useLayoutMode = () => layoutMode.use();
 
-/** Follows the page's size. Called once, by the shell. */
+/** Follows the page's size, and the browser's or the phone's font size. Called once, by the shell. */
 export function useLayoutWatcher() {
   useEffect(() => {
     updateLayout();
@@ -141,7 +148,20 @@ export function useLayoutWatcher() {
       timer = window.setTimeout(updateLayout, SETTLE_MS);
     };
     window.addEventListener('resize', settle);
+    // Another font size resizes no window, but it does this.
+    const ruler = document.createElement('div');
+    ruler.style.cssText = 'position:absolute;visibility:hidden;width:1rem;height:0';
+    document.body.append(ruler);
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            if (remInPixels(1) !== pageMeasure.get().rem) settle();
+          });
+    observer?.observe(ruler);
     return () => {
+      observer?.disconnect();
+      ruler.remove();
       settling = false;
       window.clearTimeout(timer);
       window.removeEventListener('resize', settle);

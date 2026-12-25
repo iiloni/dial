@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-/** In both, it says which copy the storage has at least caught up with. */
+/** Counts the copies. In both, it says which one the storage has at least caught up with. */
 const MARK = 'dial-storage-copy';
 
 /**
@@ -24,7 +24,7 @@ export function keepStorageCopy() {
   // On the window, after what the document's listeners still store, such as the timer's.
   const leave = () => {
     if (document.visibilityState !== 'hidden') return;
-    localStorage.setItem(MARK, String(Date.now()));
+    localStorage.setItem(MARK, String(Number(localStorage.getItem(MARK)) + 1));
     copy.write(location.origin, JSON.stringify({ ...localStorage }));
   };
   window.addEventListener('visibilitychange', leave);

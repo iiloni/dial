@@ -1,7 +1,14 @@
 import { openBar } from './barStock';
 import { DESKTOP, DUO, DUO_BETWEEN, FOLD } from './devices';
 import { expect, type Page, test } from './fixtures';
-import { APP_LOAD_TIMEOUT, changeSettings, createAccount, openAs, settled } from './helpers';
+import {
+  APP_LOAD_TIMEOUT,
+  changeSettings,
+  createAccount,
+  openAs,
+  settled,
+  signIn,
+} from './helpers';
 import { atRest, lowContrast, watchFrames } from './paint';
 
 // Every page in light and dark, as painted: whether all of it can be read, and whether nothing
@@ -13,8 +20,8 @@ type Audited = {
   path: string | ((bar: Bar) => string);
   /** What to open there, such as a sheet. */
   open?: (page: Page) => Promise<unknown>;
-  /** Seen by whom: an account with bags, gear and brews, one without, one that is new, or nobody. */
-  as?: 'guided' | 'empty' | 'new' | 'nobody';
+  /** Seen by whom: an account with bags, gear and brews, one without, one that is new, nobody, or an admin. */
+  as?: 'guided' | 'empty' | 'new' | 'nobody' | 'admin';
 };
 
 const press = (name: string | RegExp) => (page: Page) =>
@@ -80,6 +87,8 @@ const PAGES: Audited[] = [
   { name: 'Settings, Appearance', path: '/settings/appearance' },
   { name: 'Settings, Account', path: '/settings/account' },
   { name: 'Settings, Update', path: '/settings/update' },
+  { name: 'Settings, Users', path: '/settings/admin/users', as: 'admin' },
+  { name: 'Settings, Backups', path: '/settings/admin/backups', as: 'admin' },
 ];
 
 const SIZES = {
@@ -97,7 +106,11 @@ async function prepare(page: Page, { path, as, open }: Audited) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let address = typeof path === 'string' ? path : '';
   if (as === 'nobody') await page.goto(address);
-  else if (as === 'new' || as === 'empty') {
+  else if (as === 'admin') {
+    await page.goto('/login');
+    await signIn(page, { email: 'admin@example.com' }, 'adminadmin');
+    await expect(page).not.toHaveURL(/login/, { timeout: APP_LOAD_TIMEOUT });
+  } else if (as === 'new' || as === 'empty') {
     const mode = as === 'new' ? null : 'guided';
     await openAs(page, await createAccount(page.request, undefined, mode), address);
   } else {

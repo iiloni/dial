@@ -41,7 +41,11 @@ function Bar() {
   );
   // Without the mode the page would come once in the wrong one, or before a new account is asked.
   const { isAwaited: isModeAwaited } = useUserSettings();
-  if (isAwaited || isModeAwaited) return null;
+  const isHeld = isAwaited || isModeAwaited;
+  // As in `useBrewHistory`: a device that comes back online may await the mode again.
+  const [isShown, setIsShown] = useState(false);
+  if (!isShown && !isHeld && bags.length > 0) setIsShown(true);
+  if (isHeld && !isShown) return null;
 
   const { open, frozen, resting } = view;
   const steps: SetupStep[] = [];

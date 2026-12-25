@@ -231,7 +231,12 @@ export async function lowContrast(page: Page) {
   await page.addStyleTag({ content: '*, ::before, ::after { transition: none !important }' });
   for (let screens = 0; screens < 12; screens++) {
     await atRest(page);
-    const screen = await measureScreen(page);
+    let screen = await measureScreen(page);
+    // What is still wrong a moment later is. A title or the sync indicator may have been moving.
+    if (screen.problems.length > 0) {
+      await page.waitForTimeout(500);
+      screen = await measureScreen(page);
+    }
     for (const problem of screen.problems) problems.add(problem);
     measured += screen.measured;
     if (!(await scrollOn(page))) break;
