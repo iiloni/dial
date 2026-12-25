@@ -35,7 +35,7 @@ test('the main pages, their tabs and Back', async ({ page }) => {
   await expect(title(page, 'Bar')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Your bar is empty' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Brew' }).click();
+  await page.getByRole('button', { name: 'Brew', exact: true }).click();
   await expect(page).toHaveURL(/\/brew$/);
   await expect(title(page, 'Brew')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
@@ -138,7 +138,7 @@ test('an open view stands beside the page of an unfolded phone', async ({ page }
   expect(Math.round(box.x + box.width)).toBe(DUO.unfolded.width);
   // The page beside it stays in use, and keeps what is open.
   await expectReachable(page, tab(page, 'Insights'));
-  await expectReachable(page, page.getByRole('button', { name: 'Brew' }));
+  await expectReachable(page, page.getByRole('button', { name: 'Brew', exact: true }));
   await tab(page, 'Insights').click();
   await expect(title(page, 'Insights')).toBeVisible();
   await expect(pane(page)).toBeVisible();
@@ -304,7 +304,7 @@ const inDock = (page: Page) => [
   tab(page, 'Bar'),
   tab(page, 'Cellar'),
   tab(page, 'Insights'),
-  page.getByRole('button', { name: 'Brew' }),
+  page.getByRole('button', { name: 'Brew', exact: true }),
 ];
 const inHeader = (page: Page) => [
   page.getByRole('link', { name: 'Settings', exact: true }),
