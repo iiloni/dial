@@ -45,10 +45,9 @@ export function SearchList({
   useLayoutEffect(() => {
     const box = list.current;
     const chosen = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (box && chosen) {
-      box.scrollTop =
-        chosen.offsetTop - box.offsetTop - (box.clientHeight - chosen.offsetHeight) / 2;
-    }
+    // The list is `relative`, so `offsetTop` counts from its own top.
+    if (box && chosen)
+      box.scrollTop = chosen.offsetTop - (box.clientHeight - chosen.offsetHeight) / 2;
   }, []);
 
   const choose = (option: SearchOption) => {

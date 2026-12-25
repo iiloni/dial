@@ -4,16 +4,21 @@ import {
   DEFAULT_CAFFEINE_PRESETS,
   type UpdateUserSettings,
 } from '@dial/shared';
+import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   moveCaffeinePreset,
   removeCaffeinePreset,
   restoreDefaultPresets,
   saveCaffeinePreset,
+  useCanChangePresets,
 } from './caffeinePresets';
 
 const row = vi.hoisted(() => ({ caffeinePresets: null as CaffeinePreset[] | null }));
+const device = vi.hoisted(() => ({ isLoading: false, bar: undefined as object | undefined }));
+vi.mock('./bars', () => ({ useBar: () => device }));
 vi.mock('./userSettings', () => ({
+  useUserSettings: () => ({ ...row, isLoading: device.isLoading }),
   getUserSettings: () => row,
   updateUserSettings: (changes: UpdateUserSettings) => Object.assign(row, changes),
 }));
@@ -75,4 +80,29 @@ it('restores the defaults, and undoes that without losing what was added since',
   saveCaffeinePreset(preset('new'));
   undo();
   expect(ids()).toEqual(['a', 'b', 'c', 'new']);
+});
+
+it('says what an undo has no room for, and keeps the user’s own list', () => {
+  const full = Array.from({ length: CAFFEINE_PRESETS_MAX }, (_, i) => preset(`${i}`));
+  row.caffeinePresets = full;
+  const undoRestore = restoreDefaultPresets();
+  saveCaffeinePreset(preset('new'));
+  expect(undoRestore()).toEqual([preset('new')]);
+  expect(row.caffeinePresets).toEqual(full);
+
+  const undoRemove = removeCaffeinePreset('0');
+  saveCaffeinePreset(preset('new'));
+  expect(undoRemove()).toEqual([preset('0')]);
+  expect(ids()).not.toContain('0');
+});
+
+it('cannot be changed on a device that may never have had the account’s own', () => {
+  const canChange = () => renderHook(useCanChangePresets).result.current;
+  Object.assign(device, { isLoading: true, bar: undefined });
+  expect(canChange()).toBe(false);
+  // Offline, on a device that has synced before.
+  device.bar = {};
+  expect(canChange()).toBe(true);
+  Object.assign(device, { isLoading: false, bar: undefined });
+  expect(canChange()).toBe(true);
 });

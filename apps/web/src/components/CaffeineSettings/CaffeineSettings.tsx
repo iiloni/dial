@@ -1,6 +1,7 @@
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
 import { Stepper } from '@/components/Stepper/Stepper';
 import { Input } from '@/components/ui/input';
+import { useCanChangePresets } from '@/lib/caffeinePresets';
 import { useSettledValue } from '@/lib/settledValue';
 import { updateUserSettings, useUserSettings } from '@/lib/userSettings';
 import { CaffeinePresets } from './CaffeinePresets';
@@ -8,6 +9,7 @@ import { CaffeinePresets } from './CaffeinePresets';
 /** The Caffeine page of Settings: what the caffeine of a day is counted with, and the presets. */
 export function CaffeineSettings() {
   const settings = useUserSettings();
+  const canChangePresets = useCanChangePresets();
   if (settings.isAwaited) return null;
   return (
     <div className="flex flex-col gap-6">
@@ -42,7 +44,17 @@ export function CaffeineSettings() {
           save={(bedtimeCutoffMg) => updateUserSettings({ bedtimeCutoffMg })}
         />
       </SettingsSection>
-      <CaffeinePresets />
+      {canChangePresets ? (
+        <CaffeinePresets />
+      ) : (
+        <SettingsSection title="Presets">
+          <SettingsRow
+            roomy
+            label="Not on this device yet"
+            description="They show here once Dial has reached your server."
+          />
+        </SettingsSection>
+      )}
     </div>
   );
 }

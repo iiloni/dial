@@ -3,12 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 import { FormError } from '@/components/FormParts/FormParts';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
 import { Button } from '@/components/ui/button';
-import { accountApi } from '@/lib/account';
+import { accountApi, SESSION_ENDED } from '@/lib/account';
 import { formatMoment } from '@/lib/admin';
 import { deviceName } from '@/lib/deviceName';
 import { haptics } from '@/lib/haptics';
+import { ServerRequestError } from '@/lib/serverRequest';
 
-type Load = { status: 'loading' | 'error' } | { status: 'ready'; sessions: AccountSession[] };
+type Load =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; sessions: AccountSession[] };
+
+/** What went wrong, for a request the server may have answered. */
+function messageFor(failure: unknown) {
+  if (!(failure instanceof ServerRequestError) || failure.status === 0)
+    return 'Could not reach the Dial server. Check your connection and try again.';
+  return failure.status === 401 ? SESSION_ENDED : failure.message;
+}
 
 /** Where the account is signed in, this device first, and signing the others out. */
 export function AccountSessions() {
@@ -25,8 +36,8 @@ export function AccountSessions() {
       (sessions) => {
         if (!abort.signal.aborted) setLoad({ status: 'ready', sessions });
       },
-      () => {
-        if (!abort.signal.aborted) setLoad({ status: 'error' });
+      (failure) => {
+        if (!abort.signal.aborted) setLoad({ status: 'error', message: messageFor(failure) });
       },
     );
     return () => abort.abort();
@@ -51,8 +62,8 @@ export function AccountSessions() {
       );
       // Its button is gone with the row.
       list.current?.focus({ preventScroll: true });
-    } catch {
-      setError('Could not sign it out. Check your connection and try again.');
+    } catch (failure) {
+      setError(messageFor(failure));
     } finally {
       setEnding(null);
     }
@@ -75,11 +86,7 @@ export function AccountSessions() {
           </p>
         )}
         {load.status === 'error' && (
-          <SettingsRow
-            roomy
-            label="Could not load your sessions"
-            description="Check your connection and try again."
-          >
+          <SettingsRow roomy label="Could not load your sessions" description={load.message}>
             <Button variant="secondary" onClick={() => setLoad({ status: 'loading' })}>
               Retry
             </Button>

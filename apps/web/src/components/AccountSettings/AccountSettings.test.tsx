@@ -174,7 +174,12 @@ it('lists the sessions, this one first, and signs one of the others out', async 
   api.endSession.mockRejectedValueOnce(new Error('offline'));
   const button = screen.getByRole('button', { name: /^Sign out Chrome on Android/ });
   fireEvent.click(button);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not sign it out.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the Dial server.');
+  api.endSession.mockRejectedValueOnce(new ServerRequestError(401, 'Unauthorized'));
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(screen.getByRole('alert')).toHaveTextContent('Your session has ended.'),
+  );
   api.endSession.mockResolvedValueOnce({ ok: true });
   fireEvent.click(button);
   await waitFor(() => expect(button).not.toBeInTheDocument());

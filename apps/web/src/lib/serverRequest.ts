@@ -32,8 +32,9 @@ async function failure(response: Response) {
   );
 }
 
-function withTimeout(signal?: AbortSignal) {
-  const timeout = AbortSignal.timeout(20_000);
+/** Gives up after a while, and before that when the caller does. */
+export function withTimeout(signal?: AbortSignal, ms = 20_000) {
+  const timeout = AbortSignal.timeout(ms);
   if (!signal) return timeout;
   // Older browsers lack `AbortSignal.any`; the caller's signal alone still cancels.
   return typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeout]) : signal;

@@ -19,7 +19,8 @@ Paths are in `apps/web/src`.
   `streamlined` until one is chosen; only the first-run question needs the null that `useUserSettings().mode` then has.
 - **A temperature:** `useTemperature()`. `format(celsius)` is for text, `show` and `store` are a stepper's two directions. Rows are
   always in °C.
-- **Quick amounts:** `useCaffeinePresets()`.
+- **Quick amounts:** `useCaffeinePresets()`. What changes them first asks `useCanChangePresets()`: on a device that never had the account's
+  list, a change would replace it with one made from the defaults.
 - **Outside React:** `getUserSettings()`. What makes a sound asks `soundOn()` (`lib/soundSetting.ts`) and what vibrates goes through
   `lib/haptics.ts`, so that neither opens the account's data. `SyncHost` keeps `soundOn` at the user's row.
 - `isAwaited` is true while the account's own settings may still be on the way. A control waits for it; a page that only reads does not.

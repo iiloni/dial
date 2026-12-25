@@ -22,8 +22,10 @@ async function send(path: string, options?: Parameters<typeof serverRequest>[1])
     return await serverRequest(`/admin${path}`, options);
   } catch (error) {
     // The session has ended, unless this device has replaced the token since, as a password
-    // change in another tab does. Signing in again returns to this page.
-    if (error instanceof ServerRequestError && error.status === 401 && token === getAuthToken()) {
+    // change in another tab does. Signing in again returns to this page. Without one, another tab
+    // has signed the account out, and `followAccountChanges` says where this one goes.
+    const isExpired = error instanceof ServerRequestError && error.status === 401;
+    if (isExpired && token !== null && token === getAuthToken()) {
       endExpiredSession();
       // The page is about to load again: nobody is left to be answered.
       return new Promise(() => {});

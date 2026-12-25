@@ -67,6 +67,13 @@ it('keeps a session that another tab renewed while the request was out', async (
   expect(auth.endExpiredSession).not.toHaveBeenCalled();
 });
 
+it('leaves the page to the sign-out of another tab', async () => {
+  auth.getAuthToken.mockReturnValue(null);
+  answer(401, { error: 'Unauthorized' });
+  expect(await failureOf(adminApi.invites())).toMatchObject({ status: 401, accessDenied: true });
+  expect(auth.endExpiredSession).not.toHaveBeenCalled();
+});
+
 it('knows an admin', () => {
   expect(hasAdminRole({ role: 'admin' })).toBe(true);
   for (const user of [{ role: 'user' }, {}, null, undefined])

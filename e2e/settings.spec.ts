@@ -48,6 +48,10 @@ test('the mode, the units and the time zone change at once, and stay', async ({ 
   await expect(page.getByText(/^One change at a time/)).toBeVisible();
   await page.getByRole('button', { name: '°F' }).click();
   await page.getByRole('button', { name: 'Change currency, USD' }).click();
+  // The list opens on the chosen one.
+  await expect(page.getByRole('dialog').locator('[aria-pressed="true"]')).toBeInViewport({
+    ratio: 1,
+  });
   await page.getByRole('searchbox', { name: 'Search currencies' }).fill('eur');
   await page.getByRole('dialog').getByRole('button', { name: /^Euro/ }).click();
   await expect(page.getByRole('button', { name: 'Change currency, EUR' })).toBeFocused();

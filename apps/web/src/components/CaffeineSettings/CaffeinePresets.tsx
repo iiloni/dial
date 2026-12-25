@@ -16,6 +16,7 @@ import {
   moveCaffeinePreset,
   removeCaffeinePreset,
   restoreDefaultPresets,
+  type UndoPresets,
   useCaffeinePresets,
 } from '@/lib/caffeinePresets';
 import { haptics } from '@/lib/haptics';
@@ -23,11 +24,18 @@ import { useUserSettings } from '@/lib/userSettings';
 import { PresetSheet } from './PresetSheet';
 
 /** One toast for the list, so that an Undo is always of the last change. */
-const undoToast = (message: string, undo: () => void) =>
+const undoToast = (message: string, undo: UndoPresets) =>
   toast(message, {
     id: 'caffeine-presets',
     duration: 8000,
-    action: { label: 'Undo', onClick: undo },
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        const left = undo().map((preset) => preset.label);
+        if (left.length)
+          toast.error(`No room for ${left.join(', ')}: ${CAFFEINE_PRESETS_MAX} is the most.`);
+      },
+    },
   });
 
 /** The quick amounts of the caffeine page: added, edited, put in order and removed. */

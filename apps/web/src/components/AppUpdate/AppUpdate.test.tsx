@@ -21,7 +21,7 @@ beforeEach(() => {
   mocks.version = {
     server: { version: '1.2.0', channel: 'stable' },
     checking: false,
-    failed: false,
+    failed: null,
     check: mocks.check,
   };
   mocks.web = { target: null, reloading: false, error: null };
@@ -49,10 +49,17 @@ it('reloads into a new version, and says why it could not', () => {
 });
 
 it('does not claim to be up to date without its server', () => {
-  mocks.version = { server: null, checking: false, failed: true, check: mocks.check };
+  mocks.version = { server: null, checking: false, failed: 'unreachable', check: mocks.check };
   render(<AppUpdate />);
   expect(screen.getByText('Not reached')).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent('could not be reached');
+});
+
+it('does not blame the connection when the server did answer', () => {
+  mocks.version = { server: null, checking: false, failed: 'signed-out', check: mocks.check };
+  render(<AppUpdate />);
+  expect(screen.queryByText('Not reached')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('Sign in again');
 });
 
 it('says which side is too old', () => {

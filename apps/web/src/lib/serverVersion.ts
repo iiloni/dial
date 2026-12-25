@@ -2,6 +2,7 @@ import { type VersionInfo, versionInfoSchema } from '@dial/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { getAuthToken } from './auth';
 import { checkCompatibility } from './compatibility';
+import { ServerRequestError, withTimeout } from './serverRequest';
 import { getServerUrl } from './serverUrl';
 import { checkForWebUpdates } from './webUpdates';
 
@@ -11,11 +12,22 @@ async function fetchServerVersion(signal?: AbortSignal) {
     cache: 'no-store',
     credentials: 'omit',
     headers: { Authorization: `Bearer ${getAuthToken() ?? ''}` },
-    signal: signal ?? AbortSignal.timeout(10_000),
+    signal: withTimeout(signal, 10_000),
   });
-  if (!response.ok) throw new Error('Could not read the server version.');
+  if (!response.ok)
+    throw new ServerRequestError(response.status, 'Could not read the server version.');
   return versionInfoSchema.parse(await response.json());
 }
+
+/** Why the server's version is not known. */
+export type VersionFailure = 'unreachable' | 'signed-out' | 'refused';
+
+const failureOf = (error: unknown): VersionFailure =>
+  !(error instanceof ServerRequestError)
+    ? 'unreachable'
+    : error.status === 401
+      ? 'signed-out'
+      : 'refused';
 
 /**
  * The release the server runs, and a way to look for a new one. `server` is null until it has
@@ -24,7 +36,7 @@ async function fetchServerVersion(signal?: AbortSignal) {
 export function useServerVersion() {
   const [server, setServer] = useState<VersionInfo | null>(null);
   const [checking, setChecking] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<VersionFailure | null>(null);
 
   const check = useCallback(async (signal?: AbortSignal) => {
     setChecking(true);
@@ -36,9 +48,9 @@ export function useServerVersion() {
       ]);
       if (signal?.aborted) return;
       setServer(version);
-      setFailed(false);
-    } catch {
-      if (!signal?.aborted) setFailed(true);
+      setFailed(null);
+    } catch (error) {
+      if (!signal?.aborted) setFailed(failureOf(error));
     } finally {
       if (!signal?.aborted) setChecking(false);
     }

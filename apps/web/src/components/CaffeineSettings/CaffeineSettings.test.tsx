@@ -8,13 +8,15 @@ import { CaffeineSettings } from './CaffeineSettings';
 const mocks = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   updateUserSettings: vi.fn(),
-  toast: vi.fn(),
+  toast: Object.assign(vi.fn(), { error: vi.fn() }),
+  bar: undefined as object | undefined,
 }));
 vi.mock('@/lib/userSettings', () => ({
   useUserSettings: () => mocks.settings,
   getUserSettings: () => mocks.settings,
   updateUserSettings: mocks.updateUserSettings,
 }));
+vi.mock('@/lib/bars', () => ({ useBar: () => ({ bar: mocks.bar }) }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/components/ManagementSurface/ManagementSurface', () => ({
   ManagementSurface: ({
@@ -55,7 +57,7 @@ async function choose(preset: string, item: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.settings = { ...DEFAULT_USER_SETTINGS, isAwaited: false };
+  mocks.settings = { ...DEFAULT_USER_SETTINGS, isAwaited: false, isLoading: false };
 });
 afterEach(() => vi.useRealTimers());
 
@@ -146,6 +148,37 @@ it('offers the defaults back only to a user with presets of their own', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Restore defaults' }));
   expect(mocks.updateUserSettings).toHaveBeenCalledExactlyOnceWith({ caffeinePresets: null });
   await waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+});
+
+it('leaves the presets alone until the account’s own can be here', () => {
+  mocks.settings.isLoading = true;
+  const { unmount } = show();
+  expect(screen.getByRole('region', { name: 'Presets' })).toHaveTextContent(
+    'Not on this device yet',
+  );
+  expect(screen.queryByRole('button', { name: 'Add preset' })).toBeNull();
+  unmount();
+  mocks.bar = {};
+  show();
+  expect(screen.getByRole('button', { name: 'Add preset' })).toBeVisible();
+  mocks.bar = undefined;
+});
+
+it('says which preset an Undo has no room for', async () => {
+  const full = Array.from({ length: CAFFEINE_PRESETS_MAX }, (_, i) => ({
+    id: `${i}`,
+    label: `Drink ${i}`,
+    caffeineMg: i,
+  }));
+  mocks.settings.caffeinePresets = full;
+  show();
+  await choose('Drink 3', 'Remove');
+  // Another was added in the meantime.
+  mocks.settings.caffeinePresets = full.map((each) =>
+    each.id === '3' ? { id: 'new', label: 'Mate', caffeineMg: 80 } : each,
+  );
+  mocks.toast.mock.lastCall?.[1].action.onClick();
+  expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith('No room for Drink 3: 12 is the most.');
 });
 
 it('says that a full list is full instead of offering to add', () => {

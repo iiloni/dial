@@ -1,5 +1,6 @@
 import { CAFFEINE_PRESETS_MAX, type CaffeinePreset } from '@dial/shared';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { uuidv7 } from 'uuidv7';
 import { FormActions, FormError } from '@/components/FormParts/FormParts';
 import { ManagementSurface } from '@/components/ManagementSurface/ManagementSurface';
 import { Stepper } from '@/components/Stepper/Stepper';
@@ -42,7 +43,7 @@ export function PresetSheet({
     const name = label.trim();
     if (!name) return setError('Give it a name.');
     if (caffeineMg === null) return setError('Say how much caffeine it has.');
-    const id = shown === 'new' || shown === null ? crypto.randomUUID() : shown.id;
+    const id = shown === 'new' || shown === null ? uuidv7() : shown.id;
     if (!saveCaffeinePreset({ id, label: name, caffeineMg }))
       return setError(`There are already ${CAFFEINE_PRESETS_MAX} presets. Remove one first.`);
     haptics.success();

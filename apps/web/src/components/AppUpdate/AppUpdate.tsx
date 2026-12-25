@@ -12,7 +12,7 @@ import { BrandLockup } from '@/components/BrandLockup/BrandLockup';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
 import { Button } from '@/components/ui/button';
 import { haptics } from '@/lib/haptics';
-import { useServerVersion } from '@/lib/serverVersion';
+import { useServerVersion, type VersionFailure } from '@/lib/serverVersion';
 import { useSyncStatus } from '@/lib/syncStatus';
 import { useUpdateReloadBlocked } from '@/lib/useUpdateReloadBlocked';
 import { reloadForWebUpdate, useWebUpdates } from '@/lib/webUpdates';
@@ -26,6 +26,13 @@ const CHANNELS: Record<ReleaseChannel, string> = {
 const APP: VersionInfo = {
   version: import.meta.env.DIAL_VERSION || null,
   channel: import.meta.env.DIAL_CHANNEL,
+};
+
+const FAILURES: Record<VersionFailure, string> = {
+  unreachable:
+    'Your server could not be reached, so Dial cannot tell whether there is a new version.',
+  'signed-out': 'Your session has ended. Sign in again to look for a new version.',
+  refused: 'Your server could not say whether there is a new version. Try again later.',
 };
 
 /** The Update page of Settings: the app's version and its server's, and the way to a new one. */
@@ -46,7 +53,7 @@ export function AppUpdate() {
           icon={Server}
           label="Server"
           info={server}
-          missing={checking ? 'Checking…' : 'Not reached'}
+          missing={checking ? 'Checking…' : failed === 'unreachable' ? 'Not reached' : 'Unknown'}
         />
         <div className="flex flex-col items-start gap-3 px-4 py-3">
           <p role="status" className="text-muted-foreground text-sm">
@@ -59,7 +66,7 @@ export function AppUpdate() {
                   : checking
                     ? 'Looking for a new version…'
                     : failed
-                      ? 'Your server could not be reached, so Dial cannot tell whether there is a new version.'
+                      ? FAILURES[failed]
                       : 'You have the newest version from your server.'}
           </p>
           {isBehind && (
