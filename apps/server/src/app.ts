@@ -17,6 +17,7 @@ import { requireCompatibleProtocol } from './lib/protocol';
 import { requestLogger } from './lib/requestLogger';
 import { adminRoutes } from './routes/admin';
 import { barRoutes } from './routes/bar';
+import { shapeRoutes } from './routes/shapes';
 import { userSettingsRoutes } from './routes/userSettings';
 
 /** JSON bodies are read into memory whole. */
@@ -60,8 +61,17 @@ export function createApp() {
         INVITE_HEADER,
         TIME_ZONE_HEADER,
       ],
-      // Better Auth's rate limit says how long to wait in a header of its own.
-      exposeHeaders: ['set-auth-token', 'Retry-After', 'X-Retry-After'],
+      exposeHeaders: [
+        'set-auth-token',
+        'electric-offset',
+        'electric-handle',
+        'electric-schema',
+        'electric-cursor',
+        'electric-up-to-date',
+        'Retry-After',
+        // Better Auth's rate limit says how long to wait in a header of its own.
+        'X-Retry-After',
+      ],
     }),
   );
   app.use('/api/*', requireCompatibleProtocol);
@@ -86,6 +96,7 @@ export function createApp() {
     .get('/health', (c) => c.json({ ok: true } satisfies Health))
     .route('/admin', adminRoutes)
     .route('/bar', barRoutes)
+    .route('/shapes', shapeRoutes)
     .route('/user-settings', userSettingsRoutes);
 
   return api;

@@ -60,7 +60,15 @@ describe('api', () => {
     }
     const answer = await app.request('/api/health', { headers: { Origin: 'https://localhost' } });
     const exposed = answer.headers.get('access-control-expose-headers');
-    for (const name of ['set-auth-token', 'X-Retry-After']) expect(exposed).toContain(name);
+    // The client cannot follow a shape's log without the headers that say where it is.
+    const electric = ['handle', 'offset', 'schema', 'cursor', 'up-to-date'];
+    for (const name of [
+      'set-auth-token',
+      'X-Retry-After',
+      ...electric.map((header) => `electric-${header}`),
+    ]) {
+      expect(exposed).toContain(name);
+    }
     const refused = await preflight('https://elsewhere.example');
     expect(refused.headers.get('access-control-allow-origin')).toBeNull();
   });
