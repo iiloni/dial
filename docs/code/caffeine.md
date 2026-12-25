@@ -8,7 +8,7 @@ Paths are in `apps/web/src`. Start in `components/Caffeine/Caffeine.tsx`.
 | File | Has |
 | --- | --- |
 | `components/Caffeine/` | The tab: today against the limit, the outlook with the curve, the drinks by day, and the sheet that changes one |
-| `components/CaffeineCurve/` | The curve with its marks, the readout, and the table for screen readers |
+| `components/CaffeineCurve/` | The curve with its marks, the readout for a pointer and the arrow keys, and the table for screen readers |
 | `components/CaffeineQuickAdd/` | `QuickAddButtons`, `AddDrinkSheet` behind Hold, More and Custom, and `CaffeineQuickAdd`, all of it in one sheet for other pages |
 | `components/DrinkFields/`, `components/ServingsStepper/` | The fields both sheets use |
 | `lib/caffeineActions.ts` | Adding, changing and removing a drink, each with its toast and Undo. Every screen goes through these |

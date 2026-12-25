@@ -2,6 +2,7 @@ import { API_PROTOCOL_HEADER, API_PROTOCOL_VERSION } from '../packages/shared/sr
 import { expect, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
+  chooseMode,
   createAccount,
   expectPageOf,
   freshEmail,
@@ -25,6 +26,7 @@ test.describe('a device in Kathmandu', () => {
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
     // Browsers still report the zone by its old name, which names the same one.
     expect((await sent).headers()['x-dial-time-zone']).toMatch(/^Asia\/Kath?mandu$/);
+    await chooseMode(page);
     await expect(page.getByRole('button', { name: 'Account: Ada' })).toBeVisible({
       timeout: APP_LOAD_TIMEOUT,
     });

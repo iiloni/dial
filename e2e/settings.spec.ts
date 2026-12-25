@@ -42,7 +42,8 @@ test('the mode, the units and the time zone change at once, and stay', async ({ 
   const streamlined = page.getByRole('button', { name: 'Streamlined' });
   await expect(streamlined).toHaveAttribute('aria-pressed', 'true');
   // Nothing is written for a user who has only looked.
-  expect(await serverRows(page.request, account, 'userSettings')).toEqual([]);
+  const [untouched] = await serverRows(page.request, account, 'userSettings');
+  expect(untouched?.updatedAt).toBe(untouched?.createdAt);
 
   await page.getByRole('button', { name: 'Guided' }).click();
   await expect(page.getByText(/^One change at a time/)).toBeVisible();

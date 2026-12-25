@@ -1,5 +1,5 @@
 import type { ActiveCaffeine, CaffeineCurve as Curve } from '@dial/shared/engine/caffeine';
-import { type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import {
   CHART_TEXT,
   ChartFrame,
@@ -12,6 +12,7 @@ import { bedtimeText, dayTimeText, hourText, mgText } from '@/lib/caffeineText';
 import { hourRows, hourTicks, nearestPoint } from '@/lib/caffeineView';
 import { linearScale, linePath, niceTicks } from '@/lib/chartScale';
 import { useLayoutMode } from '@/lib/layout';
+import { OWN_ESCAPE } from '@/lib/ownEscape';
 import { remInPixels } from '@/lib/rem';
 
 const ROW_NAMES = { hour: '', now: 'Now, ', bedtime: 'Bedtime, ' };
@@ -19,8 +20,8 @@ const number = new Intl.NumberFormat();
 
 /**
  * Active caffeine through the day (docs/spec.md, "Caffeine"), in the brand's color: a line up to
- * now and dashed from there, over marks for now, bedtime and the cutoff. A pointer or a tap reads
- * any other time.
+ * now and dashed from there, over marks for now, bedtime and the cutoff. A pointer, a tap or the
+ * arrow keys read any other time.
  */
 export function CaffeineCurve({
   curve,
@@ -88,12 +89,7 @@ export function CaffeineCurve({
           curve={curve}
           scales={scales(width)}
           span={[start, end]}
-          text={(point) => (
-            <>
-              <strong className="font-semibold">{mgText(point.mg)}</strong>{' '}
-              <span className="text-muted-foreground">{dayTimeText(point.at, zone, today)}</span>
-            </>
-          )}
+          wordsOf={(point) => [mgText(point.mg), dayTimeText(point.at, zone, today)]}
         />
       )}
     >
@@ -251,9 +247,13 @@ function Dot({ x, y, className }: { x: number; y: number; className: string }) {
   return <circle cx={x} cy={y} r={5} strokeWidth={2} className={`stroke-card ${className}`} />;
 }
 
+/** How far Page Up and Page Down go. */
+const HOUR_MS = 3_600_000;
+
 /**
- * What the curve is at the time under the mouse, or where a finger tapped. It only adds to the
- * words and the table, so nothing depends on it. A finger that drags is scrolling.
+ * What the curve is at the time under the mouse, where a finger tapped, or that the arrow keys went
+ * to. It only adds to the words and the table, so nothing depends on it. A finger that drags is
+ * scrolling.
  */
 function Readout({
   at,
@@ -261,14 +261,15 @@ function Readout({
   curve,
   scales: { plot, x, y },
   span: [start, end],
-  text,
+  wordsOf,
 }: {
   at: number | null;
   onPick: (at: number | null) => void;
   curve: Curve;
   scales: { plot: Plot; x: (at: number) => number; y: (mg: number) => number };
   span: readonly [number, number];
-  text: (point: ActiveCaffeine) => React.ReactNode;
+  /** How much, and when. */
+  wordsOf: (point: ActiveCaffeine) => readonly [string, string];
 }) {
   const area = useRef<HTMLDivElement>(null);
   const isOpen = at !== null;
@@ -280,10 +281,10 @@ function Readout({
     document.addEventListener('pointerdown', leave);
     return () => document.removeEventListener('pointerdown', leave);
   }, [isOpen, onPick]);
+  const read = (time: number) => onPick(Math.min(end, Math.max(start, time)));
   const pick = ({ clientX, currentTarget }: { clientX: number; currentTarget: Element }) => {
     const offset = clientX - currentTarget.getBoundingClientRect().left;
-    const time = linearScale([plot.left, plot.right], [start, end])(offset);
-    onPick(Math.min(end, Math.max(start, time)));
+    read(linearScale([plot.left, plot.right], [start, end])(offset));
   };
   const byMouse = (act: (event: PointerEvent<HTMLDivElement>) => void) => {
     return (event: PointerEvent<HTMLDivElement>) => {
@@ -291,36 +292,82 @@ function Readout({
     };
   };
   const point = at === null ? null : nearestPoint(curve, at);
+  const words = point && wordsOf(point);
+  const onKeyDown = (event: KeyboardEvent) => {
+    // Those are the browser's, such as Alt and an arrow for Back.
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'Escape' && isOpen) {
+      event.stopPropagation();
+      onPick(null);
+      return;
+    }
+    const from = point?.at ?? curve.now.at;
+    const later = curve.points.find((each) => each.at > from)?.at ?? end;
+    const earlier = curve.points.findLast((each) => each.at < from)?.at ?? start;
+    const to = {
+      ArrowRight: later,
+      ArrowUp: later,
+      ArrowLeft: earlier,
+      ArrowDown: earlier,
+      PageUp: from + HOUR_MS,
+      PageDown: from - HOUR_MS,
+      Home: start,
+      End: end,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    read(to);
+  };
   const share = point ? (x(point.at) - plot.left) / (plot.right - plot.left) : 0;
   return (
-    <div
-      ref={area}
-      aria-hidden
-      data-part="readout"
-      className="absolute inset-0"
-      onPointerMove={byMouse(pick)}
-      onPointerLeave={byMouse(() => onPick(null))}
-      onClick={pick}
-    >
-      {point && (
-        <>
-          <span
-            className="-translate-x-1/2 absolute w-px bg-foreground/40"
-            style={{ left: x(point.at), top: plot.top, height: plot.bottom - plot.top }}
-          />
-          <span
-            className="-translate-1/2 absolute size-2.5 rounded-full border-2 border-card bg-foreground"
-            style={{ left: x(point.at), top: y(point.mg) }}
-          />
-          <span
-            className="glass-thick pointer-events-none absolute top-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-sm tabular-nums"
-            // Moves from its left end to its right one as the time does, so it never leaves.
-            style={{ left: x(point.at), translate: `${-share * 100}% 0` }}
-          >
-            {text(point)}
-          </span>
-        </>
-      )}
+    <div ref={area} className="absolute inset-0">
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="Active caffeine by time"
+        aria-valuemin={0}
+        aria-valuemax={Math.round((end - start) / 60_000)}
+        aria-valuenow={Math.round(((point ?? curve.now).at - start) / 60_000)}
+        aria-valuetext={words ? words.join(', ') : 'Use the arrow keys to read each time'}
+        {...(isOpen && { [OWN_ESCAPE]: '' })}
+        onKeyDown={onKeyDown}
+        onFocus={({ currentTarget }) => {
+          if (!isOpen && currentTarget.matches(':focus-visible')) read(curve.now.at);
+        }}
+        onBlur={() => onPick(null)}
+        // Beside what takes the pointer, not around it: a swipe between pages may start on a chart,
+        // but not on a slider.
+        className="pointer-events-none absolute -inset-1.5 rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
+      />
+      <div
+        aria-hidden
+        data-part="readout"
+        className="absolute inset-0"
+        onPointerMove={byMouse(pick)}
+        onPointerLeave={byMouse(() => onPick(null))}
+        onClick={pick}
+      >
+        {point && words && (
+          <>
+            <span
+              className="-translate-x-1/2 absolute w-px bg-foreground/40"
+              style={{ left: x(point.at), top: plot.top, height: plot.bottom - plot.top }}
+            />
+            <span
+              className="-translate-1/2 absolute size-2.5 rounded-full border-2 border-card bg-foreground"
+              style={{ left: x(point.at), top: y(point.mg) }}
+            />
+            <span
+              className="glass-thick pointer-events-none absolute top-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-sm tabular-nums"
+              // Moves from its left end to its right one as the time does, so it never leaves.
+              style={{ left: x(point.at), translate: `${-share * 100}% 0` }}
+            >
+              <strong className="font-semibold">{words[0]}</strong>{' '}
+              <span className="text-muted-foreground">{words[1]}</span>
+            </span>
+          </>
+        )}
+      </div>
     </div>
   );
 }

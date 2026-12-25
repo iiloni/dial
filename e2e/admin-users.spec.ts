@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, type Page, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
   adminHeaders,
+  chooseMode,
   createAccount,
   freshEmail,
   openSettings,
@@ -132,6 +133,7 @@ test('an invite link opens sign-up and makes the account', async ({ page }) => {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill('password123');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await chooseMode(page);
   await expect(page.getByRole('button', { name: 'Account: Invited Person' })).toBeVisible({
     timeout: APP_LOAD_TIMEOUT,
   });
@@ -165,6 +167,7 @@ test('a pasted invite link signs up, and a broken or revoked one is refused', as
 
   await field.fill(`${origin()}/login#invite=${token}`);
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await chooseMode(page);
   await expect(page.getByRole('button', { name: `Account: ${email}` })).toBeVisible({
     timeout: APP_LOAD_TIMEOUT,
   });

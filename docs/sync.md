@@ -264,7 +264,7 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   addresses rows stay in memory, a lone tab takes about ten seconds to get the outbox, and the app does not open
   offline.
 - Production holds a request open for every shape, so it needs HTTP/2 in front of it: over HTTP/1.1 they use up
-  the browser's six connections, and writes wait. Development polls instead.
+  the browser's six connections, and writes wait. Development polls instead, also in the Android app installed with `--static`.
 
 ## Test it
 

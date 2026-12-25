@@ -63,6 +63,16 @@ it('does not wait for a Burr & Zero Log, which most bars have none of', () => {
   expect(open().isAwaited()).toBe(false);
 });
 
+it('goes on showing the bags of a device that comes back online', () => {
+  kinds.bags.rows = [facts];
+  updateSyncStatus({ offline: true });
+  const { isAwaited } = open();
+  expect(isAwaited()).toBe(false);
+  // Nothing says yet whether the server has gear or brews.
+  act(() => updateSyncStatus({ offline: false }));
+  expect(isAwaited()).toBe(false);
+});
+
 it('waits for nothing without a connection', () => {
   updateSyncStatus({ offline: true });
   expect(open().isAwaited()).toBe(false);

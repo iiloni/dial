@@ -50,18 +50,19 @@ export function BrewSession({ brew, zone, today }: { brew: BrewLog; zone: string
   const from = Math.max(0, at - before);
   const to = Math.min(shots.length, at + after + 1);
   const later = shots.length - to;
+  const isEspresso = brew.archetype === 'espresso';
   return (
     <SectionCard
       title="Session"
       flush
       action={
         <span className="text-muted-foreground text-sm tabular-nums">
-          {`Shot ${at + 1} of ${shots.length}`}
+          {`${isEspresso ? 'Shot' : 'Brew'} ${at + 1} of ${shots.length}`}
         </span>
       }
     >
       {from > 0 && <More onPress={() => setBefore(before + MORE)}>{`${from} earlier`}</More>}
-      <ol className="divide-y" aria-label="Shots">
+      <ol className="divide-y" aria-label={isEspresso ? 'Shots' : 'Brews'}>
         {shots.slice(from, to).map((shot, index) => {
           const previous = shots[from + index - 1];
           const date = localDate(shot.brewedAt, zone);
@@ -116,7 +117,7 @@ function Shot({
       />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="wrap-anywhere font-medium tabular-nums">
-          {changes ?? 'The first shot'}
+          {changes ?? (shot.archetype === 'espresso' ? 'The first shot' : 'The first brew')}
         </span>
         <span className="text-muted-foreground text-sm tabular-nums">
           {unbroken(recipeText(shot))}

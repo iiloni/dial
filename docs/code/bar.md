@@ -15,6 +15,7 @@ Start in `routes/_app/-pages/BarPage.tsx`. It draws what `barView` returns and a
 | `components/BarCard` | `BarCard`, `BarLine` for Guided, and `BrewerRow.tsx` with the button that brews. Its last recipe opens [that brew](brews.md#history-and-an-open-brew) |
 | `components/BrewerPicker`, `FrozenBags`, `RestingBags`, `SetupSteps` | The other parts of the page |
 | `components/CaffeineChip` | Today's caffeine. The sheet behind its + is `CaffeineQuickAdd` ([caffeine.md](caffeine.md)) |
+| `lib/setupSkipped.ts` | The setup steps an account skipped on this device |
 | `lib/undoToast.ts` | A toast with Undo |
 
 ## What depends on what

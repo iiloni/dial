@@ -219,7 +219,7 @@ function InviteRow({
           'inline-flex h-6 shrink-0 items-center rounded-full px-2.5 font-medium text-xs',
           state === 'usable'
             ? 'bg-accent text-accent-foreground'
-            : 'bg-foreground/[0.07] text-muted-foreground',
+            : 'border border-current/35 text-muted-foreground',
         )}
       >
         {STATE_NAMES[state]}

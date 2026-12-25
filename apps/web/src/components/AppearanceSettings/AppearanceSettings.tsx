@@ -2,9 +2,12 @@ import { Monitor, Moon, Sun } from 'lucide-react';
 import { AppIconPicker } from '@/components/AppIconPicker/AppIconPicker';
 import { SegmentedChoice } from '@/components/SegmentedChoice/SegmentedChoice';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { haptics } from '@/lib/haptics';
 import { canVibrate, useHapticsPreference } from '@/lib/hapticsSetting';
+import { useMedia } from '@/lib/media';
+import { shortcutsHelp } from '@/lib/shortcuts';
 import { playSound } from '@/lib/sound';
 import { type ThemePreference, useThemePreference } from '@/lib/theme';
 import { updateUserSettings, useUserSettings } from '@/lib/userSettings';
@@ -18,6 +21,8 @@ const THEMES = [
 /** How the app looks, sounds and feels. */
 export function AppearanceSettings() {
   const [theme, setTheme] = useThemePreference();
+  // What a computer has. A phone's page has no use for the row, and `?` works wherever there are keys.
+  const hasMouse = useMedia('(any-hover: hover) and (any-pointer: fine)');
   return (
     <div className="flex flex-col gap-6">
       <SettingsSection title="Theme" description="Only on this device.">
@@ -28,6 +33,19 @@ export function AppearanceSettings() {
         <Sound />
         {canVibrate() && <Haptics />}
       </SettingsSection>
+      {hasMouse && (
+        <SettingsSection title="Keyboard">
+          <SettingsRow label="Shortcuts" description="Or press ? on any page">
+            <Button
+              variant="outline"
+              aria-label="Show keyboard shortcuts"
+              onClick={() => shortcutsHelp.set(true)}
+            >
+              Show
+            </Button>
+          </SettingsRow>
+        </SettingsSection>
+      )}
     </div>
   );
 }

@@ -78,6 +78,7 @@ test('dependencies, build, Gradle and test output do not block removing a worktr
       'playwright-report/index.html',
       'test-results/.last-run.json',
       '.env.worktree',
+      '.backups/schedule.json',
     ]),
     [],
   );
@@ -95,6 +96,8 @@ test('signing keys and local settings still block removing a worktree', () => {
     'apps/web/android/local.properties',
     'apps/web/android/app/build/release.keystore',
     'apps/web/android/.idea/workspace.xml',
+    '.backups/dial-backup-2026-12-25_10-00-00-manual.zip',
+    '.backups/update.json',
   ];
   assert.deepEqual(unexpectedIgnored(protectedFiles).sort(), protectedFiles.sort());
 });

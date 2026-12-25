@@ -1,4 +1,18 @@
 import { useEffect, useRef } from 'react';
+import { createStore } from './store';
+
+/** Every shortcut, as the list behind `?` shows them (docs/spec.md, "Platform"). */
+export const SHORTCUTS = [
+  { keys: ['B'], label: 'Brew' },
+  { keys: ['C'], label: 'Add caffeine' },
+  { keys: ['/'], label: 'Search the cellar' },
+  { keys: ['1', '2', '3'], label: 'Bar, Cellar, Insights' },
+  { keys: ['Esc'], label: 'Close what is open' },
+  { keys: ['?'], label: 'This list' },
+] as const;
+
+/** Whether that list is open. */
+export const shortcutsHelp = createStore(false);
 
 /** Anything typed into, which keeps its keys. */
 const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';

@@ -17,10 +17,9 @@ import { Hint } from '@/components/Hint/Hint';
 import { PageColumnLayer } from '@/components/PageColumnLayer/PageColumnLayer';
 import { usePageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
 import { SyncIndicator } from '@/components/SyncIndicator/SyncIndicator';
-import { useLayoutMode } from '@/lib/layout';
+import { pageMeasure, useLayoutMode } from '@/lib/layout';
 import { springs } from '@/lib/motion';
 import { usePageSurface } from '@/lib/pageSurface';
-import { remInPixels } from '@/lib/rem';
 import { pageBounceY } from '@/lib/scrollBounce';
 import { DEFAULT_SETTINGS_PATH, isSettingsPath } from '@/lib/settings';
 import { useHeaderGutterShift } from '@/lib/splitView';
@@ -34,21 +33,18 @@ import { cn } from '@/lib/utils';
 const TITLE_COLLAPSE_AT = 20;
 
 /** The title's measures in CSS pixels, at the browser's font size. */
-function titleMeasures() {
+function titleMeasures({ width, rem }: { width: number; rem: number }) {
   return {
     /** How far below the header's row the large title rests. */
-    restY: remInPixels(4.125),
+    restY: 4.125 * rem,
     /** The large title's size. A very large font stops where the longest title still fits. */
-    size: Math.min(remInPixels(2.625), window.innerWidth * 0.14),
+    size: Math.min(2.625 * rem, width * 0.14),
     /** In the header's row from the start, where the page is short. */
-    shortSize: Math.max(
-      remInPixels(1.0625),
-      Math.min(remInPixels(1.625), window.innerWidth * 0.07),
-    ),
+    shortSize: Math.max(1.0625 * rem, Math.min(1.625 * rem, width * 0.07)),
     /** The title pill's text size, side padding and place. */
-    pillSize: remInPixels(1.0625),
-    pillPadding: remInPixels(0.875),
-    pillLeft: remInPixels(0.75),
+    pillSize: 1.0625 * rem,
+    pillPadding: 0.875 * rem,
+    pillLeft: 0.75 * rem,
   };
 }
 
@@ -65,7 +61,7 @@ const follow = { ...slide, delay: 0.1 };
  * page column; the blur behind them spans the screen (`PageTopBlur`).
  */
 export function PageHeader({ title }: { title: string }) {
-  const [measures] = useState(titleMeasures);
+  const measures = titleMeasures(pageMeasure.use());
   const pageSurface = usePageSurface();
   const { scrollY: windowScrollY } = useScroll();
   const scrollY = pageSurface?.scrollY ?? windowScrollY;
@@ -79,14 +75,17 @@ export function PageHeader({ title }: { title: string }) {
   const { short } = useLayoutMode();
   const collapsed = scrolled || short;
   const across = collapsed ? lead : follow;
-  const titleSlide = {
-    ...slide,
-    left: across,
-    x: across,
-    marginLeft: across,
-    fontSize: across,
-    paddingInline: across,
-  };
+  // `MotionConfig` holds only transforms still, and the title moves by its place and its size.
+  const titleSlide = reducedMotion
+    ? { duration: 0 }
+    : {
+        ...slide,
+        left: across,
+        x: across,
+        marginLeft: across,
+        fontSize: across,
+        paddingInline: across,
+      };
   // How far the title has risen into its corner, from 0 riding the page to 1 in the row.
   const rise = useMotionValue(collapsed ? 1 : 0);
   useEffect(() => {
@@ -195,7 +194,8 @@ export function PageHeader({ title }: { title: string }) {
                   animate={{ opacity: scrolled ? 1 : 0 }}
                   transition={slide}
                 />
-                <h1 className="relative min-w-0 truncate py-1 font-display font-extrabold leading-none tracking-[-0.03em]">
+                {/* The tight tracking also takes from the last letter, which `truncate` would cut. */}
+                <h1 className="relative min-w-0 truncate px-[0.05em] py-1 font-display font-extrabold leading-none tracking-[-0.03em]">
                   {title}
                 </h1>
                 <button

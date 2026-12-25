@@ -17,7 +17,8 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 | `lib/splitView.ts` | The widths of the page and the pane, and `paneReveal`, which everything beside a sliding pane follows |
 | `lib/pageTransition.ts` | The slide between other pages, as view transitions. `styles.css` draws them |
 | `lib/backButton.ts` | Android's Back: what is open closes first, newest first, and a main page leaves the app |
-| `lib/shortcuts.ts` | Keyboard shortcuts, which leave fields and dialogs alone |
+| `lib/shortcuts.ts`, `components/KeyboardShortcuts` | Keyboard shortcuts, which leave fields and dialogs alone; the ones that work on every page, and the list behind `?` |
+| `components/ModeQuestion` | Guided or Streamlined, asked before anything else |
 
 ## Adding to it
 
@@ -35,7 +36,7 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
   way. The dock shows Back there by itself.
 - **A page of Settings.** Add it to `SETTINGS_PAGES` (`lib/settings.ts`) and its route under `routes/_app/settings/`. The list and the picker follow.
 - **The brew logger.** Return `BrewFrame` with `timer` ([brew-timer.md](brew-timer.md)) and `action`, a memoized `{ label, onPress, disabled }`. It puts them where the layout has room.
-- **A shortcut.** `useShortcut('c', action)`. `B` and the dock's Brew are in `lib/startBrew.ts` ([bar.md](bar.md)). `/` searches the Cellar from any page (`lib/cellarSearch.ts`).
+- **A shortcut.** `useShortcut('c', action)`, in `KeyboardShortcuts` when it works on every page, and a line in `SHORTCUTS` for the list. `B` and the dock's Brew are in `lib/startBrew.ts` ([bar.md](bar.md)). `/` searches the Cellar from any page (`lib/cellarSearch.ts`).
 - **Something else that opens over a page.** Android's Back has to close it: `useBackHandler(open, close)`. Sheets, dialogs, menus and popovers do it already.
 - **A field with its own Escape.** Mark it with `OWN_ESCAPE` (`lib/ownEscape.ts`) while it has something to undo, or the sheet it is in closes instead.
 
@@ -48,6 +49,8 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 - **Nothing above the header, the dock or the pane may have a transform, a filter or `will-change`.** They are fixed, and their glass blurs what is behind them. The
   pager moves pages, not their headers: each draws its header into a host outside the moving part.
 - **The column takes its width beside the pane at once** and the page glides there (`usePaneGlide` in `Page`), so it lays out once and not on every frame.
+- **The first question shows only once the server has said that nobody chose** (`useModeUnchosen` in `lib/userSettings.ts`): a device that has not synced
+  doesn't know, and must not ask. It lies over the app, which goes on under it, and waits for a brew that is on its way.
 - `--dock-space`, `--page-bottom`, `--dock-inline-space` and `--detail-pane` (`styles.css`) are the room the fixed parts take. Use them rather than numbers.
 
 `e2e/shell.spec.ts` folds the app with a view open and checks that every control is in reach at each size of `e2e/devices.ts`.

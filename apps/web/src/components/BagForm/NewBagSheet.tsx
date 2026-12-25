@@ -70,12 +70,15 @@ export function NewBagSheet({
   /** What the draft's weight and price came from, also while another coffee is being picked. */
   const usualOf = useRef(draft.coffeeId ?? '');
   const body = useRef<HTMLFormElement>(null);
+  const firstField = () =>
+    isNew && !restored
+      ? (body.current?.querySelector<HTMLInputElement>('[data-first-field]') ?? null)
+      : null;
   // Each step starts at its top, and a new coffee at its name.
   // biome-ignore lint/correctness/useExhaustiveDependencies: Runs as the step changes.
   useEffect(() => {
     body.current?.closest('[data-slot="scroll-area-viewport"]')?.scrollTo({ top: 0 });
-    if (isNew && open && !restored)
-      body.current?.querySelector<HTMLInputElement>('[data-first-field]')?.focus();
+    if (open) firstField()?.focus();
   }, [picking, isNew]);
 
   function pick(id: string | 'new', name = '') {
@@ -125,6 +128,12 @@ export function NewBagSheet({
       open={open}
       onOpenChange={(next) => !next && close()}
       title={picking ? 'Which coffee?' : 'New bag'}
+      // Read as the sheet opens: the first bag of a bar starts at its coffee's name.
+      initialFocusRef={{
+        get current() {
+          return firstField();
+        },
+      }}
       footer={
         picking ? undefined : (
           <FormActions

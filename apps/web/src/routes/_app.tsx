@@ -5,6 +5,7 @@ import { AppShell } from '@/components/AppShell/AppShell';
 import { arrivedBySwitching, followAccountChanges } from '@/lib/accounts';
 import { getAuthToken, getSignedInUser } from '@/lib/auth';
 import { watchBrewTimer } from '@/lib/brewTimer';
+import { dropSavedDraft } from '@/lib/saveBrew';
 import { needsServerUrl } from '@/lib/serverUrl';
 
 /** Every page that belongs to an account. */
@@ -21,6 +22,7 @@ function App() {
   // A tab whose account signs out elsewhere moves on to another (Throw's ADR 0016).
   useEffect(followAccountChanges, []);
   useEffect(watchBrewTimer, []);
+  useEffect(dropSavedDraft, []);
   useEffect(() => {
     // The pages look much the same for every account, so a switch says whose they are now.
     const user = getSignedInUser();

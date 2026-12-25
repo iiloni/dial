@@ -165,7 +165,7 @@ export function Stepper({
             }
           }}
           className={cn(
-            'min-w-0 max-w-full rounded-md bg-transparent text-center font-semibold tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60',
+            'min-w-0 max-w-full rounded-md bg-transparent text-center font-semibold tabular-nums outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60',
             large ? 'text-2xl' : 'text-lg',
           )}
         />

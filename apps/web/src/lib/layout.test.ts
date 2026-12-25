@@ -1,11 +1,14 @@
+import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DESKTOP, DUO, DUO_APP, DUO_BETWEEN, FOLD, type PageSize } from '../../../../e2e/devices';
 import {
   layoutFor,
   layoutMode,
   onBeforeLayoutChange,
+  pageMeasure,
   sizeWithoutKeyboard,
   updateLayout,
+  useLayoutWatcher,
 } from './layout';
 
 describe('layoutFor', () => {
@@ -89,6 +92,31 @@ describe('the layout in use', () => {
     expect(document.documentElement).not.toHaveAttribute('data-short');
     expect(seen).toEqual([true, false]);
     stop();
+  });
+
+  it('follows another font size, which changes no window', () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.useFakeTimers();
+    const { unmount } = renderHook(() => useLayoutWatcher());
+    expect(layoutMode.get().split).toBe(true);
+    document.documentElement.style.fontSize = '26px';
+    resized();
+    vi.advanceTimersByTime(200);
+    expect(pageMeasure.get()).toEqual({ width: DUO.unfolded.width, rem: 26 });
+    expect(layoutMode.get().split).toBe(false);
+    document.documentElement.style.fontSize = '';
+    unmount();
+    vi.useRealTimers();
   });
 
   it('does not take the keyboard for a fold', () => {

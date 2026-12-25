@@ -12,7 +12,7 @@ Start in `lib/brewForm.ts`. It holds the draft and what each control does to it,
 | `lib/newBrew.ts` | What an address asks for, as a draft: `pairOf`, `newBrewDraft` and `filledIn`, and the predictor for a brew as it is filled in |
 | `lib/brewDraft.ts`, `lib/brewDraftKey.ts` | The drafts in `localStorage`, `useUnfinishedBrew` for the dock's Resume, and putting a brew away and bringing it back (`takeUnsaved`, `offerUnsaved`, `bringBack`) |
 | `lib/brewPage.ts`, `lib/brewPath.ts` | `useOpenBrew`, which every button that brews calls, and Save for the dock |
-| `lib/saveBrew.ts` | `saveNewBrew` and `saveBrewEdit`, with their Undo |
+| `lib/saveBrew.ts` | `saveNewBrew` and `saveBrewEdit`, with their Undo, and `dropSavedDraft`, which puts away a kept brew that is saved already |
 | `lib/brewAdvice.ts` | `setTaste` and `adviceFor`: a taste with the recommendation that goes with it. `setNextGrind` is Streamlined's Next shot |
 | `lib/guidedPlan.ts` | What Guided says of an espresso before it is pulled: `guidedPlan` with the step, the field that stands out and advice that still waits, and `lockedWhy` |
 | `lib/tasteQuestion.ts` | `askTaste` and `closeTaste`: which brew is asked about |

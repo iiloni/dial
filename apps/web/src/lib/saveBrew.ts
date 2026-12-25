@@ -61,6 +61,25 @@ export function saveNewBrew(shown: BrewDraft, isKept: boolean, open: OpenLogger)
   return true;
 }
 
+/**
+ * Puts away a kept brew that turns out to be saved, with its timer. A device can lose the last of
+ * what it stored, as a phone whose battery dies does, and then has the brew both ways. The logger
+ * would go on with it, and take the next shot for a second tap on Save. Returns what stops looking.
+ */
+export function dropSavedDraft() {
+  const id = getBrewDraft('new')?.id;
+  if (!id) return () => {};
+  const look = () => {
+    if (getBrewDraft('new')?.id !== id) subscription.unsubscribe();
+    else if (brewLogs.has(id)) takeUnsaved('new');
+  };
+  // Not in the middle of a Save, which has the brew a moment before it takes the draft.
+  const subscription = brewLogs.subscribeChanges(() => queueMicrotask(look), {
+    includeInitialState: true,
+  });
+  return () => subscription.unsubscribe();
+}
+
 /** What a recommendation is worked out from, so correcting one works it out again. */
 const JUDGED = [
   'doseGrams',

@@ -1,11 +1,13 @@
 import { DEFAULT_USER_SETTINGS } from '@dial/shared';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { shortcutsHelp } from '@/lib/shortcuts';
 import { removePreference } from '@/lib/storage';
 import { AppearanceSettings } from './AppearanceSettings';
 
 const mocks = vi.hoisted(() => ({
   canVibrate: true,
+  hasMouse: false,
   playSound: vi.fn(),
   updateUserSettings: vi.fn(),
 }));
@@ -22,6 +24,13 @@ vi.mock('@/lib/hapticsSetting', async (original) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.canVibrate = true;
+  mocks.hasMouse = false;
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    matches: mocks.hasMouse,
+    media,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   removePreference('dial-haptics');
 });
 
@@ -48,4 +57,14 @@ it('has no haptics to turn off where nothing vibrates', () => {
   mocks.canVibrate = false;
   render(<AppearanceSettings />);
   expect(screen.queryByRole('switch', { name: 'Haptics' })).toBeNull();
+});
+
+it('shows the shortcuts where there is a mouse, and only there', () => {
+  const { unmount } = render(<AppearanceSettings />);
+  expect(screen.queryByRole('button', { name: 'Show keyboard shortcuts' })).toBeNull();
+  unmount();
+  mocks.hasMouse = true;
+  render(<AppearanceSettings />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show keyboard shortcuts' }));
+  expect(shortcutsHelp.get()).toBe(true);
 });

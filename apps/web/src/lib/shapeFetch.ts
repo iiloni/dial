@@ -1,9 +1,13 @@
 import { uuidv7 } from 'uuidv7';
 import { compatibleShapeFetch } from './compatibility';
 
-/** Keep HTTP development sync from occupying every browser connection (Throw's ADR 0007). */
+/**
+ * Keep HTTP development sync from occupying every browser connection (Throw's ADR 0007). A bundled
+ * Android app pinned to a development server is a production build with the same HTTP server.
+ */
 export const shapeFetch: typeof fetch = async (input, init) => {
-  if (!import.meta.env.DEV) return compatibleShapeFetch(input, init);
+  if (!import.meta.env.DEV && !import.meta.env.DIAL_DEV_SERVER_URL)
+    return compatibleShapeFetch(input, init);
   const url = new URL(input instanceof Request ? input.url : input.toString(), location.href);
   if (url.protocol !== 'http:' || url.searchParams.get('live') !== 'true')
     return compatibleShapeFetch(input, init);

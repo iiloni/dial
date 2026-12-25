@@ -22,3 +22,9 @@ paths:
   much over ten minutes.
 - To check that a page is in reach at every size, use `testEverySize` (`e2e/sizes.ts`). It splits
   the sizes over tests that run side by side, so that none comes near its time limit.
+- **A new page, view or sheet gets a line in `PAGES` of `e2e/audit.spec.ts`.** That checks it in light and dark at each foldable
+  size: whether every text and icon has the contrast the spec asks for, and whether any frame flashes as it opens and folds.
+  Both read what was painted (`paint.ts`), since glass and opacity decide what is behind a text. Fix what it finds, or the
+  measurement; don't leave a page out. Only `/setup` is not there: it is a page of the Android app.
+- `createAccount` gives an account that has chosen Streamlined. Pass `null` for one that is still to be asked, and use
+  `chooseMode` after signing up by the form.

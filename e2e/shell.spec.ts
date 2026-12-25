@@ -297,6 +297,31 @@ test('the page keeps its place, and the dock its focus, as a phone folds', async
   await expect(page.locator('#row-30')).toBeInViewport();
 });
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const)
+  test(`the dock leaves and returns with the scroll, motion: ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await signUp(page);
+    await page.setViewportSize(DUO.folded);
+    await open(page, '/insights', 'Insights');
+    await page.locator('[data-page-body]').evaluate((body) => {
+      body.style.minHeight = '3000px';
+    });
+    const dock = page.locator('[data-dock]');
+    const scrollTo = (top: number) =>
+      page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), top);
+    await expect(dock).toBeInViewport();
+    await scrollTo(400);
+    await expect(dock).not.toBeInViewport();
+    await scrollTo(200);
+    await expect(dock).toBeInViewport();
+    await scrollTo(600);
+    await expect(dock).not.toBeInViewport();
+    await scrollTo(0);
+    await expect(dock).toBeInViewport();
+  });
+
 const inDock = (page: Page) => [
   tab(page, 'Bar'),
   tab(page, 'Cellar'),
