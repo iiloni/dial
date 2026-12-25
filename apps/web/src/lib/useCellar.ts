@@ -1,13 +1,13 @@
 import { deviceTimeZone, FALLBACK_TIME_ZONE } from '@dial/shared';
 import { localDate } from '@dial/shared/engine/days';
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { type BagFacts, bagFacts } from './bagFacts';
 import { useBags, useFreezeIntervals } from './bags';
 import { useBar } from './bars';
 import { useCoffees } from './coffees';
 import { groupBy } from './groupBy';
 import { useAwaitingSync } from './syncStatus';
-import { useMinute } from './useMinute';
+import { everyMinute, useMinute } from './useMinute';
 
 /** The zone the bar's dates are read in: the device's own until the bar has arrived. */
 export function useBarZone() {
@@ -15,11 +15,10 @@ export function useBarZone() {
   return bar?.timeZone ?? deviceTimeZone() ?? FALLBACK_TIME_ZONE;
 }
 
-/** Today in the bar's zone, as `YYYY-MM-DD`. */
+/** Today in the bar's zone, as `YYYY-MM-DD`. Renders again when the date changes, not each minute. */
 export function useToday() {
   const zone = useBarZone();
-  useMinute();
-  return localDate(Date.now(), zone);
+  return useSyncExternalStore(everyMinute, () => localDate(Date.now(), zone));
 }
 
 /**
