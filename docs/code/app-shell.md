@@ -42,7 +42,8 @@ Two places are marked for sync: the indicator in `HeaderToolbar` (`PageHeader.ts
 ## What depends on what
 
 - **An open view is mounted once.** `DetailHost` renders it by a portal into an element of its own and moves that element into the sheet or the pane. A moved element
-  loses its focus and scroll, so both are noted before the layout changes and put back after. Events in the view bubble in React to `DetailHost`, not to the
+  loses its focus and scroll, so both are put back after. The scroll is followed all along (`lib/keepScroll.ts`): the sizes on the way of a fold cut it
+  before the layout changes. Events in the view bubble in React to `DetailHost`, not to the
   sheet, which is why `SheetFrame` checks the DOM before it takes a press for one outside.
 - **Nothing above the header, the dock or the pane may have a transform, a filter or `will-change`.** They are fixed, and their glass blurs what is behind them. The
   pager moves pages, not their headers: each draws its header into a host outside the moving part.

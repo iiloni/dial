@@ -17,6 +17,7 @@ import {
   openedDetail,
 } from '@/lib/detailView';
 import { noteFocus } from '@/lib/keepFocus';
+import { followScroll } from '@/lib/keepScroll';
 import { onBeforeLayoutChange } from '@/lib/layout';
 import { useShortcut } from '@/lib/shortcuts';
 import { type DetailLayout, paneReveal } from '@/lib/splitView';
@@ -60,13 +61,21 @@ export function DetailHost({ layout }: { layout: Pick<DetailLayout, 'split' | 'd
     return element;
   });
   const restore = useRef<(() => void) | null>(null);
-  useEffect(
-    () =>
-      onBeforeLayoutChange(() => {
-        restore.current = noteView(host);
-      }),
-    [host],
-  );
+  // Moving the view loses its focus and its scroll.
+  useEffect(() => {
+    const scroll = followScroll(host);
+    const stop = onBeforeLayoutChange(() => {
+      const focus = noteFocus(host);
+      restore.current = () => {
+        scroll.restore();
+        focus?.();
+      };
+    });
+    return () => {
+      stop();
+      scroll.stop();
+    };
+  }, [host]);
   const place = useCallback(
     (container: HTMLElement | null) => {
       // Moving it to where it is would lose the focus all the same.
@@ -181,19 +190,6 @@ function useDetailNavigation() {
 function focusOpener() {
   const opener = detailOpener();
   if (opener?.isConnected) opener.focus({ preventScroll: true });
-}
-
-/** Notes what moving the view would lose: a moved element loses its focus and its scroll. */
-function noteView(host: HTMLElement) {
-  const focus = noteFocus(host);
-  const scrolled = [...host.querySelectorAll('*')]
-    .filter((element) => element.scrollTop > 0 || element.scrollLeft > 0)
-    .map((element) => ({ element, top: element.scrollTop, left: element.scrollLeft }));
-  return () => {
-    for (const { element, top, left } of scrolled)
-      element.scrollTo({ top, left, behavior: 'instant' });
-    focus?.();
-  };
 }
 
 function parseKey(key: string): Detail {

@@ -109,8 +109,13 @@ function publish({ side, short }: LayoutMode) {
   else delete dataset.short;
 }
 
+let settling = false;
+/** Whether the page's size is still changing, or the layout has yet to follow it. */
+export const layoutSettling = () => settling;
+
 /** Reads the page's size and takes the layout it asks for. */
 export function updateLayout() {
+  settling = false;
   const page = pageSize();
   last = { page, full: sizeWithoutKeyboard(last, page, typing()) };
   const next = read(last.full);
@@ -131,11 +136,13 @@ export function useLayoutWatcher() {
     updateLayout();
     let timer = 0;
     const settle = () => {
+      settling = true;
       window.clearTimeout(timer);
       timer = window.setTimeout(updateLayout, SETTLE_MS);
     };
     window.addEventListener('resize', settle);
     return () => {
+      settling = false;
       window.clearTimeout(timer);
       window.removeEventListener('resize', settle);
     };

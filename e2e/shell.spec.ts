@@ -186,7 +186,11 @@ test('an open view and what is typed in it survive folding and unfolding', async
   await page.keyboard.type('jasmine, peach');
   await page.keyboard.press('ArrowLeft');
   const scroller = page.locator('[data-detail-view] [data-slot="scroll-area-viewport"]');
-  await scroller.evaluate((element) => element.scrollTo({ top: 1200, behavior: 'instant' }));
+  await scroller.evaluate(async (element) => {
+    element.scrollTo({ top: 1200, behavior: 'instant' });
+    // Until the page has heard of it.
+    await new Promise((heard) => requestAnimationFrame(() => requestAnimationFrame(heard)));
+  });
   const layouts = await watchLayouts(page);
 
   const expectKept = async (place: Locator) => {
@@ -197,7 +201,8 @@ test('an open view and what is typed in it survive folding and unfolding', async
     expect(await notes.evaluate((field) => (field as HTMLInputElement).selectionStart)).toBe(
       'jasmine, peac'.length,
     );
-    expect(await scroller.evaluate((element) => element.scrollTop)).toBeGreaterThan(1000);
+    // Both have room for all of it, though the sheet does not on its way to the pane.
+    expect(await scroller.evaluate((element) => element.scrollTop)).toBeCloseTo(1200, -1);
     await expect(page).toHaveURL(/\/cellar\?view=gear&bag=/);
   };
 
