@@ -77,7 +77,6 @@ A bag with brews can't be deleted, and `BagView` says so (`hasBrews`). What else
 | What | Where |
 | --- | --- |
 | A bag's brews, and its real cost per cup (`docs/algorithms.md`) | `BagView`, after `Portions` and in the rows of Details |
-| A coffee's drift | `CoffeeView`, after its bags |
 
 ### The Gear tab, grinders, their log and brewers
 

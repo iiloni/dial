@@ -9,7 +9,7 @@ that page. Each is imported by its own path.
 | `age.ts` | `effectiveAge`, and `beanAge` with its working. `shownLot`, `brewLot` and `firstOpenPortion` pick the lot | `days` |
 | `freshness.ts` | `freshness`, `freshnessBadge` | |
 | `burrs.ts` | `burrHistory`, which prepares a grinder's events for many readings, and `stitch` for one | `days` |
-| `trend.ts` | `fitTrend`, the one least-squares line, and `trendLines` for the drift chart | |
+| `trend.ts` | `fitTrend`, the one least-squares line, `trendLines` for the drift chart, and `driftOf`, what one of them says in words | `scale` |
 | `predictor.ts` | `predictGrind` | `burrs`, `trend`, `scale` |
 | `cost.ts` | `doseCost`, `costPerCup` | |
 | `session.ts` | `brewSession`, the shots of a session, and `earlierBrews`, those a brew leads back through | `days` |

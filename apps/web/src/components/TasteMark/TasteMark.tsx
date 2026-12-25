@@ -20,6 +20,26 @@ const MARKS: Record<TasteBucket, { color: string; shape: ReactNode; hollow?: boo
   syrupy: { color: 'text-taste-syrupy', shape: <path d="M3 3h10v10H3Z" /> },
 };
 
+/** What draws a taste in a 16 by 16 box: its shape, and the attributes and color around it. */
+export function tasteGlyph(taste: TasteBucket | null, frozen = false) {
+  const mark = taste && MARKS[taste];
+  const hollow = frozen || mark?.hollow;
+  const isOutline = !mark || !!hollow;
+  return {
+    shape: mark ? mark.shape : <path d="M4.5 8h7" strokeLinecap="round" />,
+    /** Drawn by its outline alone, so an edge around it has to be wider. */
+    isOutline,
+    color: frozen ? 'text-fresh-frozen' : (mark?.color ?? 'text-muted-foreground'),
+    paint: {
+      fill: hollow ? 'none' : 'currentColor',
+      stroke: 'currentColor',
+      strokeWidth: isOutline ? 2 : 0,
+      strokeLinejoin: 'round',
+      strokeDasharray: frozen ? '2.6 1.8' : undefined,
+    },
+  } as const;
+}
+
 /**
  * How a brew tasted, as its shape and color (docs/branding.md, "Taste"): a short dash for one not
  * tasted. A brew ground from frozen keeps the shape, drawn hollow and dashed in the frozen color.
@@ -36,9 +56,8 @@ export function TasteMark({
   decorative?: boolean;
   className?: string;
 }) {
-  const mark = taste && MARKS[taste];
+  const { shape, paint, color } = tasteGlyph(taste, frozen);
   const label = `${taste ? TASTE_LABELS[taste] : 'Not tasted'}${frozen ? ', ground from frozen' : ''}`;
-  const hollow = frozen || mark?.hollow;
   return (
     // biome-ignore lint/a11y/noSvgWithoutTitle: Named by `aria-label`, unless the word stands beside it.
     <svg
@@ -46,18 +65,10 @@ export function TasteMark({
       {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
       data-taste={taste ?? 'none'}
       data-frozen={frozen || undefined}
-      fill={hollow ? 'none' : 'currentColor'}
-      stroke="currentColor"
-      strokeWidth={hollow ? 2 : 0}
-      strokeLinejoin="round"
-      strokeDasharray={frozen ? '2.6 1.8' : undefined}
-      className={cn(
-        'size-4 shrink-0',
-        frozen ? 'text-fresh-frozen' : (mark?.color ?? 'text-muted-foreground'),
-        className,
-      )}
+      {...paint}
+      className={cn('size-4 shrink-0', color, className)}
     >
-      {mark ? mark.shape : <path d="M4.5 8h7" strokeWidth={2} strokeLinecap="round" />}
+      {shape}
     </svg>
   );
 }
