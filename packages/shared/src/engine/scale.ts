@@ -18,6 +18,14 @@ export function snap(value: number, { scaleMin, scaleMax, scaleStep }: GrinderSc
 
 export type GrindWay = 'finer' | 'coarser';
 
+/** Which way and how many steps it is from one setting to another, or null when it is the same. */
+export function turnBetween(from: number, to: number, grinder: GrinderScale) {
+  if (to === from) return null;
+  const finer = to > from === (grinder.scaleDirection === 'higher_is_finer');
+  const steps = Math.max(1, roundTo(Math.abs(to - from) / grinder.scaleStep, 0));
+  return { way: finer ? ('finer' as const) : ('coarser' as const), steps };
+}
+
 /** The setting `steps` finer or coarser, or null when the scale has none further that way. */
 export function turnGrind(from: number, way: GrindWay, steps: number, grinder: GrinderScale) {
   const up = (way === 'finer') === (grinder.scaleDirection === 'higher_is_finer');

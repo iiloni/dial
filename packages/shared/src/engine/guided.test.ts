@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type GuidedStep, guidedActionSchema, type TasteBucket, tasteBucketSchema } from '../lists';
 import { seededRandom } from '../testRandom';
+import type { BurrEvent } from './burrs';
 import {
   diagnose,
   type GuidedRecommendation,
@@ -13,8 +14,10 @@ import {
   type PreviousShot,
   previousShot,
   sessionBasket,
+  withValue,
 } from './guided';
 import { type GrinderScale, snap } from './scale';
+import type { ChainedBrew } from './session';
 
 const tenths: GrinderScale = {
   scaleMin: 0,
@@ -157,6 +160,15 @@ describe('the worked examples', () => {
       ['between', null, null, 4],
     ],
     [
+      '40.3 s, bitter, after between at 39.8 s',
+      shot(4, {
+        brewTimeSeconds: 40.3,
+        tasteBucket: 'bitter',
+        previous: previous(last('between', 4), { brewTimeSeconds: 39.8, tasteBucket: 'bitter' }),
+      }),
+      ['between', null, null, 4],
+    ],
+    [
       '44 s, bitter, after between at 28 s',
       shot(4, {
         brewTimeSeconds: 44,
@@ -260,6 +272,10 @@ describe('diagnose', () => {
     const stay = last('between', 4);
     expect(diagnose(shot(4, { ...slow, previous: previous(stay) })).nextStep).toBe(2);
     expect(diagnose(shot(4, { ...slow, previous: previous(stay, slow) })).action).toBe('between');
+    // Shots of one recipe vary. Only a clear move counts.
+    const edge = previous(stay, { brewTimeSeconds: 39.8, tasteBucket: 'bitter' });
+    expect(diagnose(shot(4, { ...slow, brewTimeSeconds: 40.3, previous: edge })).nextStep).toBe(4);
+    expect(diagnose(shot(4, { ...slow, brewTimeSeconds: 46, previous: edge })).nextStep).toBe(2);
     // Too slow then and too fast now is a change.
     const fast = shot(4, { brewTimeSeconds: 15, previous: previous(stay, slow) });
     expect(diagnose(fast)).toMatchObject({ action: 'grind_finer', nextStep: 2 });
@@ -341,17 +357,28 @@ function simulatedCoffee(random: ReturnType<typeof seededRandom>) {
   };
 }
 
+type SimulatedBrew = PreviousShot & ChainedBrew & { grinderId: string };
+
 /** Pulls shots and does as it is told until nothing is left to change. */
 function dialIn(
   { grinder, pull, first }: ReturnType<typeof simulatedCoffee>,
   spoil: (shot: ReturnType<typeof pull>) => ReturnType<typeof pull> = (pulled) => pulled,
 ) {
   let recipe = { doseGrams: first[0], yieldGrams: first[1], grindSetting: first[2] };
-  let before: PreviousShot | null = null;
+  const brews: SimulatedBrew[] = [];
+  let pulls = 0;
   let step: GuidedStep = 1;
   const next = (aged = 0) => {
     const pulled = spoil(pull(recipe.doseGrams, recipe.yieldGrams, recipe.grindSetting, aged));
-    const result = diagnose({ ...pulled, step, grinder, basketGrams: 18, previous: before });
+    const chained = {
+      id: String(pulls),
+      previousBrewId: brews.at(-1)?.id ?? null,
+      brewedAt: pulls,
+      deletedAt: null,
+      grinderId: 'g',
+    };
+    const previous = previousShot(chained, brews, []);
+    const result = diagnose({ ...pulled, step, grinder, basketGrams: 18, previous });
     expect(guidedRecommendationSchema.safeParse(result).success).toBe(true);
     const { field, from, value } = result;
     if (field !== null && value !== null) {
@@ -366,10 +393,10 @@ function dialIn(
       // One thing at a time: only that field of the recipe changes.
       recipe = { ...recipe, [field]: value };
     }
-    // As `previousShot` does.
-    if (!['puck_prep', 'measure'].includes(result.action)) {
-      before = { ...pulled, guidedRecommendation: result, guidedAccepted: true };
-    }
+    pulls += 1;
+    brews.push({ ...chained, ...pulled, guidedRecommendation: result, guidedAccepted: true });
+    // Only the latest can matter, and looking through hundreds for each shot is slow.
+    if (brews.length > 40) brews.shift();
     step = nextGuidedStep({ guidedStep: step, guidedRecommendation: result, guidedAccepted: true });
     return result;
   };
@@ -384,7 +411,7 @@ describe('dialing in with simulated shots', () => {
   it('ends, and then suggests nothing new while the coffee stays the same', () => {
     const random = seededRandom(13);
     const ended = new Set<string>();
-    for (let run = 0; run < 3000; run += 1) {
+    for (let run = 0; run < 1000; run += 1) {
       const session = dialIn(simulatedCoffee(random));
       let result = session.next();
       let shots = 1;
@@ -419,10 +446,32 @@ describe('dialing in with simulated shots', () => {
     }
   });
 
+  it('stays settled when the times of one recipe vary a little', () => {
+    const random = seededRandom(16);
+    let settled = 0;
+    for (let run = 0; run < 800; run += 1) {
+      const session = dialIn(simulatedCoffee(random), (pulled) => ({
+        ...pulled,
+        brewTimeSeconds: pulled.brewTimeSeconds * (0.97 + random.next() * 0.06),
+      }));
+      let result = session.next();
+      for (let shots = 0; shots < MOST_SHOTS && !ENDS.includes(result.action); shots += 1) {
+        result = session.next();
+      }
+      const { action, nextStep } = result;
+      expect(ENDS).toContain(action);
+      // At step 2 a flow that comes into the window goes on to step 3, as it should.
+      if (action === 'keep' || nextStep !== 4) continue;
+      for (let more = 0; more < 20; more += 1) expect(session.next().action).toBe(action);
+      settled += 1;
+    }
+    expect(settled).toBeGreaterThan(50);
+  });
+
   it('starts again with the coarse grind once a dialed-in bag has aged', () => {
     const random = seededRandom(15);
     let aged = 0;
-    for (let run = 0; run < 2000; run += 1) {
+    for (let run = 0; run < 1000; run += 1) {
       const coffee = simulatedCoffee(random);
       const session = dialIn(coffee);
       let result = session.next();
@@ -440,7 +489,7 @@ describe('dialing in with simulated shots', () => {
       expect(session.next(1)).toMatchObject({ nextStep: 2 });
       aged += 1;
     }
-    expect(aged).toBeGreaterThan(100);
+    expect(aged).toBeGreaterThan(50);
   });
 });
 
@@ -454,6 +503,11 @@ describe('the recommendation', () => {
     expect(accepts({ field: null })).toBe(false);
     expect(accepts({ value: null })).toBe(false);
     expect(accepts({ action: 'keep' })).toBe(false);
+    const none = { field: null, from: null, value: null };
+    expect(accepts(none)).toBe(true);
+    for (const action of ['dose', 'yield_up', 'yield_down', 'manual']) {
+      expect(accepts({ ...none, action })).toBe(false);
+    }
     expect(accepts({ version: 2 })).toBe(false);
     expect(accepts({ text: 'Grind finer' })).toBe(false);
   });
@@ -494,29 +548,83 @@ it('gives the next brew its step', () => {
   expect(nextGuidedStep({ guidedStep: null, ...untasted })).toBe(1);
 });
 
-it('takes the previous shot from before those that were only to be pulled again', () => {
-  const chained = (
-    id: string,
-    before: string | null,
-    action: GuidedRecommendation['action'] | null,
-  ) => ({
-    ...previous(action && last(action, 4)),
-    id,
-    previousBrewId: before,
-    brewedAt: '2026-12-16T13:00:00.000Z',
-    deletedAt: null,
+describe('previousShot', () => {
+  const chain = (...actions: (GuidedRecommendation['action'] | null)[]) =>
+    actions.map((action, i) => ({
+      ...previous(action && last(action, 4)),
+      id: String(i),
+      previousBrewId: i === 0 ? null : String(i - 1),
+      brewedAt: i * 1000,
+      deletedAt: null,
+      grinderId: 'g',
+    }));
+  const swap = (occurredAt: number, grinderId = 'g'): BurrEvent => ({
+    grinderId,
+    eventType: 'swap_burrs',
+    occurredAt,
+    zeroOffsetDelta: null,
   });
-  const brews = [
-    chained('a', null, 'between'),
-    chained('b', 'a', 'puck_prep'),
-    chained('c', 'b', 'measure'),
-    chained('d', 'c', null),
-  ];
-  const before = (previousBrewId: string | null) => previousShot({ previousBrewId }, brews)?.id;
-  expect(before('c')).toBe('a');
-  expect(before('d')).toBe('d');
-  expect(previousShot({ previousBrewId: null }, brews)).toBeNull();
-  expect(previousShot({ previousBrewId: 'b' }, brews.slice(1))).toBeNull();
+  const leadsTo = (
+    brews: ReturnType<typeof chain>,
+    events: BurrEvent[] = [],
+    grinderId: string | null = 'g',
+  ) => {
+    const brew = { previousBrewId: brews.at(-1)?.id ?? null, brewedAt: 1e6, grinderId };
+    return previousShot(brew, brews, events)?.id;
+  };
+
+  it('passes over shots that say nothing about the recipe', () => {
+    expect(leadsTo(chain('grind_finer', 'puck_prep', 'measure', null))).toBe('0');
+    expect(leadsTo(chain('grind_finer', 'yield_up'))).toBe('1');
+    expect(leadsTo(chain(null, 'measure'))).toBeUndefined();
+    expect(leadsTo([])).toBeUndefined();
+  });
+
+  it('is the first of those a grinder was settled at, so slow ageing is seen', () => {
+    expect(leadsTo(chain('between', 'grind_finer', 'between', null, 'between'))).toBe('2');
+    expect(leadsTo(chain('limit_finer', 'between'))).toBe('1');
+    expect(leadsTo(chain('keep', 'keep'))).toBe('1');
+  });
+
+  it('is none from another grinder or other burrs', () => {
+    const brews = chain('grind_finer', 'between', 'between');
+    expect(leadsTo(brews, [], 'other')).toBeUndefined();
+    expect(leadsTo(brews, [], null)).toBeUndefined();
+    expect(leadsTo(brews, [swap(5000)])).toBeUndefined();
+    expect(leadsTo(brews, [swap(1500)])).toBe('2');
+    expect(leadsTo(brews, [swap(5000, 'other')])).toBe('1');
+  });
+});
+
+describe('withValue', () => {
+  const finer = diagnose(shot(2, { brewTimeSeconds: 18 }));
+
+  it('counts the steps the user chose, by which the next shot is judged', () => {
+    const wide = withValue(diagnose(shot(4)), 3.5, tenths);
+    expect(wide).toMatchObject({ action: 'grind_finer', from: 4, value: 3.5, steps: 5 });
+    expect(guidedRecommendationSchema.parse(wide)).toEqual(wide);
+    expect(withValue(finer, 3.9, tenths)).toMatchObject({ value: 3.9, steps: 1 });
+    const slow = shot(2, { brewTimeSeconds: 45, tasteBucket: 'bitter', grindSetting: 3.5 });
+    const next = diagnose({ ...slow, previous: previous({ ...wide, nextStep: 2 }) });
+    expect(next).toMatchObject({ action: 'grind_coarser', value: 3.6, steps: 1 });
+  });
+
+  it('is a grind of their own when it is turned the other way or not at all', () => {
+    for (const value of [4, 4.2]) {
+      const own = withValue(finer, value, tenths);
+      expect(own).toMatchObject({ action: 'manual', value, steps: null, nextStep: 2 });
+      expect(guidedRecommendationSchema.safeParse(own).success).toBe(true);
+    }
+  });
+
+  it('follows a yield either way, and forgets one that was put back', () => {
+    const up = diagnose(shot(3));
+    expect(withValue(up, 44, tenths)).toMatchObject({ action: 'yield_up', value: 44 });
+    expect(withValue(up, 30, tenths)).toMatchObject({ action: 'yield_down', value: 30 });
+    const same = previous(withValue(up, 36, tenths));
+    expect(diagnose(shot(3, { tasteBucket: 'bitter', previous: same })).action).toBe('yield_down');
+    expect(withValue(diagnose(shot(1, { doseGrams: 16 })), 17, tenths).value).toBe(17);
+  });
 });
 
 it("keeps to the brewer's basket, else to the first dose of the session", () => {

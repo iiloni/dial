@@ -55,6 +55,7 @@ describe('estimateCaffeine', () => {
   it("uses a custom coffee's own fraction, and has a factor for every archetype", () => {
     expect(estimate(20, 'custom', 'espresso', null, 0.01)).toBe(161);
     expect(estimate(20, 'custom', 'espresso', null, 0)).toBe(0);
+    expect(estimate(18, 'custom', 'espresso', null, null)).toBe(188);
     expect(estimate(20, 'arabica', 'stovetop')).toBe(239);
     expect(estimate(20, 'arabica', 'custom')).toBe(239);
     expect(estimate(20, 'arabica', 'immersion')).toBe(269);

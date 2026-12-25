@@ -236,10 +236,10 @@ there is one per baseline and feeding style.
 | `step` | 1 to 4: the brew's `guidedStep`. |
 | `grindSetting`, `grinder` | The setting and the four `scale…` fields, or null. |
 | `basketGrams` | The brewer's `defaultBasketGrams`, else the dose of the first brew of the [session](#sessions). |
-| `previous` | The **previous shot**: the brew that `previousBrewId` leads to, passing over deleted ones and those whose recommendation was `puck_prep` or `measure`, since they were only to be pulled again. Null when there is none. |
+| `previous` | The **previous shot**: the brew that `previousBrewId` leads to, passing over deleted ones and those that say nothing about the recipe: without a recommendation, or with `puck_prep` or `measure`. Of several in a row with the same `between` or limit it is the first. Null when there is none, or when it was ground on another grinder or before a burr swap. |
 
-`last` is the recommendation of the previous shot if it was accepted, else null. A `manual` one counts as null. Its step is its
-`nextStep`.
+`last` is the recommendation of the previous shot if it was accepted, else null. A `manual` one counts as null, and so does one whose
+`value` the user put back to `from`. Its step is its `nextStep`.
 
 Two numbers come from the shot. **Ratio** is `fix6(yield / dose)`. **Flow** is `fix6(time × 2 × dose / yield)`: how long the shot would
 have taken to reach 1:2, so a shot stopped early or late is still judged fairly. Each is null when a part it needs is missing or 0, so a
@@ -254,9 +254,9 @@ Take the first that applies. "Go on" means carry on with the next step's rules f
 3. **Step 1, dose.** If `fix6(|dose − basketGrams|)` is above 0.5: `dose`, with `basketGrams`. Stay at step 1. Otherwise go
    on to step 2.
 4. **Steps 3 and 4, drifted.** If flow is below 20 or above 40 s, and `last` is null or did not ask for a change: go back to step 2.
-   This is a bag that has aged since it was dialed in. It does not apply when `last` was `between` or a limit and the previous shot's
-   flow was already out on the same side. That is as close as the grinder gets, and going back would start the same round again,
-   for good.
+   This is a bag that has aged since it was dialed in. When `last` was `between` or a limit, the flow must also have moved further
+   out by more than 15 % of the previous shot's **(default)**, if that has one. That is as close as the grinder gets, and going back
+   for a flow that was out already, or varies a little, would start the same round again, for good.
 5. **Step 2, coarse grind.**
    - No flow: `measure`. Stay at step 2.
    - Flow below 25 s: `grind_finer`. Above 35 s: `grind_coarser`. Stay at step 2. The number of grinder steps is
@@ -291,7 +291,7 @@ What `diagnose` returns and `guidedRecommendation` stores, validated by the shar
   field: 'doseGrams' | 'grindSetting' | 'yieldGrams' | null,
   from: number | null,      // the shot's value
   value: number | null,     // for the next shot
-  steps: number | null,     // grinder steps asked for, 1 to 3, for a grind action
+  steps: number | null,     // grinder steps, for a grind action: 1 to 3, or what the user chose
   nextStep: 1 | 2 | 3 | 4 | null,
   dialedIn: boolean,
 }
@@ -347,6 +347,7 @@ Without a value the headline drops the colon and what follows.
 | 4 | Bitter; `last` `between`, also bitter | 28 | `between` | 4 |
 | 4 | 44 s, bitter; `last` `between`, also bitter and 44 s | 44 | `between` | 4 |
 | 4 | 44 s, bitter; `last` `between`, also bitter | 44 | `grind_coarser` 4.3, 3 steps | 2 |
+| 4 | 40.3 s, bitter; `last` `between`, also bitter and 39.8 s | 40.3 | `between` | 4 |
 | 4 | 15 s; `last` `keep` | 15 | `grind_finer` 3.7, 3 steps | 2 |
 | 4 | Grind 0 | 28 | `limit_finer` | 4 |
 | 3 | Both sour and bitter | 28 | `puck_prep` | 3 |
@@ -363,7 +364,8 @@ swings between two settings for good.
   was not answered moves the step on, but does not count as `last`. The first brew of a session starts at 1.
 - `keep`, `puck_prep`, `measure`, `between` and the two limits are stored with `guidedAccepted: true` at once, since there is nothing to accept.
 - Accepting sets `guidedAccepted` to true. The next brew cloned from this one gets `value` in `field`. The user can change `value`
-  before accepting, and the changed one is stored.
+  before accepting. `withValue` makes what is stored then: `steps` is the number they chose, so the next shot is judged by the change that
+  was made. A grind turned the other way from the advice, or not at all, becomes a `manual` one, and a yield takes the action of its direction.
 
 ### Sessions
 
@@ -417,7 +419,7 @@ for a whole brew. Servings are applied when it is counted, never here.
 | `decaf` | 0.001 | | `immersion` | 0.90 |
 | `custom` | `customCaffeineFraction` | | `custom` | 0.80 **(default)** |
 
-A brewer's `extractionFactorOverride` replaces B. An AeroPress is an `immersion` brewer made with 0.80.
+A brewer's `extractionFactorOverride` replaces B. A `custom` coffee without its fraction, which the data model does not allow, counts as arabica. An AeroPress is an `immersion` brewer made with 0.80.
 
 | Brew | mg |
 | --- | --- |
@@ -449,7 +451,7 @@ instant of what has been drunk so far, and it is over when it is above `bedtimeC
 ### The day
 
 A day is a calendar date in the bar's zone. Its total is the sum of `caffeineMg × servings` of its entries, and what remains is the limit minus
-that, at least 0. The state is `over` above the limit, `near` from 80 % of it **(default)** and `under` below that, or with nothing drunk. Amounts are shown rounded to
+that, at least 0. What it is over by is the other way round, also at least 0. The state is `over` above the limit, `near` from 80 % of it **(default)** and `under` below that, or with nothing drunk. Amounts are shown rounded to
 whole mg, and judged unrounded. With a limit of 400: 319 is under, 320 and 400 are near, and 400.5 is over.
 
 ### The curve

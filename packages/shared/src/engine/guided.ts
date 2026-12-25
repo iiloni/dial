@@ -8,8 +8,10 @@ import {
   guidedStepSchema,
   type TasteBucket,
 } from '../lists';
+import { type BurrEvent, burrHistory } from './burrs';
+import { DRIFT_SHARE } from './defaults';
 import { fix6, roundTo } from './rounding';
-import { type GrinderScale, type GrindWay, turnGrind } from './scale';
+import { type GrinderScale, type GrindWay, turnBetween, turnGrind } from './scale';
 import { type ChainedBrew, earlierBrews } from './session';
 
 /** What each action changes. The others leave the recipe as it is. */
@@ -30,7 +32,7 @@ export const guidedRecommendationSchema = z
     field: guidedFieldSchema.nullable(),
     from: z.number().min(-9999).max(9999).nullable(),
     value: z.number().min(-9999).max(9999).nullable(),
-    steps: z.int().min(1).max(3).nullable(),
+    steps: z.int().min(1).nullable(),
     nextStep: guidedStepSchema.nullable(),
     dialedIn: z.boolean(),
   })
@@ -39,6 +41,10 @@ export const guidedRecommendationSchema = z
   })
   .refine(({ action, field }) => field === null || field === CHANGES[action], {
     error: 'This action does not change that field',
+  })
+  // Without a setting to start from, a grind action still says which way to turn.
+  .refine(({ action, field }) => field !== null || !CHANGES[action] || /^grind_/.test(action), {
+    error: 'This action needs a value',
   });
 export type GuidedRecommendation = z.infer<typeof guidedRecommendationSchema>;
 
@@ -67,20 +73,32 @@ export type GuidedShot = Measured & {
   previous: PreviousShot | null;
 };
 
+/** The grinder can do no better, so nothing changes until the coffee does. */
+const SETTLED: GuidedAction[] = ['between', 'limit_finer', 'limit_coarser'];
+
 /**
- * The shot whose recommendation led to this one, or null. A shot that was only to be pulled again,
- * because it channeled or was not measured, is passed over: the recipe is still the one before it.
+ * The shot whose recommendation led to this one, or null. One that says nothing about the recipe is
+ * passed over, because it channeled or was not measured or tasted. So is all that came from another
+ * grinder or other burrs. Of shots in a row that a grinder was settled at, it is the first, so that
+ * beans which age a little every day are seen to.
  */
-export function previousShot<B extends ChainedBrew & PreviousShot>(
-  brew: Pick<ChainedBrew, 'previousBrewId'>,
+export function previousShot<B extends ChainedBrew & PreviousShot & { grinderId: string | null }>(
+  brew: Pick<ChainedBrew, 'previousBrewId' | 'brewedAt'> & { grinderId: string | null },
   brews: readonly B[],
+  events: readonly BurrEvent[],
 ): B | null {
-  const again: (GuidedAction | undefined)[] = ['puck_prep', 'measure'];
-  return (
-    earlierBrews(brew, brews).find(
-      ({ guidedRecommendation }) => !again.includes(guidedRecommendation?.action),
-    ) ?? null
-  );
+  const { baselineAt } = burrHistory(brew.grinderId ?? '', events);
+  const baseline = baselineAt(brew.brewedAt);
+  let found: B | null = null;
+  for (const earlier of earlierBrews(brew, brews)) {
+    if (earlier.grinderId !== brew.grinderId || baselineAt(earlier.brewedAt) !== baseline) break;
+    const action = earlier.guidedRecommendation?.action;
+    if (!action || action === 'puck_prep' || action === 'measure') continue;
+    if (found && action !== found.guidedRecommendation?.action) break;
+    found = earlier;
+    if (!SETTLED.includes(action)) break;
+  }
+  return found;
 }
 
 /** In seconds to a 1:2 shot, both ends included. */
@@ -143,7 +161,8 @@ function grindMove(recommendation: GuidedRecommendation | null, step: GuidedStep
 /** The previous shot's recommendation when it was followed: `last` in the document. */
 function followed(previous: PreviousShot | null) {
   const last = previous?.guidedAccepted ? previous.guidedRecommendation : null;
-  return last?.action === 'manual' ? null : last;
+  if (!last || last.action === 'manual') return null;
+  return last.value !== null && last.value === last.from ? null : last;
 }
 
 /** The flow has left the window since the coffee was dialed in, so the bag has aged. */
@@ -153,10 +172,12 @@ function hasDrifted(shot: GuidedShot, last: GuidedRecommendation | null) {
   if (last === null || shot.previous === null) return true;
   // After a change of the recipe the flow is meant to move.
   if (CHANGES[last.action]) return false;
-  // Where the grinder can do no better the flow may always have been out. Going back to step 2 for
-  // that would start the same round of changes again, for good.
-  const settled = ['between', 'limit_finer', 'limit_coarser'].includes(last.action);
-  return !(settled && wayInto(flowOf(shot.previous), DRIFT_WINDOW) === way);
+  const before = flowOf(shot.previous);
+  if (!SETTLED.includes(last.action) || before === null) return true;
+  // Where the grinder can do no better the flow may always have been out, or at the edge. Going back
+  // to step 2 for that would start the same round of changes again, for good.
+  const moved = fix6((flowOf(shot) ?? before) / before - 1);
+  return way === 'coarser' ? moved > DRIFT_SHARE : moved < -DRIFT_SHARE;
 }
 
 function grind(
@@ -278,6 +299,27 @@ export function manualGrind(
     nextStep: guidedRecommendation ? guidedRecommendation.nextStep : guidedStep,
     dialedIn: false,
   };
+}
+
+/**
+ * A recommendation with the value the user chose instead, which is what is stored. The next shot is
+ * judged by the change that was made. A grind turned the other way, or not at all, is their own.
+ */
+export function withValue(
+  recommendation: GuidedRecommendation,
+  value: number,
+  grinder: GrinderScale | null,
+): GuidedRecommendation {
+  const { action, field, from } = recommendation;
+  if (field === null) return recommendation;
+  if (field === 'yieldGrams' && from !== null && value !== from) {
+    return { ...recommendation, action: value > from ? 'yield_up' : 'yield_down', value };
+  }
+  if (field !== 'grindSetting' || action === 'manual') return { ...recommendation, value };
+  const turn = from !== null && grinder ? turnBetween(from, value, grinder) : null;
+  if (turn && action === `grind_${turn.way}`)
+    return { ...recommendation, value, steps: turn.steps };
+  return { ...recommendation, action: 'manual', value, steps: null };
 }
 
 /**

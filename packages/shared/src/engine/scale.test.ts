@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { type GrinderScale, snap, turnGrind } from './scale';
+import { type GrinderScale, snap, turnBetween, turnGrind } from './scale';
 
 const scale = (scaleMin: number, scaleMax: number, scaleStep: number): GrinderScale => ({
   scaleMin,
@@ -34,4 +34,12 @@ it('turns the other way on a scale where higher is finer', () => {
   expect(turnGrind(20, 'finer', 2, higher)).toBe(22);
   expect(turnGrind(20, 'coarser', 2, higher)).toBe(18);
   expect(turnGrind(40, 'finer', 1, higher)).toBeNull();
+});
+
+it('says which way and how far it is between two settings', () => {
+  const higher: GrinderScale = { ...scale(0, 40, 1), scaleDirection: 'higher_is_finer' };
+  expect(turnBetween(4, 3.7, scale(0, 10, 0.1))).toEqual({ way: 'finer', steps: 3 });
+  expect(turnBetween(20, 18, higher)).toEqual({ way: 'coarser', steps: 2 });
+  expect(turnBetween(4.35, 4.4, scale(0, 10, 0.4))).toEqual({ way: 'coarser', steps: 1 });
+  expect(turnBetween(4, 4, higher)).toBeNull();
 });
