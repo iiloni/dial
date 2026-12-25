@@ -1,6 +1,6 @@
 # Self-hosted deployment. Copy .env.example to .env and set BETTER_AUTH_URL (your public
-# URL), POSTGRES_PASSWORD and ELECTRIC_SECRET first. No image is published yet: add
-# docker-compose.build.yml to build a checkout.
+# URL), BETTER_AUTH_SECRET, POSTGRES_PASSWORD and ELECTRIC_SECRET first: no secret has a
+# default. No image is published yet: add docker-compose.build.yml to build a checkout.
 # Development uses this file plus docker-compose.dev.yml through scripts/dev.sh.
 name: dial
 
@@ -12,8 +12,12 @@ services:
       # 3300 by default: Catch, Throw and Bounce use 3000, 3100 and 3200 on the same host.
       - '${DIAL_BIND_ADDRESS:-0.0.0.0}:${DIAL_PORT:-3300}:3000'
     environment:
-      DATABASE_URL: postgres://dial:${POSTGRES_PASSWORD:-dial}@postgres:5432/dial
+      DATABASE_URL: postgres://dial:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/dial
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3300}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-true}
+      REGISTRATION: ${REGISTRATION:-closed}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     healthcheck:
       test:
         - CMD
@@ -36,7 +40,7 @@ services:
     command: postgres -c wal_level=logical
     environment:
       POSTGRES_USER: dial
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dial}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: dial
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -51,8 +55,8 @@ services:
     image: electricsql/electric:1.8.1
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://dial:${POSTGRES_PASSWORD:-dial}@postgres:5432/dial?sslmode=disable
-      ELECTRIC_SECRET: ${ELECTRIC_SECRET:-change-me}
+      DATABASE_URL: postgres://dial:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/dial?sslmode=disable
+      ELECTRIC_SECRET: ${ELECTRIC_SECRET:?Set ELECTRIC_SECRET}
     volumes:
       - electric_data:/app/persistent
     depends_on:

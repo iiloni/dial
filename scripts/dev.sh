@@ -21,6 +21,10 @@ primary=$(git -C "$repo_root" worktree list --porcelain | sed -n 's/^worktree //
 export DIAL_PRIMARY_ENV=${DIAL_PRIMARY_ENV:-"$primary/.env"}
 export DIAL_ENV_FILE=$env_file
 
+# docker-compose.yml gives no secret a default. A stack's own Postgres and Electric are
+# reachable only from its app, so in development fixed ones do.
+export POSTGRES_PASSWORD=dial ELECTRIC_SECRET=dial-development
+
 compose=(
     docker compose
     --project-directory "$repo_root"

@@ -17,6 +17,9 @@ services:
       # The container runs as the host UID, which may have no home directory in the image.
       HOME: /tmp
       BETTER_AUTH_URL: http://${DIAL_PUBLIC_HOST:-localhost}:${DIAL_PORT:-5173}
+      TRUSTED_ORIGINS: http://${DIAL_PUBLIC_HOST:-localhost}:${DIAL_PORT:-5173},http://localhost:${DIAL_PORT:-5173},http://127.0.0.1:${DIAL_PORT:-5173}
+      # Seeding and the E2E tests make accounts of their own.
+      REGISTRATION: open
       DIAL_SEED_PROFILE: ${DIAL_SEED_PROFILE:-demo}
       DIAL_DB_TESTS: '1'
       DIAL_DEV_HOST: 0.0.0.0
