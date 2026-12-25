@@ -295,7 +295,8 @@ export function BrewFields({
     if (field !== 'doseGrams' && field !== 'grindSetting' && field !== 'yieldGrams') return null;
     const value = values[field];
     if (value === null || !onUnlock) return null;
-    const text = field === 'grindSetting' ? settingText(value) : gramsText(value);
+    const text =
+      field === 'grindSetting' ? settingText(value, grinder ?? undefined) : gramsText(value);
     const why = lockOf?.(field, text);
     return why ? (
       <LockedRow

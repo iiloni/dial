@@ -572,12 +572,12 @@ describe('a new brew', () => {
       setMode('guided');
     });
     await open(espresso);
-    expect(button('Use 4')).toBeVisible();
+    expect(button('Use 4.0')).toBeVisible();
     await press(/^Grind 4\.3/);
     await press('Change anyway');
     const less = button('Less grind');
     await press('Less grind');
-    expect(screen.queryByRole('button', { name: 'Use 4' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use 4.0' })).toBeNull();
     expect(button('Less grind')).toBe(less);
     expect(less).toHaveFocus();
   });
@@ -746,7 +746,7 @@ describe('How did it taste?', () => {
     await type('Shot time', '18');
     await save();
     await wait(500);
-    expect(screen.getByRole('dialog', { name: 'Grind finer: 4' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Grind finer: 4.0' })).toBeVisible();
     await undo('Changes saved');
     expect(tasteQuestion.get()).toBeNull();
   });

@@ -102,7 +102,7 @@ export function BrewForm({
     <>
       <div ref={box} className="flex flex-col gap-3">
         {plan && onAnswer && (
-          <StepCard plan={plan} onAnswer={onAnswer}>
+          <StepCard plan={plan} grinder={grinder} onAnswer={onAnswer}>
             {main.length > 0 && fields(main, true)}
           </StepCard>
         )}

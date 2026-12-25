@@ -1,4 +1,4 @@
-import type { GuidedStep } from '@dial/shared';
+import type { Grinder, GuidedStep } from '@dial/shared';
 import { Check, ChevronDown, Lock } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -16,8 +16,12 @@ const STEPS: readonly { step: GuidedStep; name: string }[] = [
   { step: 4, name: 'Fine grind' },
 ];
 
-const valueText = ({ field, value }: PendingAdvice) =>
-  value === null ? null : field === 'grindSetting' ? settingText(value) : gramsText(value);
+const valueText = ({ field, value }: PendingAdvice, grinder: Grinder | null) =>
+  value === null
+    ? null
+    : field === 'grindSetting'
+      ? settingText(value, grinder ?? undefined)
+      : gramsText(value);
 
 /**
  * Guided's one thing to change, over the other fields: where the user is in the four steps, what to
@@ -25,17 +29,19 @@ const valueText = ({ field, value }: PendingAdvice) =>
  */
 export function StepCard({
   plan,
+  grinder,
   onAnswer,
   children,
 }: {
   plan: GuidedPlan;
+  grinder: Grinder | null;
   /** Takes or declines the last shot's advice, where it still waits. */
   onAnswer: (takes: boolean) => void;
   /** The field that stands out. */
   children?: ReactNode;
 }) {
   const { headline, why, pending } = plan;
-  const value = pending && valueText(pending);
+  const value = pending && valueText(pending, grinder);
   // The field stands where the answer was.
   const { isGuarded, guard } = useTouchGuard();
   const box = useRef<HTMLElement>(null);

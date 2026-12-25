@@ -106,7 +106,7 @@ describe('a session', () => {
       recipe: [18, 4, 36],
       step: 2,
       field: 'grindSetting',
-      headline: 'Grind finer: 4',
+      headline: 'Grind finer: 4.0',
     });
     expect(pull({ time: 28, taste: 'sour', answer: 'apply' }).action).toBe('yield_up');
     expect(next()).toMatchObject({ recipe: [18, 4, 41], step: 3, field: 'yieldGrams' });

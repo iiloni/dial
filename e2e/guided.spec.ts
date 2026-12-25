@@ -75,7 +75,7 @@ test('three shots lead from sour to dialed in, the first offline and in a fold',
   // Nothing says where to start on a new grinder, so the grind is open.
   await field(page, 'Grind').fill('4.3');
   await expect(field(page, 'Yield')).toHaveCount(0);
-  await saveShot(page, '18', 'Sour / Sharp', 'Grind finer: 4');
+  await saveShot(page, '18', 'Sour / Sharp', 'Grind finer: 4.0');
 
   // The value that is being moved comes along as the phone unfolds.
   await button(page, 'More next grind').click();
@@ -114,7 +114,7 @@ test('another mode in the middle of a session keeps the brew, the timer and the 
   await pullKenya(page);
   await button(page, 'Start').click();
   // A wet finger touches twice, and the stepper comes where the button was.
-  await button(page, 'Use 4').dblclick();
+  await button(page, 'Use 4.0').dblclick();
   await button(page, /^Dose 18 g/).click();
   await button(page, 'Change anyway').click();
   await button(page, 'More dose').click();
@@ -126,7 +126,7 @@ test('another mode in the middle of a session keeps the brew, the timer and the 
   await page.reload();
   await expect(field(page, 'Dose')).toHaveValue('18.1', { timeout: APP_LOAD_TIMEOUT });
   await setMode(page, 'guided');
-  await expect(steps(page).getByText('Grind finer: 4')).toBeVisible();
+  await expect(steps(page).getByText('Grind finer: 4.0')).toBeVisible();
   await expect(steps(page).locator('[aria-current=step]')).toHaveText(/Coarse grind/);
   await expect(field(page, 'Dose')).toHaveValue('18.1');
   await expect(button(page, 'Pause')).toBeVisible();
@@ -147,7 +147,7 @@ testEverySize('The step, its advice, the timer and Save are', {
       button(page, 'Start'),
       button(page, 'Save'),
       button(page, 'Not now'),
-      button(page, 'Use 4'),
+      button(page, 'Use 4.0'),
     ]);
     const locked = button(page, /^Yield 36 g/);
     await locked.scrollIntoViewIfNeeded();
@@ -159,7 +159,7 @@ testEverySize('The field to change is', {
   open: async (page) => {
     await openGuided(page, 'sour');
     await pullKenya(page);
-    await button(page, 'Use 4').click();
+    await button(page, 'Use 4.0').click();
   },
   check: async (page) => {
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -181,7 +181,7 @@ testEverySize('The advice after a taste is', {
     });
   },
   check: async (page) => {
-    await expect(sheet(page, 'Grind finer: 4')).toBeVisible();
+    await expect(sheet(page, 'Grind finer: 4.0')).toBeVisible();
     await expectInReach(page, [
       button(page, 'Change the taste'),
       button(page, 'More next grind'),

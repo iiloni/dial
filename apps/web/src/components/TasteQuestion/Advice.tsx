@@ -87,7 +87,10 @@ export function Advice({
             </p>
             {from !== null && (
               <p className="text-muted-foreground text-sm tabular-nums leading-tight">
-                This shot {field === 'grindSetting' ? settingText(from) : gramsText(from)}
+                This shot{' '}
+                {field === 'grindSetting'
+                  ? settingText(from, grinder ?? undefined)
+                  : gramsText(from)}
               </p>
             )}
           </div>

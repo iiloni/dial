@@ -1,4 +1,4 @@
-import type { BrewLog, GuidedField, GuidedStep } from '@dial/shared';
+import type { BrewLog, Grinder, GuidedField, GuidedStep } from '@dial/shared';
 import {
   type GuidedRecommendation,
   guidedText,
@@ -56,9 +56,18 @@ const HOW_TO: Record<GuidedStep, (doubled: string) => string> = {
   4: () => 'Turn the grinder one small step at a time, until it tastes right.',
 };
 
+/** A recommendation in words, with a grind as its grinder's stepper writes it: "4.0". */
+export const adviceText = (recommendation: GuidedRecommendation, grinder: Grinder | null) =>
+  guidedText(recommendation, (value) =>
+    settingText(
+      value,
+      recommendation.field === 'grindSetting' && grinder !== null ? grinder : undefined,
+    ),
+  );
+
 /** What an answered recommendation leaves to do. */
-function followed(recommendation: GuidedRecommendation, value: number | null) {
-  const { headline, why } = guidedText({ ...recommendation, value }, settingText);
+function followed(recommendation: GuidedRecommendation, grinder: Grinder | null) {
+  const { headline, why } = adviceText(recommendation, grinder);
   switch (recommendation.action) {
     case 'puck_prep':
     case 'between':
@@ -110,6 +119,7 @@ export function guidedPlan(draft: BrewDraft, history: BrewHistory): GuidedPlan |
   const { guidedRecommendation: given, guidedAccepted, brewedAt } = previous;
   if (given && guidedAccepted !== false) {
     const { field } = given;
+    const grinder = history.grinders.find(({ id }) => id === grinderId) ?? null;
     const value =
       field === 'grindSetting' && given.value !== null && grinderId !== null
         ? history.burrs(grinderId).stitch({ brewedAt, grindSetting: given.value }).adjusted
@@ -119,10 +129,10 @@ export function guidedPlan(draft: BrewDraft, history: BrewHistory): GuidedPlan |
       guidedAccepted === true &&
       (field === null || (draft.recommended === field && draft.filled[field] === value));
     if (!needsAnswer(given) || isFilled) {
-      const next = followed(given, value);
+      const next = followed({ ...given, value }, grinder);
       if (next) return { ...plan, ...next };
     } else if (!(field && isTyped(draft, field)) && !hasNextShot(previous.id, history.brews)) {
-      const text = guidedText({ ...given, value }, settingText);
+      const text = adviceText({ ...given, value }, grinder);
       return { ...plan, field: null, ...text, pending: { id: previous.id, field, value } };
     }
   }

@@ -1,4 +1,4 @@
-import { guidedText, needsAnswer, withValue } from '@dial/shared/engine/guided';
+import { needsAnswer, withValue } from '@dial/shared/engine/guided';
 import { type ReactNode, useEffect, useState } from 'react';
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import { EachOpening } from '@/components/EachOpening/EachOpening';
@@ -6,9 +6,8 @@ import { Button } from '@/components/ui/button';
 import { answerAdvice, setTaste } from '@/lib/brewAdvice';
 import { hasJustLeft } from '@/lib/brewPage';
 import { useBrew } from '@/lib/brews';
-import { settingText } from '@/lib/brewText';
 import { useGrinders } from '@/lib/grinders';
-import { hasNextShot } from '@/lib/guidedPlan';
+import { adviceText, hasNextShot } from '@/lib/guidedPlan';
 import { haptics } from '@/lib/haptics';
 import { brewLogs } from '@/lib/synced/brewLogs';
 import { closeTaste, tasteQuestion } from '@/lib/tasteQuestion';
@@ -66,7 +65,7 @@ function Asked({ id, open }: { id: string; open: boolean }) {
   if (advice) {
     const value = moved ?? advice.value;
     const shown = value === null ? advice : withValue(advice, value, grinder);
-    const { headline, why } = guidedText(shown, settingText);
+    const { headline, why } = adviceText(shown, grinder);
     const answer = (taken: { value: number | null } | null) => {
       if (hasJustLeft()) return;
       if (taken) haptics.success();
