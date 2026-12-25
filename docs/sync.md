@@ -38,6 +38,9 @@ the changes were made.
 | The server refuses the change (another 4xx of its own) | Drops that change, undoes it, says so and sends the rest |
 | The answer was lost | Sends the change again, which every route must allow |
 
+An answer is the server's own only with the `X-Dial-Protocol` header, which it puts on all of them. A gateway
+in front of it can refuse a request too, and that must not drop the change.
+
 A change leaves the outbox when the server has it. Its row stays as the device changed it until Electric streams
 the transaction the server named (`txid`), and the next change waits for that, for up to 30 seconds. A row that
 takes longer stays on screen all the same.

@@ -27,6 +27,18 @@ describe('api', () => {
     expect((await request('/api/nothing')).status).toBe(404);
   });
 
+  it('marks its answers, a refusal too, so that a device can tell them from a proxy’s', async () => {
+    for (const [method, path, status] of [
+      ['GET', 'health', 200],
+      ['PATCH', 'bar', 401],
+      ['GET', 'nothing', 404],
+    ] as const) {
+      const res = await request(`/api/${path}`, { method });
+      expect(res.status, path).toBe(status);
+      expect(res.headers.get(API_PROTOCOL_HEADER), path).toBe(String(API_PROTOCOL_VERSION));
+    }
+  });
+
   it('rejects requests without a session', async () => {
     for (const [method, path] of [
       ['GET', 'admin/users'],
@@ -65,6 +77,7 @@ describe('api', () => {
     for (const name of [
       'set-auth-token',
       'X-Retry-After',
+      API_PROTOCOL_HEADER,
       ...electric.map((header) => `electric-${header}`),
     ]) {
       expect(exposed).toContain(name);

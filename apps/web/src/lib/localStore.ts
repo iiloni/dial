@@ -9,7 +9,7 @@ import {
   type StorageAdapter,
   WebOnlineDetector,
 } from '@tanstack/offline-transactions';
-import { checkCompatibility } from './compatibility';
+import { checkCompatibility, onServerBack } from './compatibility';
 import { isPast, type LogPosition, logPosition, resumeState } from './shapeLog';
 import { getSyncStatus, subscribeToSyncStatus } from './syncStatus';
 import type { SavedRows, TakenStore } from './takenWrites';
@@ -378,17 +378,22 @@ function onSilence(unsaved: Unsaved, onSilent: (goOn: () => void) => void) {
 
 /**
  * Settles as the read does, but rejects one of a silent database while the server answers, which
- * can give the rows instead. Offline the device's are all there is, so it waits on.
+ * can give the rows instead. Offline, or while sync is paused, the device's are all there is, so it
+ * waits on.
  */
 function readOrGiveUp<T>(reading: Promise<T>, unsaved: Unsaved) {
   return new Promise<T>((resolve, reject) => {
     let settled = false;
-    const stop = onSilence(unsaved, (goOn) =>
-      checkCompatibility(true).then(
-        () => reject(new Error('The database does not answer.')),
-        () => settled || goOn(),
-      ),
-    );
+    const stop = onSilence(unsaved, async (goOn) => {
+      const isThere = await checkCompatibility(true).then(
+        () => true,
+        () => false,
+      );
+      const { incompatibility, signedOut } = getSyncStatus();
+      if (isThere && !incompatibility && !signedOut)
+        reject(new Error('The database does not answer.'));
+      else if (!settled) goOn();
+    });
     reading.then(resolve, reject).finally(() => {
       unsaved.answeredAt = performance.now();
       settled = true;
@@ -564,6 +569,9 @@ function orderedAdapters(
   return { resolve, rows, whileAnswering };
 }
 
+/** How long a sign-out waits for the database to close. */
+const CLOSE_MS = 5000;
+
 /** How long a tab that starts waits for others. */
 const TURN_MS = 3000;
 
@@ -710,7 +718,12 @@ function browserStore(
     ...device,
     destroy: async () => {
       coordinator.dispose();
-      await database.close?.();
+      // One that does not answer would keep the account from ever leaving. Its files cannot be
+      // deleted then, which the next page does (`finishSignOuts`).
+      await Promise.race([
+        database.close?.(),
+        new Promise((resolve) => setTimeout(resolve, CLOSE_MS)),
+      ]);
       await removeBrowserDatabase(name);
     },
   };
@@ -722,13 +735,18 @@ function browserStore(
  */
 export function createOnlineDetector(): OnlineDetector & { isConnected: () => boolean } {
   const network = new WebOnlineDetector();
-  let blocked = Boolean(getSyncStatus().incompatibility);
+  let last = getSyncStatus();
+  let blocked = Boolean(last.incompatibility);
   const unsubscribe = subscribeToSyncStatus(() => {
-    const next = Boolean(getSyncStatus().incompatibility);
-    if (next === blocked) return;
-    blocked = next;
-    network.notifyOnline();
+    const next = getSyncStatus();
+    const signedIn = last.signedOut && !next.signedOut;
+    const wasBlocked = blocked;
+    last = next;
+    blocked = Boolean(next.incompatibility);
+    if (signedIn || blocked !== wasBlocked) network.notifyOnline();
   });
+  // Without these the outbox waits for its next try, by then up to a minute away.
+  const stopListening = onServerBack(() => network.notifyOnline());
   return {
     isOnline: () => network.isOnline() && !blocked,
     isConnected: () => network.isOnline(),
@@ -736,6 +754,7 @@ export function createOnlineDetector(): OnlineDetector & { isConnected: () => bo
     notifyOnline: () => network.notifyOnline(),
     dispose: () => {
       unsubscribe();
+      stopListening();
       network.dispose();
     },
   };

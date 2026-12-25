@@ -13,7 +13,7 @@ import type { AppEnv } from './context';
 import { env, NATIVE_APP_ORIGINS } from './env';
 import { bodyLimit } from './lib/bodyLimit';
 import { CLIENT_IP_HEADER, clientIp, proxyList } from './lib/clientIp';
-import { requireCompatibleProtocol } from './lib/protocol';
+import { markAnswer, requireCompatibleProtocol } from './lib/protocol';
 import { requestLogger } from './lib/requestLogger';
 import { adminRoutes } from './routes/admin';
 import { barRoutes } from './routes/bar';
@@ -71,9 +71,11 @@ export function createApp() {
         'Retry-After',
         // Better Auth's rate limit says how long to wait in a header of its own.
         'X-Retry-After',
+        API_PROTOCOL_HEADER,
       ],
     }),
   );
+  app.use('/api/*', markAnswer);
   app.use('/api/*', requireCompatibleProtocol);
   app.use('/api/*', bodyLimit(MAX_JSON_BODY_BYTES));
 

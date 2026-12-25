@@ -39,18 +39,28 @@ describe('client compatibility transport', () => {
     expect(headers.get('Authorization')).toBe('Bearer token');
   });
 
-  it.each([
-    ['client-too-old', newer, 200],
-    ['server-too-old', null, 404],
-  ] as const)('blocks %s before sending data', async (issue, range, status) => {
-    fetcher.mockResolvedValueOnce(json(range, status));
+  it('blocks a client that is too old before sending data', async () => {
+    fetcher.mockResolvedValueOnce(json(newer));
     const { compatibleFetch, CompatibilityError } = await import('./compatibility');
     await expect(compatibleFetch(bar, { method: 'POST' })).rejects.toBeInstanceOf(
       CompatibilityError,
     );
     expect(fetcher).toHaveBeenCalledTimes(1);
     const { getSyncStatus } = await import('./syncStatus');
-    expect(getSyncStatus().incompatibility).toBe(issue);
+    expect(getSyncStatus().incompatibility).toBe('client-too-old');
+  });
+
+  it('sends nothing to a proxy whose server is gone, and asks again the next time', async () => {
+    fetcher.mockResolvedValueOnce(new Response('404 page not found', { status: 404 }));
+    const { compatibleFetch, CompatibilityError } = await import('./compatibility');
+    const { getSyncStatus } = await import('./syncStatus');
+    const error = await compatibleFetch(bar, { method: 'POST' }).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(CompatibilityError);
+    expect(getSyncStatus().incompatibility).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    fetcher.mockResolvedValueOnce(json(compatible)).mockResolvedValueOnce(json({}));
+    expect((await compatibleFetch(bar, { method: 'POST' })).status).toBe(200);
   });
 
   it('detects an upgrade that races a successful bootstrap check', async () => {
@@ -153,6 +163,29 @@ describe('client compatibility transport', () => {
     expect(getSyncStatus().offline).toBe(true);
     await compatibleShapeFetch(shape);
     expect(getSyncStatus().offline).toBe(false);
+  });
+
+  it.each([
+    ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['an answer of a proxy', async () => new Response('Bad gateway', { status: 502 })],
+  ])('says once that the server is back after %s', async (_, failure) => {
+    const { compatibleShapeFetch, onServerBack } = await import('./compatibility');
+    const back = vi.fn();
+    const stop = onServerBack(back);
+    fetcher.mockResolvedValueOnce(json(compatible)).mockImplementation(async () => rows());
+    await compatibleShapeFetch(shape);
+    expect(back).not.toHaveBeenCalled();
+    fetcher.mockImplementationOnce(failure);
+    await compatibleShapeFetch(shape).catch(() => {});
+    expect(back).not.toHaveBeenCalled();
+    await compatibleShapeFetch(shape);
+    await compatibleShapeFetch(shape);
+    expect(back).toHaveBeenCalledOnce();
+    stop();
+    fetcher.mockImplementationOnce(failure);
+    await compatibleShapeFetch(shape).catch(() => {});
+    await compatibleShapeFetch(shape);
+    expect(back).toHaveBeenCalledOnce();
   });
 
   it('is not offline over a shape request that Electric called off', async () => {

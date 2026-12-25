@@ -31,18 +31,15 @@ export function checkCompatibility(force = false): Promise<void> {
       cache: 'no-store',
       signal: AbortSignal.timeout(10_000),
     });
-    // Not a Dial server, or one behind a proxy that hides the route. Never send it writes.
-    if (response.status === 404) {
-      updateSyncStatus({ incompatibility: 'server-too-old' });
-    } else {
-      if (!response.ok) throw new Error('Could not check API compatibility');
-      const range = protocolRangeSchema.safeParse(await response.json());
-      // A malformed bootstrap response is retryable, never a Zod write-validation failure.
-      if (!range.success) throw new Error('Could not verify API compatibility');
-      updateSyncStatus({
-        incompatibility: protocolCompatibility(API_PROTOCOL_VERSION, range.data),
-      });
-    }
+    // Every Dial server has this route. Without it, this is a proxy whose server is restarting, or
+    // something else. Nothing is sent, and it is asked again.
+    if (!response.ok) throw new Error('Could not check API compatibility');
+    const range = protocolRangeSchema.safeParse(await response.json());
+    // A malformed bootstrap response is retryable, never a Zod write-validation failure.
+    if (!range.success) throw new Error('Could not verify API compatibility');
+    updateSyncStatus({
+      incompatibility: protocolCompatibility(API_PROTOCOL_VERSION, range.data),
+    });
     checkedUntil = Date.now() + 60_000;
   })().finally(() => {
     checking = null;
@@ -157,6 +154,15 @@ function waitForSync(ready: () => boolean, signal?: AbortSignal | null) {
   });
 }
 
+let isAway = false;
+const backListeners = new Set<() => void>();
+
+/** Calls `listener` each time a shape is answered again after the server had not given one. */
+export function onServerBack(listener: () => void) {
+  backListeners.add(listener);
+  return () => void backListeners.delete(listener);
+}
+
 /** What Electric's client handles without giving up: a new log (409), and what it tries again. */
 const recoverable = (status: number) => status === 409 || status === 429 || status >= 500;
 
@@ -168,6 +174,7 @@ const recoverable = (status: number) => status === 409 || status === 429 || stat
  */
 async function shapeAnswer(response: Response) {
   if (!response.ok) {
+    if (response.status >= 500) isAway = true;
     if (recoverable(response.status)) return response;
     throw new Error(`A shape was answered with ${response.status}`);
   }
@@ -176,6 +183,10 @@ async function shapeAnswer(response: Response) {
   // The server answers again. A write still waiting says so itself once it has tried, and an
   // event says when the device has a connection.
   if (navigator.onLine && getSyncStatus().pending === 0) updateSyncStatus({ offline: false });
+  if (isAway) {
+    isAway = false;
+    for (const listener of backListeners) listener();
+  }
   return new Response(body || null, response);
 }
 
@@ -204,7 +215,10 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
       if (!(error instanceof CompatibilityError)) {
         // The server could not be reached, or something else answered for it. Writes cannot say
         // so while the one ahead of them waits for this stream to bring it back (`pushWrites`).
-        if (!signal?.aborted) updateSyncStatus({ offline: true });
+        if (!signal?.aborted) {
+          isAway = true;
+          updateSyncStatus({ offline: true });
+        }
         throw error;
       }
       await waitForSync(() => !getSyncStatus().incompatibility, signal);

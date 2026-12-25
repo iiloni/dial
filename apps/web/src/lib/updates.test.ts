@@ -46,4 +46,7 @@ it('takes a server that cannot be reached for no news', async () => {
   vi.advanceTimersByTime(5 * 60_000);
   await vi.advanceTimersByTimeAsync(0);
   expect(checks()).toBe(2);
+  // It is asked as soon as there is a connection, however recent that was.
+  window.dispatchEvent(new Event('online'));
+  expect(checks()).toBe(3);
 });

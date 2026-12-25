@@ -1,3 +1,4 @@
+import { API_PROTOCOL_HEADER } from '@dial/shared';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('./serverUrl', () => ({ getServerUrl: () => 'https://dial.example' }));
@@ -47,9 +48,11 @@ it.each([
   ['a proxy without the route', 'Not Found', 404, false],
   ['a sign-in page in front of it', '<html>Sign in</html>', 403, false],
   ['something that answers JSON', { message: 'Forbidden' }, 403, false],
+  ['a gateway that answers as Dial would', { error: 'Forbidden' }, 403, false, false],
   ['something that answers a JSON list', [], 403, false],
-])('tells a refusal by %s apart', async (_, body, status, refused) => {
+])('tells a refusal by %s apart', async (_, body, status, refused, marked = true) => {
   const response = typeof body === 'string' ? new Response(body, { status }) : json(body, status);
+  if (marked) response.headers.set(API_PROTOCOL_HEADER, '1');
   compatibleFetch.mockResolvedValueOnce(response);
   const error = await failure(api.updateUserSettings({ sound: false }));
   expect(error).toBeInstanceOf(ApiError);

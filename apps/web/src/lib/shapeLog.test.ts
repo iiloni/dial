@@ -5,6 +5,7 @@ import { createCollection } from '@tanstack/react-db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openLocalDatabase } from './localStore';
 import { ShapeLogs } from './shapeLog';
+import { updateSyncStatus } from './syncStatus';
 
 const mocks = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./compatibility', () => ({
@@ -77,6 +78,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+let cursors = 0;
 const answer = (offset: string, rows: Row[], operation: 'insert' | 'update') =>
   new Response(
     JSON.stringify([
@@ -93,7 +95,8 @@ const answer = (offset: string, rows: Row[], operation: 'insert' | 'update') =>
         'electric-handle': 'log',
         'electric-offset': offset,
         'electric-schema': '{"id":{"type":"text"},"text":{"type":"text"}}',
-        'electric-cursor': offset,
+        // The client takes the one it saw last, within a minute, for an answer from a cache.
+        'electric-cursor': String(cursors++),
         'electric-up-to-date': '',
       },
     },
@@ -271,6 +274,7 @@ describe('when the device’s rows cannot be read', () => {
     });
     afterEach(() => {
       vi.useRealTimers();
+      updateSyncStatus({ incompatibility: null, signedOut: false });
     });
 
     it('takes them from the server, and saves none', async () => {
@@ -283,12 +287,17 @@ describe('when the device’s rows cannot be read', () => {
       expect(saved()).toEqual({ text: 'old', offset: '10_0' });
     });
 
-    it('waits on without a server, and shows them when they come', async () => {
+    it.each([
+      ['without a server', {}],
+      ['while the server wants a newer app', { incompatibility: 'client-too-old' }],
+      ['after the session ended', { signedOut: true }],
+    ] as const)('waits on %s, and shows them when they come', async (_, status) => {
       let read = () => {};
       reading = new Promise((resolve) => {
         read = resolve;
       });
-      online = false;
+      online = Object.keys(status).length > 0;
+      updateSyncStatus(status);
       const page = await openPage([]);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(page.collection.size).toBe(0);

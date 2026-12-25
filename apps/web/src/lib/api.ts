@@ -1,4 +1,5 @@
 import {
+  API_PROTOCOL_HEADER,
   healthSchema,
   type TxidResponse,
   txidResponseSchema,
@@ -26,7 +27,10 @@ export class ApiError extends Error {
 
 const refusal = z.object({ error: z.unknown().refine((error) => error !== undefined) });
 
-function isRefusal(body: string) {
+/** Whether Dial itself gave this answer, and as a word on the request. */
+function isRefusal(response: Response, body: string) {
+  // A gateway can answer JSON with an error too, but not with this.
+  if (!response.headers.has(API_PROTOCOL_HEADER)) return false;
   try {
     return refusal.safeParse(JSON.parse(body)).success;
   } catch {
@@ -53,7 +57,7 @@ async function write(method: string, path: string, body?: object): Promise<TxidR
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new ApiError(response.status, text, isRefusal(text));
+    throw new ApiError(response.status, text, isRefusal(response, text));
   }
   // Something other than the server can answer, such as a proxy's sign-in page. That is no word
   // on the write, so it is an error to retry rather than a Zod one, which would drop it.

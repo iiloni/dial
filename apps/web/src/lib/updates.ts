@@ -9,8 +9,10 @@ export function watchUpdates() {
   let lastCheck = 0;
   const check = () => {
     lastCheck = Date.now();
-    // Offline neither can tell, and what the page last knew stands.
-    checkCompatibility(true).catch(() => {});
+    // Offline neither can tell, and what the page last knew stands. The next chance to ask counts.
+    checkCompatibility(true).catch(() => {
+      lastCheck = Number.NEGATIVE_INFINITY;
+    });
     void checkForWebUpdates();
   };
   const refresh = () => {

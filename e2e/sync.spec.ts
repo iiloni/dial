@@ -1,4 +1,4 @@
-import { API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
+import { API_PROTOCOL_HEADER, API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
 import { DUO, DUO_BETWEEN } from './devices';
 import { expect, type Page, test } from './fixtures';
 import {
@@ -170,10 +170,11 @@ test('a phone that folds goes on syncing, with what it had queued', async ({ pag
   const held = () =>
     page.evaluate(async () => {
       const { held = [] } = await navigator.locks.query();
-      return held.map(({ name }) => name).sort();
+      // Not that of a save, which is over in a moment.
+      return held.map(({ name = '' }) => name).filter((name) => !name.endsWith(':save'));
     });
   const holds = await held();
-  expect(holds.filter((name) => name?.startsWith('dial-outbox-'))).toHaveLength(1);
+  expect(holds.filter((name) => name.startsWith('dial-outbox-'))).toHaveLength(1);
   const reconnect = await disconnect(context, WRITES);
   await moveBar(page, 'Asia/Seoul');
   await expect(syncStatus(page)).toHaveText('Offline · 1 unsaved');
@@ -189,7 +190,7 @@ test('a phone that folds goes on syncing, with what it had queued', async ({ pag
     await expect(syncStatus(page)).toHaveText('Offline · 1 unsaved');
     await expect(more).toBeInViewport({ ratio: 0.99 });
   }
-  expect(await held()).toEqual(holds);
+  expect((await held()).sort()).toEqual(holds.sort());
   expect(started).toEqual([]);
 
   const writes = watchWrites(context);
@@ -240,7 +241,11 @@ test('a write the server refuses is reported and undone, without holding up the 
   const reconnect = await disconnect(context, WRITES);
   await context.route('**/api/user-settings', (route) =>
     route.request().postData()?.includes('caffeineDailyLimitMg')
-      ? route.fulfill({ status: 400, json: { error: 'Refused' } })
+      ? route.fulfill({
+          status: 400,
+          headers: { [API_PROTOCOL_HEADER]: '1' },
+          json: { error: 'Refused' },
+        })
       : route.fallback(),
   );
   await changeSettings(page, { caffeineDailyLimitMg: 100 });

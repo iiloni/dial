@@ -4,9 +4,22 @@ import { z } from 'zod';
 
 import { RELOAD_MS } from './outboxLeader';
 
+/**
+ * Waits as the page that calls this does, and for good once another has loaded: a closed page does
+ * nothing more. Nothing really closes one here, and its retries would reach into later tests.
+ */
+const untilClosed = vi.hoisted(() => () => {
+  const { page } = mocks;
+  return async (work?: Promise<void>) => {
+    await work;
+    if (page !== mocks.page) await new Promise(() => {});
+  };
+});
 const mocks = vi.hoisted(() => ({
   user: { id: 'user-1', name: 'Ada', email: 'ada@example.com' } as { id: string } | null,
   durable: true,
+  /** Counts the page loads. */
+  page: 0,
   // Outlives a page load, as IndexedDB does.
   stored: new Map<string, string>(),
   taken: new Map<string, string>(),
@@ -98,40 +111,47 @@ vi.mock('./localStore', async (importOriginal) => {
         destroy: async () => {},
       };
     },
-    openOutbox: async () => ({
-      durable: mocks.durable,
-      taken: {
-        take: async (id: string, value: string, queued?: ReadonlyMap<string, string>) => {
-          await mocks.keeping;
-          mocks.taken.set(id, value);
-          for (const [other, write] of queued ?? []) mocks.stored.set(`tx:${other}`, write);
-          mocks.stored.delete(`tx:${id}`);
+    openOutbox: async () => {
+      const whileOpen = untilClosed();
+      return {
+        durable: mocks.durable,
+        taken: {
+          take: async (id: string, value: string, queued?: ReadonlyMap<string, string>) => {
+            await whileOpen(mocks.keeping);
+            mocks.taken.set(id, value);
+            for (const [other, write] of queued ?? []) mocks.stored.set(`tx:${other}`, write);
+            mocks.stored.delete(`tx:${id}`);
+          },
+          all: async () => {
+            await whileOpen(mocks.readingTaken);
+            return [...mocks.taken].map(([id, value]) => ({ id, value }));
+          },
+          forget: async (id: string, value?: string) => {
+            await whileOpen();
+            if (value === undefined || mocks.taken.get(id) === value) mocks.taken.delete(id);
+          },
         },
-        all: async () => {
-          await mocks.readingTaken;
-          return [...mocks.taken].map(([id, value]) => ({ id, value }));
+        storage: {
+          get: async (key: string) => mocks.stored.get(key) ?? null,
+          set: async (key: string, value: string) => {
+            mocks.asked(key);
+            await whileOpen(mocks.storing);
+            mocks.stored.set(key, value);
+          },
+          delete: async (key: string) => {
+            await whileOpen();
+            mocks.stored.delete(key);
+          },
+          keys: async () => {
+            mocks.read();
+            await mocks.reading;
+            return [...mocks.stored.keys()];
+          },
+          clear: async () => mocks.stored.clear(),
         },
-        forget: async (id: string, value?: string) => {
-          if (value === undefined || mocks.taken.get(id) === value) mocks.taken.delete(id);
-        },
-      },
-      storage: {
-        get: async (key: string) => mocks.stored.get(key) ?? null,
-        set: async (key: string, value: string) => {
-          mocks.asked(key);
-          await mocks.storing;
-          mocks.stored.set(key, value);
-        },
-        delete: async (key: string) => void mocks.stored.delete(key),
-        keys: async () => {
-          mocks.read();
-          await mocks.reading;
-          return [...mocks.stored.keys()];
-        },
-        clear: async () => mocks.stored.clear(),
-      },
-      destroy: async () => {},
-    }),
+        destroy: async () => {},
+      };
+    },
   };
 });
 vi.mock('./api', async (original) => ({
@@ -175,6 +195,11 @@ let compatibility: typeof import('./compatibility');
 async function makeCollections() {
   const { syncedCollection } = await import('./syncedCollection');
   const { changedFields } = await import('./writeRequests');
+  const whileOpen = untilClosed();
+  const send = async (what: string, body?: object) => {
+    await whileOpen();
+    return mocks.send(...(body ? [what, body] : [what]));
+  };
   const row = z.object({ id: z.string(), createdAt: z.string(), updatedAt: z.string() });
   const shelf = z.object({
     name: z.string().min(1),
@@ -201,13 +226,13 @@ async function makeCollections() {
       requests: {
         insert: (each) => {
           const { name } = z.object({ name: z.string().min(1) }).parse(each);
-          return mocks.send(`create ${name}`, fields.parse(each));
+          return send(`create ${name}`, fields.parse(each));
         },
         update: (key, changes) => {
           const body = changedFields(fields.partial(), changes);
-          return body && mocks.send(`update ${key}`, body);
+          return body && send(`update ${key}`, body);
         },
-        delete: (key) => mocks.send(`delete ${key}`),
+        delete: (key) => send(`delete ${key}`),
       },
     });
   return { shelves: make('shelves', shelf), jars: make('jars', jar, [['unit', 'size']]) };
@@ -218,6 +243,7 @@ async function load() {
   // The last page's retries end with it.
   vi.clearAllTimers();
   mocks.leave();
+  mocks.page += 1;
   mocks.streams.clear();
   vi.resetModules();
   status = await import('./syncStatus');
@@ -1468,6 +1494,9 @@ describe('a write the server took only a part of', () => {
     await stream('shelves', [{ id: first.id, name: 'Pantry', label: 'ash' }], { txid: 7 });
     expect(made.shelves.get(first.id)).toMatchObject({ name: 'Pantry', label: null });
     lose();
+    await vi.waitFor(() =>
+      expect(made.shelves.get(first.id)).toMatchObject({ name: 'Pantry', label: 'ash' }),
+    );
     await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
     expect(made.shelves.get(first.id)).toMatchObject({ name: 'Pantry', label: 'ash' });
     expect(made.jars.get(beans)?.name).toBe('Decaf');

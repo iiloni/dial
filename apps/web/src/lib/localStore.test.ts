@@ -9,7 +9,14 @@ import {
 } from './localStore';
 import { updateSyncStatus } from './syncStatus';
 
-const mocks = vi.hoisted(() => ({ open: vi.fn() }));
+const mocks = vi.hoisted(() => ({ open: vi.fn(), back: () => {} }));
+vi.mock('./compatibility', async (original) => ({
+  ...(await original<typeof import('./compatibility')>()),
+  onServerBack: (listener: () => void) => {
+    mocks.back = listener;
+    return () => {};
+  },
+}));
 vi.mock('@tanstack/browser-db-sqlite-persistence', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/browser-db-sqlite-persistence')>()),
   openBrowserWASQLiteOPFSDatabase: mocks.open,
@@ -478,6 +485,40 @@ describe('opening browser SQLite', () => {
   });
 });
 
+it('does not hold up a sign-out when the database never closes', async () => {
+  vi.useFakeTimers();
+  shareSqlite();
+  const inUse = new DOMException('In use', 'NoModificationAllowedError');
+  Object.defineProperty(navigator, 'storage', {
+    configurable: true,
+    value: {
+      getDirectory: async () => ({
+        async *keys() {
+          yield 'dial-stuck-test.sqlite';
+        },
+        removeEntry: async () => {
+          throw inUse;
+        },
+      }),
+    },
+  });
+  mocks.open.mockResolvedValue({ execute: async () => [], close: () => new Promise(() => {}) });
+  try {
+    const local = await openLocalDatabase('stuck-test');
+    const gone = vi.fn();
+    const failed = vi.fn();
+    void local?.destroy().then(gone, failed);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    // The next page to load deletes it then.
+    expect(failed).toHaveBeenCalledExactlyOnceWith(inUse);
+    expect(gone).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 describe('starting several tabs at once', () => {
   function useLocks(
     request: (
@@ -594,6 +635,22 @@ it('keeps writes in memory where there is no IndexedDB', async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it.each([
+  ['the session is back', () => updateSyncStatus({ signedOut: false })],
+  ['the server is', () => mocks.back()],
+])('has the outbox try again at once when %s', (_, comeBack) => {
+  updateSyncStatus({ signedOut: true });
+  const detector = createOnlineDetector();
+  const changed = vi.fn();
+  detector.subscribe(changed);
+  updateSyncStatus({ offline: true });
+  expect(changed).not.toHaveBeenCalled();
+  comeBack();
+  expect(changed).toHaveBeenCalledOnce();
+  detector.dispose();
+  updateSyncStatus({ signedOut: false, offline: false });
 });
 
 it('holds the outbox back while the server and the app disagree on a protocol', () => {

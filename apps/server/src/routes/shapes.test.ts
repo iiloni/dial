@@ -108,6 +108,20 @@ describe('a client that goes away', () => {
   });
 });
 
+it.each([401, 403])(
+  'does not pass on a %s of Electric, which is not about the user',
+  async (status) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Unauthorized', { status })));
+    const answer = await shapeRoutes.request('/bars?offset=5_0&handle=h');
+    expect(answer.status).toBe(502);
+    expect(answer.headers.get('cache-control')).toBe('no-store');
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('ELECTRIC_SECRET'));
+    vi.unstubAllGlobals();
+    log.mockRestore();
+  },
+);
+
 describe('fetchShape', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
