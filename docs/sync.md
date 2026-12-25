@@ -132,7 +132,8 @@ time. `WebUpdatePrompt` offers it, and reloads only once every change is stored 
 (`prepareToLeavePage`).
 
 The service worker (`src/sw.ts`) caches the app's files, never an answer of the API. A file over 2 MB fails the
-build (`vite.config.ts`): split it.
+build (`vite.config.ts`): split it. Requests to `/api` go past the worker (`addRoutes`): in Chromium, one that reaches the
+old worker while a new build takes over starts it again, and the page stays on the old build.
 
 ## Add a collection
 
@@ -162,7 +163,11 @@ lists named here.
      schema: coffeeSchema,
      key: (coffee) => coffee.id,
      requests: {
-       insert: (row) => api.createCoffee(createCoffeeSchema.parse(row)),
+       // Picks the fields the schema has: the row also holds `createdAt` and the like.
+       insert: (row) => {
+         const body = changedFields(createCoffeeSchema, row);
+         return body && api.createCoffee(body);
+       },
        update: (id, changes) => {
          const body = changedFields(updateCoffeeSchema, changes);
          return body && api.updateCoffee(id, body);
