@@ -28,7 +28,8 @@ Paths are in `apps/server/src`.
 | `lib/cellar.ts` | Every write to a bag or a portion, each under `lockBag` |
 | `routes/bags.ts`, `routes/freezeIntervals.ts` | The routes in front of it |
 | `routes/coffees.ts`, `grinders.ts`, `brewers.ts`, `burrZeroEvents.ts` | These write their one table themselves. A new default is set under `lockBar`, which takes the mark from the others |
-| `db/demo.ts` | Gear and a cellar with a bag in every state, for `./scripts/dev.sh seed` |
+| `lib/brewRefs.ts` | What deleting any of these does to [brews](brews.md) |
+| `db/demo.ts` | Gear and a cellar with a bag in every state, for `./scripts/dev.sh seed`. Its brews are in `db/demoBrews.ts` |
 
 `routes/gear.integration.test.ts` and `routes/cellar.integration.test.ts` cover repeats, races, late writes and other bars.
 
@@ -70,12 +71,11 @@ asked. The gear has no screens yet.
   thawed. Undoing the thaw of a part leaves two portions, since portions are never merged: the beans and their age are right.
 - **A price is in the currency of Settings**, and one that is there already keeps its own.
 
-What needs brews is left out until they exist, and goes here:
+A bag with brews can't be deleted, and `BagView` says so (`hasBrews`). What else needs brews is not here yet, and goes here:
 
 | What | Where |
 | --- | --- |
 | A bag's brews, and its real cost per cup (`docs/algorithms.md`) | `BagView`, after `Portions` and in the rows of Details |
-| Brews that keep a bag or a coffee from being deleted | The `deleteBag` and `deleteCoffee` questions in `CellarSheets`, and the buttons that open them |
 | A coffee's drift | `CoffeeView`, after its bags |
 
 `e2e/cellar.spec.ts` adds and uses a bag offline as someone would, and `cellar.test.ts` covers what each operation sends and predicts, and `e2e/cellar-sync.spec.ts` that the server agrees: offline, with

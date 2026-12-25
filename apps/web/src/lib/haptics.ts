@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { hapticsOn } from './hapticsSetting';
 
 type Effect = 'tick' | 'light' | 'medium' | 'success' | 'warning' | 'threshold';
 
@@ -10,6 +11,7 @@ const HapticFeedback = registerPlugin<{ perform(options: { effect: Effect }): Pr
 const native = Capacitor.isNativePlatform();
 
 function perform(effect: Effect) {
+  if (!hapticsOn()) return;
   try {
     if (native) void HapticFeedback.perform({ effect }).catch(() => {});
     // A browser has only raw vibration, which Android Chrome honours only once the page has been

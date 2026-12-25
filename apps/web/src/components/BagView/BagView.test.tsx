@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import CoffeeView from '@/components/CoffeeView/CoffeeView';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { removeBag } from '@/lib/bagActions';
 import { addBag, freezeBag, updateBag } from '@/lib/bags';
+import { addBrewer } from '@/lib/brewers';
+import { deleteBrew, logBrew } from '@/lib/brews';
 import { cellarSheet } from '@/lib/cellarSheets';
 import { addCoffee } from '@/lib/coffees';
 import { openedDetail } from '@/lib/detailView';
@@ -15,6 +18,11 @@ vi.mock('@/lib/syncedCollection', async () =>
 vi.mock('@/lib/collections', async () =>
   (await import('@/test/memoryCollections')).collectionsMock(),
 );
+
+vi.mock('@/lib/auth', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/auth')>('@/lib/auth')),
+  getSignedInUser: () => ({ id: 'ada' }),
+}));
 
 function show(View: typeof BagView, id: string) {
   openedDetail.set({ kind: 'bag', id });
@@ -69,6 +77,29 @@ it('says that a bag without a roast date is left out of drift, and only what is 
   expect(screen.getByText(/drift/)).toBeVisible();
   const facts = screen.getAllByRole('term').map(({ textContent }) => textContent);
   expect(facts).toEqual(['Opened']);
+});
+
+it('says why a bag with brews stays, and offers Delete once they are gone', () => {
+  const { id } = seed({ openedDate: '2026-12-01' });
+  show(BagView, id);
+  expect(screen.getByRole('button', { name: 'Delete bag' })).toBeVisible();
+  let brew = '';
+  act(() => {
+    brew = logBrew({
+      bagId: id,
+      brewerId: addBrewer({ name: 'V60', archetype: 'pour_over' }),
+      brewedAt: '2026-12-10T07:30:00.000Z',
+      doseGrams: 15,
+    });
+  });
+  expect(screen.queryByRole('button', { name: 'Delete bag' })).toBeNull();
+  expect(screen.getByText(/^This bag has brews/)).toBeVisible();
+  act(() => removeBag(id));
+  expect(bags.has(id)).toBe(true);
+  act(() => {
+    deleteBrew(brew);
+  });
+  expect(screen.getByRole('button', { name: 'Delete bag' })).toBeVisible();
 });
 
 it('deletes a coffee only without bags, and archives any', () => {

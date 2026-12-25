@@ -1,3 +1,4 @@
+import type { Bag } from '@dial/shared';
 import {
   Check,
   type LucideIcon,
@@ -20,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { BagWeight, WeightBar } from '@/components/WeightBar/WeightBar';
 import { finishBag, openBag, reopenBag } from '@/lib/bagActions';
 import type { BagFacts } from '@/lib/bagFacts';
+import { hasBrews } from '@/lib/brewRefs';
+import { useBrews } from '@/lib/brews';
 import { openCellarSheet } from '@/lib/cellarSheets';
 import {
   agoText,
@@ -95,15 +98,31 @@ export default function BagView({ id }: DetailViewProps) {
         ]}
       />
       <NotesCard>{bag.notes}</NotesCard>
-      <Button
-        variant="ghost"
-        className="self-center text-muted-foreground"
-        onClick={() => openCellarSheet({ kind: 'deleteBag', id })}
-      >
-        <Trash2 aria-hidden />
-        Delete bag
-      </Button>
+      <Delete bag={bag} />
     </DetailView>
+  );
+}
+
+/** Deletes a bag that nothing was brewed from, or says why it stays. */
+function Delete({ bag: { id, status } }: { bag: Bag }) {
+  // Drawn again as brews come and go.
+  useBrews();
+  if (hasBrews('bagId', id))
+    return (
+      <p className="text-balance px-4 text-center text-muted-foreground text-sm">
+        This bag has brews, so it can't be deleted.
+        {status !== 'finished' && ' Finish it to put it away.'}
+      </p>
+    );
+  return (
+    <Button
+      variant="ghost"
+      className="self-center text-muted-foreground"
+      onClick={() => openCellarSheet({ kind: 'deleteBag', id })}
+    >
+      <Trash2 aria-hidden />
+      Delete bag
+    </Button>
   );
 }
 

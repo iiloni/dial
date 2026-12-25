@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('./haptics', () => ({ haptics: new Proxy({}, { get: () => () => {} }) }));
+vi.mock('./auth', () => ({ getSignedInUser: () => ({ id: 'ada' }) }));
 vi.mock('./syncedCollection', async () =>
   (await import('@/test/memoryCollections')).syncedCollectionMock(),
 );
@@ -141,6 +142,17 @@ describe('a new bag', () => {
     undo();
     expect([bags.size, coffees.size]).toEqual([0, 0]);
     expect(view.openedDetail.get()).toBeNull();
+  });
+
+  it('stays when something was brewed from it before its Undo', async () => {
+    const id = add();
+    const { brewLogs } = await import('./synced/brewLogs');
+    const { logBrew } = await import('./brews');
+    const { addBrewer } = await import('./brewers');
+    const brewerId = addBrewer({ name: 'V60', archetype: 'pour_over' });
+    logBrew({ bagId: id, brewerId, brewedAt: '2026-12-10T07:30:00.000Z', doseGrams: 15 });
+    undo();
+    expect([bags.size, coffees.size, brewLogs.size]).toEqual([1, 1, 1]);
   });
 
   it('leaves a coffee that was there, or that has another bag by then', () => {

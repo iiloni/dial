@@ -14,6 +14,8 @@ import {
 import { and, eq, type InferSelectModel } from 'drizzle-orm';
 import type { Transaction } from '../db/client';
 import { bags, coffees, freezeIntervals } from '../db/schema';
+import { lockBar } from './bars';
+import { forgetInBrews, refuseWhileBrewed, removeBrewsOf } from './brewRefs';
 import { notAfter, refuse } from './writes';
 
 /**
@@ -103,10 +105,14 @@ export async function editBag(
   return 'written';
 }
 
-/** Its portions go with it. */
+/** Its portions go with it, and its brews, which can only be deleted ones. */
 export async function removeBag(tx: Transaction, barId: string, id: string): Write {
-  const removed = await tx.delete(bags).where(bagIn(barId, id)).returning({ id: bags.id });
-  return removed.length ? 'written' : 'nothing';
+  await lockBar(tx, barId);
+  if (!(await lockBag(tx, barId, id))) return 'nothing';
+  await refuseWhileBrewed(tx, barId, 'bag', id);
+  await removeBrewsOf(tx, barId, 'bag', id);
+  await tx.delete(bags).where(bagIn(barId, id));
+  return 'written';
 }
 
 export async function freeze(tx: Transaction, barId: string, values: Freeze): Write {
@@ -193,9 +199,11 @@ export async function editPortion(
 }
 
 export async function removePortion(tx: Transaction, barId: string, id: string): Write {
+  await lockBar(tx, barId);
   const locked = await lockPortion(tx, barId, id);
   if (!locked) return 'nothing';
   const { bag, portions, portion } = locked;
+  await forgetInBrews(tx, barId, 'portion', id);
   await tx.delete(freezeIntervals).where(portionIn(barId, id));
   await saveBag(tx, bag, bagWithout(bag, portions, portion));
   return 'written';

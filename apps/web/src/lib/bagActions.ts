@@ -11,6 +11,7 @@ import {
   thawPortion,
   updateBag,
 } from './bags';
+import { hasBrews } from './brewRefs';
 import { openCellarSheet } from './cellarSheets';
 import { beansText, gramsText } from './cellarText';
 import { addCoffee, deleteCoffee, updateCoffee } from './coffees';
@@ -145,6 +146,8 @@ export function addNewBag(
   const id = addBag({ ...bag, coffeeId });
   haptics.success();
   offerUndo(id, `Added ${nameOf(id)}, ${gramsText(bag.initialWeightGrams)}`, () => {
+    // Something was brewed from it meanwhile, so it stays.
+    if (hasBrews('bagId', id)) return;
     if (bags.has(id)) {
       closeIfOpen(id);
       deleteBag(id);
@@ -169,6 +172,8 @@ export function archiveCoffee(id: string, archived: boolean) {
 
 /** For good, once it has been asked. */
 export function removeBag(id: string) {
+  // One that arrived while this was being asked. The bag's view then says so.
+  if (hasBrews('bagId', id)) return;
   closeIfOpen(id);
   toast.dismiss(`cellar-${id}`);
   deleteBag(id);

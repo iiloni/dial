@@ -65,8 +65,8 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | A question before what cannot be undone | `ConfirmDialog`. What can be undone gets a toast with Undo instead |
 | Nothing to show yet | `EmptyState`, in the spec's words, with the button that fills it |
 | One subject of a page or a view | `SectionCard`; `flush` for rows or a chart |
-| A row in a list | `ListRow`; in Settings, `SettingsRow` in a `SettingsSection` |
-| A form in a sheet | `Field` around each input, `FormActions` in `footer`, `useDraft` for what is typed |
+| A row in a list | `ListRow`; in Settings, `SettingsRow` in a `SettingsSection`, `roomy` when its control needs a line of its own on a phone |
+| A form in a sheet | `Field` around each input, `useDraft` for what is typed, `FormError`, and `FormActions` in `footer` (`FormParts`) |
 | A number | `Stepper`, `large` in the brew logger |
 | A date | `DateField` |
 | Something on or off in a form | `SwitchField` |
@@ -76,6 +76,9 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | Searching and filtering a list | `SearchBar`, `FilterSheet`, and `Narrowed` while either is on |
 | Facts in an open view | `DetailRows`, `NotesCard` |
 | One of two to four choices | `SegmentedChoice` |
+| One of a long list | `SearchList` in a `BottomSheet` |
+| On or off | `ui/switch` in a `SettingsRow` |
+| A list the user puts in order | `ReorderList`, with Move up and Move down in each row's menu too |
 | A short fact, such as freshness | `Badge`, always with words |
 | How a brew tasted | `TasteMark` |
 | An icon alone | `IconButton`, which names it and shows a hint |

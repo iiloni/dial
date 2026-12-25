@@ -132,3 +132,58 @@ export function bagWithout(
   const back = portion.thawedAt === null ? portion.weightGrams : 0;
   return bagAfter(bag, portions, { counter: back, frozen: -back });
 }
+
+/**
+ * Where a brew takes its dose from, and where it goes when the brew is undone: the portion it
+ * names while that is open, or null for the counter (docs/data-model.md, "Which balance a brew
+ * takes from").
+ */
+export function brewSource<P extends Pick<WeighedPortion, 'thawedAt'> & { id: string }>(
+  { freezeIntervalId }: { freezeIntervalId: string | null },
+  portions: readonly P[],
+): P | null {
+  const portion = portions.find(({ id }) => id === freezeIntervalId);
+  return portion && portion.thawedAt === null ? portion : null;
+}
+
+/** A bag with all its portions, as a brew finds or leaves them. */
+export type Cellar<B extends WeighedBag, P extends WeighedPortion & { id: string }> = {
+  bag: B;
+  portions: readonly P[];
+};
+
+/** Adds grams to a brew's source, or takes them from it when they are below 0. */
+function atSource<B extends WeighedBag, P extends WeighedPortion & { id: string }>(
+  { bag, portions }: Cellar<B, P>,
+  source: P | null,
+  added: number,
+): Cellar<B, P> {
+  const moved = source ? { frozen: added } : { counter: added };
+  return {
+    bag: { ...bag, ...bagAfter(bag, portions, moved) },
+    portions: portions.map((portion) =>
+      portion.id === source?.id
+        ? { ...portion, weightGrams: grams(portion.weightGrams + added) }
+        : portion,
+    ),
+  };
+}
+
+/** Takes a dose, or as much of it as its source holds, which is what the brew then has. */
+export function takeDose<B extends WeighedBag, P extends WeighedPortion & { id: string }>(
+  cellar: Cellar<B, P>,
+  brew: { freezeIntervalId: string | null; doseGrams: number },
+) {
+  const source = brewSource(brew, cellar.portions);
+  const held = source ? source.weightGrams : cellar.bag.remainingWeightGrams;
+  const deductedGrams = takeWeight(held, brew.doseGrams);
+  return { deductedGrams, cellar: atSource(cellar, source, -deductedGrams) };
+}
+
+/** Gives back what a brew took, to its source as that is by now. */
+export function giveBackDose<B extends WeighedBag, P extends WeighedPortion & { id: string }>(
+  cellar: Cellar<B, P>,
+  brew: { freezeIntervalId: string | null; deductedGrams: number },
+) {
+  return atSource(cellar, brewSource(brew, cellar.portions), brew.deductedGrams);
+}
