@@ -14,12 +14,14 @@ import {
   newSession,
   openSignedOut,
   origin,
+  queuedCount,
   SYNC_TIMEOUT,
   serverRows,
   shownRows,
   signIn,
   syncStatus,
   type TestAccount,
+  takenCount,
 } from './helpers';
 
 // What a restore does to devices that hold newer rows and changes of their own (docs/backups.md).
@@ -161,7 +163,14 @@ test('after a restore every device agrees with the server, and queued changes ar
   await expect
     .poll(async () => (await onServer(request, account)).userSettings, { timeout: SYNC_TIMEOUT })
     .toEqual([expect.objectContaining({ caffeineDailyLimitMg: 100 })]);
-  await expect(syncStatus(taken)).toHaveCount(0);
+  // It is right to say "Offline" without its shapes. Its outbox tells that nothing is left to send,
+  // also for the page that opens next.
+  await expect
+    .poll(async () => ({
+      queued: await queuedCount(taken, account),
+      taken: await takenCount(taken, account),
+    }))
+    .toEqual({ queued: 0, taken: 1 });
   const shapesOfTaken = taken.context();
   await taken.close();
 
