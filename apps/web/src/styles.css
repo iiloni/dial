@@ -104,9 +104,19 @@
   --side-dock-width: min(4.5rem, 19dvh);
   --side-dock-tab: min(
     4.25rem,
-    (100dvh - var(--safe-top) - var(--safe-bottom) - var(--side-dock-width) - 2.25rem) /
+    (
+      100dvh -
+      var(--safe-top) -
+      var(--safe-bottom) -
+      var(--side-dock-width) -
+      var(--side-dock-more) -
+      2.25rem
+    ) /
     3
   );
+  /* The room of a running timer's button under Back, and its height. */
+  --side-dock-more: 0px;
+  --side-dock-timer: 2.75rem;
   --side-dock-label: min(0.6875rem, var(--side-dock-width) * 0.18);
   --side-dock-left: calc(var(--safe-left) + var(--side-dock-margin));
   --side-dock-margin: 1rem;
@@ -148,6 +158,10 @@
 :root[data-short] {
   --dock-height: 3.5rem;
   --dock-space: calc(var(--dock-height) + var(--dock-bottom) + 0.75rem);
+}
+/* On `:root`, where the lengths that follow from it are worked out. */
+:root:has([data-side-dock][data-timer]) {
+  --side-dock-more: calc(var(--side-dock-timer) + 0.75rem);
 }
 /* A phone on its side: the page needs the width more than the dock needs air. */
 @media (height < 480px) {

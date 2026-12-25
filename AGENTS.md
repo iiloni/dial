@@ -35,7 +35,7 @@ A change that brings in the first code of an area adds its rules file and row he
 | Area | Paths | Rules in `docs/rules/` | Maps in `docs/code/` |
 | --- | --- | --- | --- |
 | Artwork, accent colors | `dial-brand` | `branding.md` | |
-| Web interface | `apps/web/src` | `web-ui.md` | `app-shell.md` |
+| Web interface | `apps/web/src` | `web-ui.md` | `app-shell.md`, `brew-timer.md` |
 | Server, database | `apps/server` | `server.md` | |
 | Accounts, the hidden bar | sign-in, users, invites and accounts in `apps/server` and `apps/web` | `accounts.md` | `accounts.md` |
 | Shared code, the engine | `packages/shared` | `engine.md` | `engine.md` |

@@ -1,30 +1,50 @@
+import type { Archetype } from '@dial/shared';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { Coffee } from 'lucide-react';
+import { useState } from 'react';
 import { BrewFrame } from '@/components/BrewFrame/BrewFrame';
-import { EmptyState } from '@/components/EmptyState/EmptyState';
+import { BrewTimer } from '@/components/BrewTimer/BrewTimer';
+import { SegmentedChoice } from '@/components/SegmentedChoice/SegmentedChoice';
 import { Button } from '@/components/ui/button';
-import { brewSearchSchema } from '@/lib/brewPage';
+import { brewSearchSchema } from '@/lib/brewSearch';
+import { moveBrewTimer, useBrewTimer } from '@/lib/brewTimer';
 
 export const Route = createFileRoute('/_app/brew')({
   validateSearch: brewSearchSchema,
   component: BrewPage,
 });
 
-/** The brew logger (docs/spec.md, "Brewing"). Without a bag and a brewer there is nothing to log. */
+const KINDS: { value: Archetype; label: string }[] = [
+  { value: 'espresso', label: 'Espresso' },
+  { value: 'pour_over', label: 'Pour-over' },
+  { value: 'immersion', label: 'Immersion' },
+];
+
+/**
+ * The brew logger (docs/spec.md, "Brew logger"). Without a bag and a brewer there is nothing to
+ * log, but the timer works. What it times is picked by hand until a brewer says so.
+ */
 function BrewPage() {
+  const brew = Route.useSearch();
+  const timed = useBrewTimer()?.archetype;
+  const [picked, setPicked] = useState<Archetype>('espresso');
+  const archetype = timed ?? picked;
   return (
-    <BrewFrame>
-      <EmptyState
-        icon={Coffee}
-        title="Nothing to brew yet"
-        action={
-          <Button asChild variant="secondary">
-            <Link to="/cellar">Open the Cellar</Link>
-          </Button>
-        }
-      >
-        A brew needs a bag and a brewer.
-      </EmptyState>
+    <BrewFrame timer={<BrewTimer archetype={archetype} brew={brew} />}>
+      <SegmentedChoice
+        legend="What to time"
+        options={KINDS}
+        value={archetype}
+        onChange={(kind) => {
+          setPicked(kind);
+          moveBrewTimer({ archetype: kind });
+        }}
+      />
+      <div className="flex flex-col items-center gap-3 text-center text-muted-foreground">
+        <p>There is nothing to log yet: a brew needs a bag and a brewer.</p>
+        <Button asChild variant="secondary">
+          <Link to="/cellar">Open the Cellar</Link>
+        </Button>
+      </div>
     </BrewFrame>
   );
 }

@@ -13,6 +13,7 @@ import {
   SWITCHED_KEY,
   withAccountStorage,
 } from './auth';
+import { clearBrewTimer } from './brewTimerKey';
 import { loadPage, reloadPage } from './pageLoad';
 import { getServerUrl } from './serverUrl';
 import { isUpdateReloadBlocked, watchUpdateReloadBlocked } from './useUpdateReloadBlocked';
@@ -22,8 +23,8 @@ import { isUpdateReloadBlocked, watchUpdateReloadBlocked } from './useUpdateRelo
  * and tabs can show different accounts side by side. An account open in no tab keeps its
  * session until it is switched to.
  *
- * Nothing of an account but its session is kept on the device yet. What sync adds is deleted
- * where a session is forgotten below: in both sign-outs, in `followAccountChanges` by the tab
+ * Of an account, the device keeps its session and its brew timer (`clearBrewTimer`). That, and what
+ * sync adds, is deleted where a session is forgotten below: in both sign-outs, in `followAccountChanges` by the tab
  * that had it open, and in `finishSignOuts` for what those left behind.
  */
 
@@ -151,7 +152,9 @@ export async function finishSignOuts() {
   for (const userId of userIds) {
     await withAccountStorage(userId, () => {
       // One still listed was cut short (`resolveInterruptedSignOut`), or signed in again.
-      if (isLeaving(userId) && !isListed(userId)) localStorage.removeItem(removedKey(userId));
+      if (!isLeaving(userId) || isListed(userId)) return;
+      clearBrewTimer(userId);
+      localStorage.removeItem(removedKey(userId));
     });
   }
 }
@@ -172,7 +175,9 @@ export async function signOutAccount(account: Account) {
     }).catch(() => undefined);
     await withAccountStorage(id, () => {
       // A fresh sign-in can finish while the old session is being revoked remotely.
-      if (isLeaving(id)) forgetAccount(id);
+      if (!isLeaving(id)) return;
+      forgetAccount(id);
+      clearBrewTimer(id);
     });
   });
 }
@@ -187,7 +192,9 @@ export async function signOutCurrentAccount() {
       .catch(() => undefined);
     if (!user) return clearAuthToken();
     await withAccountStorage(user.id, () => {
-      if (isLeaving(user.id)) clearAuthToken();
+      if (!isLeaving(user.id)) return;
+      clearAuthToken();
+      clearBrewTimer(user.id);
     });
   };
   await (user ? whileSigningOut(user.id, leave) : leave());

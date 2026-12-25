@@ -288,6 +288,12 @@ Xvfb on Linux) and capture that display with FFmpeg's `x11grab`, keeping recordi
 the checkout. Continue to run the test through `./scripts/dev.sh e2e`; capture only the
 isolated test display. Ordinary screenshots remain useful outside a view transition.
 
+### WebKit
+
+`E2E_WEBKIT=1` adds a `webkit` project in the same way, with an iPhone's viewport. Playwright's WebKit runs on few Linux distributions, so elsewhere run
+it in the image of the installed Playwright version (`mcr.microsoft.com/playwright:v<version>-noble`), with the host's network and the checkout mounted.
+It is not Safari on iOS: the lock screen, the silent switch, audio and the installed app need a real iPhone.
+
 ### Firefox baseline
 
 Dial has no recorded Firefox baseline yet. Confirm a failure on the

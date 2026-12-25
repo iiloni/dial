@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { brewAction } from '@/lib/brewPage';
+import { pauseBrewTimer, startBrewTimer } from '@/lib/brewTimer';
 import { followDetail } from '@/lib/detailView';
 import { validateMainSearch } from '@/lib/pageView';
 import { Dock, SideDock } from './Dock';
@@ -19,6 +20,11 @@ const BAG = '0199f2aa-0000-7000-8000-000000000001';
 vi.mock('@/lib/settings', async (original) => ({
   ...(await original<typeof import('@/lib/settings')>()),
   useAdminAccess: () => true,
+}));
+
+vi.mock('@/lib/auth', async (original) => ({
+  ...(await original<typeof import('@/lib/auth')>()),
+  getSignedInUser: () => ({ id: 'ada' }),
 }));
 
 beforeEach(() => {
@@ -128,3 +134,26 @@ it('picks between the pages of Settings, without adding to history', async () =>
   await press('Back');
   await waitFor(() => expect(router.state.location.pathname).toBe('/'));
 });
+
+it.each([false, true])(
+  'shows a running timer that leads to its brew, at the side: %s',
+  async (side) => {
+    startBrewTimer('espresso', { bag: BAG }, 65_000);
+    const router = await open(['/'], side);
+    const timer = 'Back to the brew, timer running';
+    expect(screen.getByRole('button', { name: timer })).toHaveTextContent('1:05');
+    expect(screen.queryByRole('button', { name: 'Brew' })).toBeNull();
+    await press(timer);
+    expect(router.state.location).toMatchObject({ pathname: '/brew', search: { bag: BAG } });
+    // The page has the timer itself.
+    await waitFor(() => expect(screen.queryByRole('button', { name: timer })).toBeNull());
+
+    await act(() => router.navigate({ to: '/settings/appearance' }));
+    expect(screen.getByRole('button', { name: timer })).toBeInTheDocument();
+    // Beside it, and maybe the brew page's own on its way out.
+    expect(screen.getAllByRole('button', { name: 'Back' })).not.toHaveLength(0);
+    await act(() => router.navigate({ to: '/' }));
+    act(() => void pauseBrewTimer());
+    expect(await screen.findByRole('button', { name: 'Brew' })).toBeInTheDocument();
+  },
+);

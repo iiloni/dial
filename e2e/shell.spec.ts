@@ -335,6 +335,8 @@ for (const [path, targets] of [
     (page: Page) => [
       ...inHeader(page),
       page.getByRole('button', { name: 'Back' }),
+      page.getByRole('button', { name: 'Start' }),
+      page.getByRole('button', { name: 'Immersion' }),
       page.getByRole('link', { name: 'Open the Cellar' }),
     ],
   ],
