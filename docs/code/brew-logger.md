@@ -9,7 +9,7 @@ Start in `lib/brewForm.ts`. It holds the draft and what each control does to it,
 | File | Has |
 | --- | --- |
 | `lib/brewForm.ts` | The draft (`filled` and `typed`), the fields of each archetype, the drink styles, Hot and Iced, another bag, brewer or grinder, ratio and strength |
-| `lib/newBrew.ts` | What an address asks for, as a draft: `pairOf` and `newBrewDraft`, and the predictor for a brew as it is filled in |
+| `lib/newBrew.ts` | What an address asks for, as a draft: `pairOf`, `newBrewDraft` and `filledIn`, and the predictor for a brew as it is filled in |
 | `lib/brewDraft.ts`, `lib/brewDraftKey.ts` | The drafts in `localStorage`, `useUnfinishedBrew` for the dock's Resume, and putting a brew away and bringing it back (`takeUnsaved`, `offerUnsaved`, `bringBack`) |
 | `lib/brewPage.ts`, `lib/brewPath.ts` | `useOpenBrew`, which every button that brews calls, and Save for the dock |
 | `lib/saveBrew.ts` | `saveNewBrew` and `saveBrewEdit`, with their Undo |
@@ -22,6 +22,8 @@ Start in `lib/brewForm.ts`. It holds the draft and what each control does to it,
 
 - **`filled` is what the recipe gave, and `typed` what the user or the timer set.** Another bag or brewer fills it in again and takes `typed` along, without
   what belongs to the old one: a portion to its bag, a grind to its grinder. A typed field that the archetype does not have waits, and is not saved.
+- **What one choice rules out is worked out in `valuesOf`**, not written over what was set: a drink the brewer does not make, or ice in a hot brew. Going back to
+  the first choice has it again. Water that Hot or Iced moves stays the recipe's, unless it was set by hand.
 - **Until something is set there is no draft.** The logger works out what the address asks for at every change of the rows, with the time it was opened, so a
   predicted grind does not move with the clock. The first touch or the timer stores it, and `filled` stays from then on: the coffee is ground.
 - **Every change starts from what is stored** (`update` in `NewBrew`), as the timer's do: another tab may have been faster.
@@ -29,6 +31,8 @@ Start in `lib/brewForm.ts`. It holds the draft and what each control does to it,
 - **The draft's id is its brew's**, so two Saves are one brew. A draft that is gone from the device was saved or discarded elsewhere, and its logger closes.
   Undo gives it another id, since the deleted brew keeps its own.
 - There are two, `new` and `edit`: correcting an old brew must not cost the one on the way. An edit keeps only `typed`, and shows the rest from its row.
+  Picking what the row has takes a change back (`correctBag`, `correctBrewer`, `correctGrinder`).
+- **Each brew that is put away has a toast of its own.** Sonner closes a toast after its Undo has run, and would take a new one of the same id with it.
 - `brewDraftSchema` is what a reload reads. A stored draft that no longer fits is lost, so a new field needs a `.catch` or a default.
 
 ## What depends on what
