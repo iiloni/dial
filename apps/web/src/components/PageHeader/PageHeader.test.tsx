@@ -4,7 +4,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { pageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -21,8 +21,9 @@ vi.mock('@/components/AccountSwitcher/AccountSwitcher', () => ({
 
 afterEach(() => layoutMode.set({ split: false, side: false, short: false }));
 
-async function open() {
+async function open(entries = ['/']) {
   const root = createRootRoute({
+    notFoundComponent: () => null,
     component: () => (
       <TooltipProvider>
         <PageHeader title="Bar" />
@@ -31,10 +32,11 @@ async function open() {
   });
   const router = createRouter({
     routeTree: root,
-    history: createMemoryHistory({ initialEntries: ['/'] }),
+    history: createMemoryHistory({ initialEntries: entries }),
   });
   await act(() => router.load());
   render(<RouterProvider router={router} />);
+  return router;
 }
 
 it('gives the title, Settings and the account', async () => {
@@ -64,4 +66,20 @@ it('starts with the title in its corner on a short page, without the brand or th
   expect(screen.getByAltText('Dial').closest('[aria-hidden=true]')).not.toBeNull();
   expect(screen.getByRole('button', { name: 'Scroll to top' })).toBeDisabled();
   expect(pageTopBlur.get()).toBe(false);
+});
+
+it('adds one step to history for Settings, however often it is pressed there', async () => {
+  const router = await open();
+  const settings = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
+    });
+    expect(router.state.location.pathname).toBe('/settings/appearance');
+  };
+  await settings();
+  expect(router.history.length).toBe(2);
+  await act(() => router.navigate({ to: '/settings/admin/users', replace: true }));
+  await settings();
+  await settings();
+  expect(router.history.length).toBe(2);
 });

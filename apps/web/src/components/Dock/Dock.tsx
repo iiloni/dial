@@ -23,7 +23,7 @@ import {
   SettingsTabSelector,
 } from '@/components/SettingsTabPicker/SettingsTabPicker';
 import { brewAction, isBrewPath, useStartBrew } from '@/lib/brewPage';
-import { closeDetail, detailSearch, openedDetail } from '@/lib/detailView';
+import { openedDetail } from '@/lib/detailView';
 import { dockScrollProgress, useDockScroll } from '@/lib/dockScroll';
 import {
   lastMainPage,
@@ -35,8 +35,8 @@ import {
 import { haptics } from '@/lib/haptics';
 import { useElementWidth } from '@/lib/media';
 import { springs } from '@/lib/motion';
+import { useOpenTab } from '@/lib/openTab';
 import { usePageBack } from '@/lib/pageBack';
-import { returnSearch } from '@/lib/pageView';
 import { remInPixels } from '@/lib/rem';
 import { isSettingsPath, type SettingsPath, settingsPageFor, useAdminAccess } from '@/lib/settings';
 import { cn } from '@/lib/utils';
@@ -315,7 +315,7 @@ function Tabs({
   swipePosition: MotionValue<number> | null;
   vertical?: boolean;
 }) {
-  const navigate = useNavigate();
+  const openTab = useOpenTab();
   const ref = useRef<HTMLElement>(null);
   // While a finger is down the indicator follows it (scrubbing).
   const [pressed, setPressed] = useState<TabPath | null>(null);
@@ -351,23 +351,8 @@ function Tabs({
   }
 
   function go(path: TabPath) {
-    // The open page's own tab closes what is open beside it, as Back would.
-    if (path === active) {
-      if (openedDetail.get() !== null) {
-        haptics.selection();
-        closeDetail();
-      }
-      return;
-    }
-    haptics.selection();
-    // Tabs replace history, so the back gesture leaves the app instead of cycling tabs. From
-    // Settings a tab is a way back, which Back should undo. What is open in the pane beside the
-    // page stays open beside the next one.
-    void navigate({
-      to: path,
-      search: { ...returnSearch(path), ...(active !== null && detailSearch(openedDetail.get())) },
-      replace: active !== null,
-    });
+    if (path !== active || openedDetail.get() !== null) haptics.selection();
+    openTab(path);
   }
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {

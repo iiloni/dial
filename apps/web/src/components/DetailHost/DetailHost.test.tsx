@@ -106,6 +106,21 @@ it('opens over a folded phone’s page as a named sheet, and gives the focus bac
   await waitFor(() => expect(router.state.location.search).toEqual({}));
 });
 
+it('closes its sheet for a press beside it, and not for one in the view', async () => {
+  await open(`/?bag=${BAG}`);
+  const notes = await screen.findByRole('textbox', { name: 'Notes' });
+  // Radix listens from the next task on.
+  await act(() => new Promise((resolve) => setTimeout(resolve)));
+  fireEvent.pointerDown(notes);
+  fireEvent.click(notes);
+  notes.focus();
+  expect(screen.getByRole('dialog', { name: 'Bag 1' })).toContainElement(notes);
+  const backdrop = document.querySelector('.bg-black\\/30') as HTMLElement;
+  fireEvent.pointerDown(backdrop);
+  fireEvent.click(backdrop);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
 it('opens beside the page of an unfolded one, and closes on Escape', async () => {
   resize(DUO.unfolded);
   await open();

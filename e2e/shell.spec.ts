@@ -93,7 +93,13 @@ test('a phone swipes between the main pages', async ({ page, browserName }) => {
 test('the keyboard reaches everything, and its shortcuts leave typing alone', async ({ page }) => {
   await signUp(page);
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toBeFocused();
+  // Over the page rather than in it, and large enough to read.
+  const chip = await settled(skip);
+  expect(chip.x).toBeGreaterThan(0);
+  expect(chip.height).toBeGreaterThanOrEqual(44);
+  expect(await skip.evaluate((link) => getComputedStyle(link).position)).toBe('fixed');
 
   await page.keyboard.press('2');
   await expect(title(page, 'Cellar')).toBeVisible();
@@ -136,9 +142,28 @@ test('an open view stands beside the page of an unfolded phone', async ({ page }
   await tab(page, 'Insights').click();
   await expect(title(page, 'Insights')).toBeVisible();
   await expect(pane(page)).toBeVisible();
+  // Its shortcut does as the dock does.
+  await page.keyboard.press('1');
+  await expect(title(page, 'Bar')).toBeVisible();
+  await expect(pane(page)).toBeVisible();
+  await page.keyboard.press('3');
+  await expect(title(page, 'Insights')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(pane(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/insights$/);
+});
+
+test('a press beside an open sheet closes it, and one in it does not', async ({ page }) => {
+  await signUp(page);
+  await page.setViewportSize(DUO.folded);
+  await page.goto(`/?bag=${BAG}`);
+  await expect(sheet(page)).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  const box = await settled(sheet(page));
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 24);
+  await expect(sheet(page)).toBeVisible();
+  await page.mouse.click(box.x + box.width / 2, box.y / 2);
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test('an open view and what is typed in it survive folding and unfolding', async ({ page }) => {

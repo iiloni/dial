@@ -6,6 +6,7 @@ import { IconButton } from '@/components/IconButton/IconButton';
 import { ScrollBox } from '@/components/ui/scroll-area';
 import { useDesktop } from '@/lib/media';
 import { springs } from '@/lib/motion';
+import { leaveOwnEscape } from '@/lib/ownEscape';
 
 type SheetProps = {
   open: boolean;
@@ -72,6 +73,7 @@ export function SheetFrame({
   onClosed?: () => void;
 }) {
   const opener = useRef<HTMLElement | null>(null);
+  const content = useRef<HTMLDivElement>(null);
   const controls = useDragControls();
   const desktop = useDesktop();
   const reduced = useReducedMotion();
@@ -91,6 +93,7 @@ export function SheetFrame({
               />
             </Dialog.Overlay>
             <Dialog.Content
+              ref={content}
               asChild
               forceMount
               aria-describedby={undefined}
@@ -99,9 +102,10 @@ export function SheetFrame({
                 // An open view is rendered from outside the sheet (`DetailHost`), so Radix takes
                 // what happens in it for something beside the sheet.
                 const { target } = event.detail.originalEvent;
-                if (event.currentTarget instanceof Node && target instanceof Node)
-                  if (event.currentTarget.contains(target)) event.preventDefault();
+                if (target instanceof Node && content.current?.contains(target))
+                  event.preventDefault();
               }}
+              onEscapeKeyDown={leaveOwnEscape}
               onOpenAutoFocus={(event) => {
                 const active = document.activeElement;
                 opener.current =

@@ -1,5 +1,6 @@
 import { idSchema } from '@dial/shared';
 import type { AnyRouter } from '@tanstack/react-router';
+import { tabPathOf } from './dockState';
 import { createStore } from './store';
 
 /**
@@ -20,6 +21,13 @@ export function detailIn(search: Record<string, unknown>): Detail | null {
   }
   return null;
 }
+
+/**
+ * What an address opens. Only a main page's does: `/brew?bag=…` has a parameter of the same name for
+ * what to brew.
+ */
+export const detailAt = ({ pathname, search }: { pathname: string; search: object }) =>
+  tabPathOf(pathname) ? detailIn({ ...search }) : null;
 
 export const detailSearch = (detail: Detail | null): DetailSearch =>
   detail ? { [detail.kind]: detail.id } : {};

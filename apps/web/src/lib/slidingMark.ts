@@ -7,47 +7,46 @@ import { springs } from './motion';
  * element that springs to the chosen button's measured place, so it slides wherever the row sits.
  * The buttons are the row's `[data-segment]` elements.
  */
-export function useSlidingMark(row: RefObject<HTMLElement | null>, index: number) {
+export function useSlidingMark(row: RefObject<HTMLElement | null>, index: number, count: number) {
   const x = useMotionValue(0);
   const width = useMotionValue(0);
-  const placed = useRef(false);
   const reducedMotion = useReducedMotion();
-  const chosen = useRef(index);
-  chosen.current = index;
+  /** Where the mark is or is heading. */
+  const placed = useRef<{ left: number; width: number } | null>(null);
 
   // Sprung when the choice changes, at once otherwise.
-  /** The row's width when the mark was last placed. */
-  const rowWidth = useRef(0);
-  const place = useRef((_at: number, _spring: boolean) => {});
-  place.current = (at: number, spring: boolean) => {
-    const button = row.current?.querySelectorAll<HTMLElement>('[data-segment]')[at];
+  const place = useRef((_spring: boolean) => {});
+  place.current = (spring: boolean) => {
+    const button = row.current?.querySelectorAll<HTMLElement>('[data-segment]')[index];
     if (!button) return;
+    const next = { left: button.offsetLeft, width: button.offsetWidth };
+    if (next.left === placed.current?.left && next.width === placed.current.width) return;
     if (spring && placed.current && !reducedMotion) {
-      animate(x, button.offsetLeft, springs.snappy);
-      animate(width, button.offsetWidth, springs.snappy);
+      animate(x, next.left, springs.snappy);
+      animate(width, next.width, springs.snappy);
     } else {
-      x.jump(button.offsetLeft);
-      width.jump(button.offsetWidth);
+      x.jump(next.left);
+      width.jump(next.width);
     }
-    placed.current = true;
-    rowWidth.current = row.current?.offsetWidth ?? 0;
+    placed.current = next;
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Slides as the choice changes.
   useLayoutEffect(() => {
-    place.current(index, true);
+    place.current(true);
   }, [index]);
 
-  // A row resized (a window drag, a font load) moves the mark with it, not after it. A new observer
-  // reports at once, which would cut a slide short, so only a new width counts.
+  // A window dragged, a font loaded or a choice added moves the mark with its button, not after it.
+  // An observer reports at once when it starts, which finds the mark where it belongs.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Another `count` has other buttons.
   useLayoutEffect(() => {
     const element = row.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      if (element.offsetWidth !== rowWidth.current) place.current(chosen.current, false);
-    });
+    const observer = new ResizeObserver(() => place.current(false));
     observer.observe(element);
+    for (const button of element.querySelectorAll('[data-segment]')) observer.observe(button);
     return () => observer.disconnect();
-  }, [row]);
+  }, [row, count]);
 
   return { x, width };
 }

@@ -1,6 +1,6 @@
-import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
+import { Outlet, useRouter } from '@tanstack/react-router';
 import { motion } from 'motion/react';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SignOutAccountHost } from '@/components/AccountSwitcher/SignOutAccountHost';
 import { DetailHost, useDetailOpen } from '@/components/DetailHost/DetailHost';
 import { Dock, SideDock } from '@/components/Dock/Dock';
@@ -8,11 +8,11 @@ import { MainPagePager } from '@/components/MainPagePager/MainPagePager';
 import { PageBottomBlur } from '@/components/PageBottomBlur/PageBottomBlur';
 import { PageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
 import { useStartBrew } from '@/lib/brewPage';
-import { TAB_PATHS, tabPathOf } from '@/lib/dockState';
+import { detailAt, followDetail } from '@/lib/detailView';
 import { noteFocus } from '@/lib/keepFocus';
 import { onBeforeLayoutChange, useLayoutMode, useLayoutWatcher } from '@/lib/layout';
 import { useDesktop } from '@/lib/media';
-import { returnSearch } from '@/lib/pageView';
+import { useOpenTab } from '@/lib/openTab';
 import { pageBounceY, watchScrollBounce } from '@/lib/scrollBounce';
 import { useShortcut } from '@/lib/shortcuts';
 import { PaneGeometryContext, useDetailLayout } from '@/lib/splitView';
@@ -25,6 +25,9 @@ import { PaneGeometryContext, useDetailLayout } from '@/lib/splitView';
  */
 export function AppShell() {
   useLayoutWatcher();
+  // What the address opens is there from the first render, so its pane does not slide in.
+  const router = useRouter();
+  useState(() => followDetail(detailAt(router.state.location)));
   const { side } = useLayoutMode();
   const desktop = useDesktop();
   const layout = useDetailLayout();
@@ -42,7 +45,7 @@ export function AppShell() {
     <PaneGeometryContext value={geometry}>
       <a
         href="#main-content"
-        className="sr-only fixed top-2 left-2 z-[80] rounded-xl bg-popover p-3 focus:not-sr-only"
+        className="sr-only top-2 left-2 z-[80] rounded-xl bg-popover focus:not-sr-only focus:fixed focus:p-3"
       >
         Skip to content
       </a>
@@ -103,14 +106,9 @@ function useFocusOverFolds(side: boolean) {
 
 /** `1`, `2` and `3` open the main pages and `B` starts a brew. `DetailHost` has Escape. */
 function useShellShortcuts() {
-  const navigate = useNavigate();
-  const tab = useRouterState({ select: ({ location }) => tabPathOf(location.pathname) });
-  const go = (index: 0 | 1 | 2) => () => {
-    const to = TAB_PATHS[index];
-    if (to !== tab) void navigate({ to, search: returnSearch(to), replace: tab !== null });
-  };
-  useShortcut('1', go(0));
-  useShortcut('2', go(1));
-  useShortcut('3', go(2));
+  const openTab = useOpenTab();
+  useShortcut('1', () => openTab('/'));
+  useShortcut('2', () => openTab('/cellar'));
+  useShortcut('3', () => openTab('/insights'));
   useShortcut('b', useStartBrew());
 }

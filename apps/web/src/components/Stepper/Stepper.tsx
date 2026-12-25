@@ -3,6 +3,7 @@ import { type LucideIcon, Minus, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { haptics } from '@/lib/haptics';
 import { HOLD_MS } from '@/lib/longPress';
+import { OWN_ESCAPE } from '@/lib/ownEscape';
 import { cn } from '@/lib/utils';
 
 /** How fast a held button repeats: slow enough to stop on a number, then quicker. */
@@ -12,17 +13,22 @@ const FAST_AFTER = 10;
 
 const decimalsOf = (step: number) => String(roundTo(step, 6)).split('.')[1]?.length ?? 0;
 
-/** With the decimal mark of this device's language (docs/spec.md, "Platform"). */
+/**
+ * With the decimal mark of this device's language (docs/spec.md, "Platform"), in the digits a
+ * number keyboard types.
+ */
 const format = (value: number, digits: number) =>
   value.toLocaleString(undefined, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
     useGrouping: false,
+    numberingSystem: 'latn',
   });
 
 /** A number as someone types it, with a point or a comma. Null for anything else. */
 function parse(text: string) {
-  const value = Number(text.trim().replace(',', '.'));
+  // Some languages write a minus sign (U+2212) where a keyboard has a hyphen.
+  const value = Number(text.trim().replace(',', '.').replace('\u2212', '-'));
   return text.trim() === '' || !Number.isFinite(value) ? null : value;
 }
 
@@ -113,6 +119,7 @@ export function Stepper({
           aria-valuenow={value ?? undefined}
           aria-valuemin={min}
           aria-valuemax={Number.isFinite(max) ? max : undefined}
+          {...(draft !== null && { [OWN_ESCAPE]: '' })}
           placeholder="–"
           value={shown}
           // As wide as the number, so the unit stands right after it.

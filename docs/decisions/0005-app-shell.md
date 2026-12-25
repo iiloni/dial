@@ -20,7 +20,8 @@ height for a dock at the bottom.
 at the top right.
 
 **Details open beside the page or over it.** Where the page is at least 644 × 480 px, a bag, coffee, grinder, brewer or brew opens in the split `DetailPane`; on
-a phone, in a `BottomSheet`. What is open is in the address as a search parameter, so Back closes it and a reload keeps it. A sheet suits Dial's short
+a phone, in a `BottomSheet`. What is open is in the address as a search parameter, so Back closes it and a reload keeps it. The pane stays as the dock
+opens another page beside it; Back then closes it and returns to the page it was opened on. A sheet suits Dial's short
 details, where Bounce covers the screen for a tracker's long one. 644 px is both panes at their narrowest: 280 for the page, 340 for the view and 24
 between them. The siblings split from 672, which leaves out an iPhone Duo unfolded and held upright, at 669.
 

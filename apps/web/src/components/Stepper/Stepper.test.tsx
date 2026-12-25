@@ -104,18 +104,28 @@ describe('typing', () => {
     expect(field()).toHaveValue('30.00');
   });
 
-  it('writes the number as this device’s language does', () => {
+  it.each([
+    ['de', 1018.2, '1018,2'],
+    // Arabic digits and a Swedish minus sign are not what a number keyboard types.
+    ['ar-EG', 18.2, '18.2'],
+    ['sv', -2.5, '\u22122,5'],
+  ])('writes the number as %s does, and reads it back', (locale, value, written) => {
     const original = Number.prototype.toLocaleString;
     vi.spyOn(Number.prototype, 'toLocaleString').mockImplementation(function (
       this: number,
       _locale,
       options,
     ) {
-      return original.call(this, 'de', options);
+      return original.call(this, locale, options);
     });
-    render(<Example initial={1018.2} />);
-    expect(field()).toHaveValue('1018,2');
+    const seen = vi.fn();
+    render(<Example initial={value} min={-5} seen={seen} />);
+    expect(field()).toHaveValue(written);
+    fireEvent.change(field(), { target: { value: `${written}1` } });
+    fireEvent.change(field(), { target: { value: written } });
     fireEvent.blur(field());
+    expect(field()).toHaveValue(written);
+    expect(seen).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });
 

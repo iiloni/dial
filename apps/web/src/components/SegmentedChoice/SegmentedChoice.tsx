@@ -35,7 +35,7 @@ export function SegmentedChoice<T extends string | number>({
 }) {
   const row = useRef<HTMLFieldSetElement>(null);
   const index = options.findIndex((option) => option.value === value);
-  const mark = useSlidingMark(row, index);
+  const mark = useSlidingMark(row, index, options.length);
   return (
     <fieldset
       ref={row}

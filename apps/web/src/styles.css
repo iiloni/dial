@@ -264,8 +264,11 @@
 
 @layer base {
   html {
-    /* A field scrolled into view clears the keyboard, and the status bar above. */
-    scroll-padding: calc(var(--safe-top) + 1rem) 0 calc(var(--keyboard) + 1rem);
+    /*
+     * What is focused or scrolled into view clears the page's header above, and the dock and the
+     * keyboard below.
+     */
+    scroll-padding: calc(var(--safe-top) + var(--header-height) + 0.5rem) 0 var(--page-bottom);
   }
 }
 

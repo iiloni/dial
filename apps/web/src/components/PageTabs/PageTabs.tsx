@@ -28,7 +28,7 @@ export function PageTabs<T extends string>({
     0,
     tabs.findIndex((tab) => tab.value === value),
   );
-  const mark = useSlidingMark(row, index);
+  const mark = useSlidingMark(row, index, tabs.length);
   const open = tabs[index];
   if (!open) return null;
 

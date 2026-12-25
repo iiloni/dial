@@ -9,14 +9,13 @@ import {
   closeDetail,
   connectDetailView,
   type Detail,
-  detailIn,
+  detailAt,
   detailKey,
   detailOpener,
   detailSearch,
   followDetail,
   openedDetail,
 } from '@/lib/detailView';
-import { tabPathOf } from '@/lib/dockState';
 import { noteFocus } from '@/lib/keepFocus';
 import { onBeforeLayoutChange } from '@/lib/layout';
 import { useShortcut } from '@/lib/shortcuts';
@@ -144,9 +143,7 @@ export function DetailHost({ layout }: { layout: Pick<DetailLayout, 'split' | 'd
 function useOpenDetailKey() {
   const key = useRouterState({
     select: ({ location }) => {
-      // Other pages' addresses have parameters of the same names that open nothing: `/brew?bag=…`
-      // is what to brew.
-      const detail = tabPathOf(location.pathname) ? detailIn(location.search) : null;
+      const detail = detailAt(location);
       return detail && detailKey(detail);
     },
   });

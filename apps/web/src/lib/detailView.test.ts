@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   closeDetail,
   connectDetailView,
+  detailAt,
   detailIn,
   detailOpener,
   followDetail,
@@ -20,6 +21,11 @@ describe('what an address opens', () => {
     expect(detailIn({ bag: 'nonsense', brew: B })).toEqual({ kind: 'brew', id: B });
     expect(detailIn({ bag: 3, view: 'gear' })).toBeNull();
     expect(validateDetail({ bag: A, brew: B, other: 1 })).toEqual({ bag: A });
+  });
+
+  it('belongs to a main page: the brew page’s `bag` is what to brew', () => {
+    expect(detailAt({ pathname: '/cellar', search: { bag: A } })).toEqual({ kind: 'bag', id: A });
+    expect(detailAt({ pathname: '/brew', search: { bag: A } })).toBeNull();
   });
 });
 

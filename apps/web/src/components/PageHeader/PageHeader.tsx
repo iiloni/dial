@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { Settings } from 'lucide-react';
 import {
   animate,
@@ -21,7 +21,7 @@ import { springs } from '@/lib/motion';
 import { usePageSurface } from '@/lib/pageSurface';
 import { remInPixels } from '@/lib/rem';
 import { pageBounceY } from '@/lib/scrollBounce';
-import { DEFAULT_SETTINGS_PATH } from '@/lib/settings';
+import { DEFAULT_SETTINGS_PATH, isSettingsPath } from '@/lib/settings';
 import { useHeaderGutterShift } from '@/lib/splitView';
 import { cn } from '@/lib/utils';
 
@@ -230,6 +230,9 @@ export function PageHeader({ title }: { title: string }) {
  * page at rest, they gain glass with the title's pill.
  */
 function HeaderToolbar({ glass }: { glass: boolean }) {
+  const inSettings = useRouterState({
+    select: ({ location }) => isSettingsPath(location.pathname),
+  });
   return (
     <div className="absolute top-1 right-3 flex h-[3.125rem] items-center gap-1 rounded-[var(--dock-radius)] p-1">
       <motion.span
@@ -246,6 +249,8 @@ function HeaderToolbar({ glass }: { glass: boolean }) {
       <Hint label="Settings" side="bottom">
         <Link
           to={DEFAULT_SETTINGS_PATH}
+          // From one of its other pages too, Back leaves Settings in one step.
+          replace={inSettings}
           aria-label="Settings"
           className={cn(
             'relative flex size-11 items-center justify-center rounded-full outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
