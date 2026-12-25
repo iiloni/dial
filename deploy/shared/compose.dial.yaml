@@ -75,7 +75,7 @@ services:
           FROM pg_replication_slots;
         SELECT format('Dial''s user can connect to %I too: see "Beside other apps" in docs/deployment.md', datname)
           FROM pg_database
-          WHERE datname NOT IN ('dial', 'postgres') AND NOT datistemplate
+          WHERE datname <> 'postgres' AND datdba <> 'dial'::regrole AND NOT datistemplate
             AND has_database_privilege('dial', datname, 'CONNECT');
         SQL
     depends_on:
