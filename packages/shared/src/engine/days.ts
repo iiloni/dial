@@ -32,13 +32,40 @@ function formatterFor(zone: string) {
   return formatter;
 }
 
-/** What a clock in the zone shows, as the milliseconds at which a clock in UTC shows it. */
-function localMs(ms: number, zone: string) {
+/** `localMs` as the calendar of the zone has it, which is slow to ask. */
+function readLocalMs(ms: number, zone: string) {
   const parts: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
   for (const { type, value } of formatterFor(zone).formatToParts(ms)) parts[type] = Number(value);
   const { year = 0, month = 1, day, hour, minute, second } = parts;
   const local = Date.UTC(year, month - 1, day, hour, minute, second);
   return local + (((ms % 1000) + 1000) % 1000);
+}
+
+/** The offset of a zone at the start of a day in UTC, by zone and day. */
+const offsets = new Map<string, number>();
+
+function offsetAt(utcDay: number, zone: string) {
+  const key = `${zone} ${utcDay}`;
+  let offset = offsets.get(key);
+  if (offset === undefined) {
+    const start = utcDay * DAY_MS;
+    offset = readLocalMs(start, zone) - start;
+    // Some years of one bar. It must not grow for good, on a server that sees many.
+    if (offsets.size >= 20_000) offsets.clear();
+    offsets.set(key, offset);
+  }
+  return offset;
+}
+
+/**
+ * What a clock in the zone shows, as the milliseconds at which a clock in UTC shows it. The ages of
+ * thousands of brews ask this, so a day that starts and ends with the same offset has it all along:
+ * no zone changes its clocks twice in a day.
+ */
+function localMs(ms: number, zone: string) {
+  const utcDay = Math.floor(ms / DAY_MS);
+  const offset = offsetAt(utcDay, zone);
+  return offset === offsetAt(utcDay + 1, zone) ? ms + offset : readLocalMs(ms, zone);
 }
 
 /**

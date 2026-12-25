@@ -38,7 +38,7 @@ describe('AppIconPicker', () => {
     expect(screen.getByRole('button', { name: 'Dev' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('img', { name: 'Dev app icon' })).toHaveAttribute(
       'src',
-      '/dev/pwa-512x512.png',
+      '/dev/icon.svg',
     );
     for (const button of screen.getAllByRole('button'))
       expect(button.querySelector('img')).toBeNull();
@@ -46,7 +46,7 @@ describe('AppIconPicker', () => {
     await waitFor(() =>
       expect(screen.getByRole('img', { name: 'Stable app icon' })).toHaveAttribute(
         'src',
-        '/pwa-512x512.png',
+        '/icon.svg',
       ),
     );
     expect(screen.getByRole('button', { name: 'Stable' })).toHaveAttribute('aria-pressed', 'true');

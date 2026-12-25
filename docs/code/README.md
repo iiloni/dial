@@ -7,6 +7,7 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 | Map | Covers |
 | --- | --- |
 | [app-shell.md](app-shell.md) | The dock, the main pages, the header, the open view, layouts and folding |
+| [bar.md](bar.md) | The Bar, what the next brew starts from, and adding caffeine from it |
 | [brew-timer.md](brew-timer.md) | The brew timer, its cues and sounds, and the wake lock |
 | [accounts.md](accounts.md) | Accounts, invites, user administration, the hidden bar and a user's own account |
 | [settings.md](settings.md) | The Settings pages, reading and changing a setting, and the app's version |

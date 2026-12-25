@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { useApplyAppIcon } from '@/lib/appIcon';
 import { useBackButton } from '@/lib/backButton';
 import { useKeyboardTracking } from '@/lib/keyboard';
+import { useLaunchImages } from '@/lib/launchImage';
 import { useLaunchScreenReady } from '@/lib/launchScreen';
 import { useSystemBarsStyle } from '@/lib/systemBars';
 import { useApplyTheme } from '@/lib/theme';
@@ -23,6 +24,7 @@ function Root() {
   useBackButton();
   useApplyTheme();
   useApplyAppIcon();
+  useLaunchImages();
   useSystemBarsStyle();
   useKeyboardTracking();
   useLaunchScreenReady(

@@ -51,7 +51,7 @@ export function AppIconPicker() {
     nativePreview?.icon === value && nativePreview.attempt === previewAttempt
       ? nativePreview
       : null;
-  const previewSrc = android ? currentPreview?.src : `${appIconBase(value)}/pwa-512x512.png`;
+  const previewSrc = android ? currentPreview?.src : `${appIconBase(value)}/icon.svg`;
   const previewFailed = android && currentPreview?.src === null;
 
   async function choose(icon: AppIcon) {
