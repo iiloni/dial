@@ -61,7 +61,7 @@ export function CaffeinePresets() {
         )
       }
     >
-      <div ref={card} tabIndex={-1} className="rounded-2xl outline-none">
+      <div ref={card} tabIndex={-1} className="outline-none">
         {presets.length > 0 ? (
           <ReorderList
             label="Presets"

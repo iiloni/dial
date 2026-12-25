@@ -128,7 +128,7 @@ function ProjectLink({ href, label, icon }: { href: string; label: string; icon:
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="rounded-2xl outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/70"
+      className="outline-none first:rounded-t-2xl last:rounded-b-2xl hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/70"
     >
       <SettingsRow icon={icon} label={label}>
         <ExternalLink className="size-4 text-muted-foreground" aria-hidden />

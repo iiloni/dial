@@ -90,7 +90,7 @@ export function AccountSessions() {
             ref={list}
             tabIndex={-1}
             aria-label="Sessions"
-            className="flex flex-col divide-y divide-foreground/[0.06] rounded-2xl outline-none"
+            className="flex flex-col divide-y divide-foreground/[0.06] outline-none"
           >
             {sessions.map((session) => {
               const name = deviceName(session.userAgent);

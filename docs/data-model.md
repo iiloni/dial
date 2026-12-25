@@ -111,7 +111,7 @@ What these tables say about brews (the 409s, cleared references and removed brew
 
 - Signup creates the account, its bar and its membership in one transaction.
 - In the first version every account has exactly one bar and every bar one member.
-- Deleting an account deletes its bar with everything in it.
+- Deleting an account deletes its bar with everything in it. The only admin cannot delete theirs.
 - Changing `timeZone` rewrites nothing. Ages, days since opening and the caffeine day are computed in the
   new zone from then on; brew snapshots stay as they were.
 
