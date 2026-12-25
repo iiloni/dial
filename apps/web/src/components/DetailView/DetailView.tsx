@@ -45,7 +45,7 @@ export function DetailView({
       <div
         className={cn(
           'flex shrink-0 items-center gap-1',
-          pane ? 'justify-between pb-3' : 'pt-3 pr-3 pb-3 pl-5',
+          pane ? 'justify-between pb-3' : ['pt-3 pr-3 pl-5', subtitle ? 'pb-1' : 'pb-3'],
         )}
       >
         {pane && (
@@ -82,7 +82,7 @@ export function DetailView({
         >
           <div className={cn('@container flex flex-col gap-5', pane ? 'pt-5 pb-8' : 'pb-2')}>
             {(pane || subtitle) && (
-              <div className={cn('flex flex-col gap-1', !pane && '-mt-3')}>
+              <div className="flex flex-col gap-1">
                 {pane && (
                   <h2
                     id={DETAIL_TITLE_ID}
