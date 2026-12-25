@@ -56,6 +56,13 @@ it('waits a moment, and no longer, for what a bar may have none of', () => {
   expect(isAwaited()).toBe(false);
 });
 
+it('does not wait for a Burr & Zero Log, which most bars have none of', () => {
+  kinds.bags.rows = [facts];
+  for (const kind of [kinds.brewers, kinds.grinders]) kind.rows = [{ id: 'gear' }];
+  Object.assign(kinds.brews, { isLoading: false });
+  expect(open().isAwaited()).toBe(false);
+});
+
 it('waits for nothing without a connection', () => {
   updateSyncStatus({ offline: true });
   expect(open().isAwaited()).toBe(false);

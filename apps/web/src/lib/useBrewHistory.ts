@@ -33,20 +33,20 @@ export function useBrewHistory() {
   const { brews, isLoading: brewsLoading } = useBrews();
   const { brewers, isLoading: brewersLoading } = useBrewers();
   const { grinders, isLoading: grindersLoading } = useGrinders();
-  const { events, isLoading: eventsLoading } = useBurrZeroLog();
+  const { events } = useBurrZeroLog();
   const history = useMemo(
     () => brewHistory({ brews, bags: bags.map(historyBag), grinders, events, zone }),
     [brews, bags, grinders, events, zone],
   );
   // Each kind can come after the others, and without one of them the page would say what is not so:
-  // that the bar is empty, that there is no history, or a grind from before the zero was adjusted.
+  // that the bar is empty, or that there is no history. The Burr & Zero Log is not waited for: most
+  // bars have none, and would all start later for it. A grind it changes is right a moment later.
   const bagsAwaited = useAwaitingSync(cellarLoading, bags.length);
   const brewersAwaited = useAwaitingSync(brewersLoading, brewers.length);
   const grindersAwaited = useAwaitingSync(grindersLoading, grinders.length);
-  const eventsAwaited = useAwaitingSync(eventsLoading, events.length);
   const brewsAwaited = useAwaitingSync(brewsLoading, brews.length);
   const isNeeded = bagsAwaited || brewersAwaited;
-  const isRestAwaited = useGrace(!isNeeded && (grindersAwaited || eventsAwaited || brewsAwaited));
+  const isRestAwaited = useGrace(!isNeeded && (grindersAwaited || brewsAwaited));
   return {
     bags,
     zone,
