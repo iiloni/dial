@@ -1,3 +1,4 @@
+import type { Bag, Coffee } from '@dial/shared';
 import type { BagDraft } from '@/components/BagForm/bagDraft';
 import type { CoffeeDraft } from '@/components/CoffeeForm/coffeeDraft';
 import { haptics } from './haptics';
@@ -10,8 +11,8 @@ import { createStore } from './store';
 export type CellarSheet =
   /** Without a coffee, it is picked or made first. A draft is one that was closed unsaved. */
   | { kind: 'newBag'; coffeeId?: string; draft?: NewBagDraft }
-  | { kind: 'editBag'; id: string; draft?: BagDraft }
-  | { kind: 'editCoffee'; id: string; draft?: CoffeeDraft }
+  | { kind: 'editBag'; id: string; kept?: Kept<BagDraft, Bag> }
+  | { kind: 'editCoffee'; id: string; kept?: Kept<CoffeeDraft, Coffee> }
   | { kind: 'adjust'; id: string }
   | { kind: 'freeze'; id: string }
   /** The next two are about a portion, by its own id. */
@@ -21,6 +22,9 @@ export type CellarSheet =
   | { kind: 'finish'; id: string }
   | { kind: 'deleteBag'; id: string }
   | { kind: 'deleteCoffee'; id: string };
+
+/** A form that was closed unsaved, with the row it was about as it was when it opened. */
+export type Kept<Draft, Row> = { draft: Draft; before: Row };
 
 export type NewBagDraft = {
   /** One of the bar's, a new one, or null while neither is picked. */

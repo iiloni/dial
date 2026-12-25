@@ -3,6 +3,8 @@ import { toast } from 'sonner';
 import { haptics } from './haptics';
 import { holdUpdateReload } from './useUpdateReloadBlocked';
 
+const DISCARDED = 'discarded-draft';
+
 /**
  * What a form in a sheet holds. While it differs from what it started as, an update does not reload
  * the app. Closing the form then does not ask: `discard` says that it is gone, with Undo, which
@@ -13,6 +15,10 @@ export function useDraft<T extends object>(start: T, restored?: T) {
   const [draft, setDraft] = useState(restored ?? start);
   const isChanged = JSON.stringify(draft) !== JSON.stringify(first);
   const [done, setDone] = useState(false);
+  // Only the last form that was closed can come back: its Undo would take the place of this one.
+  useEffect(() => {
+    toast.dismiss(DISCARDED);
+  }, []);
   useEffect(() => (isChanged && !done ? holdUpdateReload() : undefined), [isChanged, done]);
   return {
     draft,
@@ -23,7 +29,7 @@ export function useDraft<T extends object>(start: T, restored?: T) {
       setDone(true);
       if (!isChanged) return;
       toast(said, {
-        id: 'discarded-draft',
+        id: DISCARDED,
         duration: 8000,
         action: {
           label: 'Undo',

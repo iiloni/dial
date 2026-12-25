@@ -53,7 +53,7 @@ function Held({ sheet, wanted }: { sheet: CellarSheet; wanted: boolean }) {
     return <NewBagSheet {...props} coffeeId={sheet.coffeeId} restored={sheet.draft} />;
   if (coffee) {
     if (sheet.kind === 'editCoffee')
-      return <EditCoffeeSheet {...props} coffee={coffee} restored={sheet.draft} />;
+      return <EditCoffeeSheet {...props} coffee={coffee} restored={sheet.kept} />;
     return (
       <ConfirmDialog
         {...confirm}
@@ -69,7 +69,7 @@ function Held({ sheet, wanted }: { sheet: CellarSheet; wanted: boolean }) {
   const { bag, frozen } = facts;
   switch (sheet.kind) {
     case 'editBag':
-      return <EditBagSheet {...props} bag={bag} restored={sheet.draft} />;
+      return <EditBagSheet {...props} facts={facts} restored={sheet.kept} />;
     case 'adjust':
       return <AdjustSheet {...props} facts={facts} />;
     case 'freeze':

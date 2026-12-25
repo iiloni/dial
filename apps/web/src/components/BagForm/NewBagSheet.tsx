@@ -67,6 +67,8 @@ export function NewBagSheet({
     coffee: isNew ? coffeeErrors(draft.coffee) : {},
   };
 
+  /** What the draft's weight and price came from, also while another coffee is being picked. */
+  const usualOf = useRef(draft.coffeeId ?? '');
   const body = useRef<HTMLFormElement>(null);
   // Each step starts at its top, and a new coffee at its name.
   // biome-ignore lint/correctness/useExhaustiveDependencies: Runs as the step changes.
@@ -79,7 +81,8 @@ export function NewBagSheet({
   function pick(id: string | 'new', name = '') {
     // What was set by hand stays, and the rest follows the coffee.
     const usual = newBagDraft(currency, today, last.get(id));
-    const before = newBagDraft(currency, today, last.get(draft.coffeeId ?? ''));
+    const before = newBagDraft(currency, today, last.get(usualOf.current));
+    usualOf.current = id;
     change({
       coffeeId: id,
       ...(id === 'new' && name && { coffee: { ...draft.coffee, name } }),

@@ -71,15 +71,15 @@ export function bagValues(draft: BagDraft) {
 
 /**
  * What a draft changes of the bag it was made from, or null for nothing. While none of its beans
- * have been used, correcting what the bag came with corrects what is left too.
+ * have been used, correcting what the bag came with corrects what is left too: `isUnused` is of the
+ * bag as it is by now.
  */
-export function bagChanges(draft: BagDraft, bag: Bag) {
+export function bagChanges(draft: BagDraft, bag: Bag, isUnused: boolean) {
   const values = updateBagSchema.parse(bagValues(draft));
   // The currency alone says nothing without a price.
   if (values.priceCents === null && bag.priceCents === null) values.currency = bag.currency;
   const changes = changedValues(values, bag, [['priceCents', 'currency']]);
   const { initialWeightGrams } = changes ?? {};
-  const unused = bag.remainingWeightGrams === bag.initialWeightGrams;
-  if (!changes || initialWeightGrams === undefined || !unused) return changes;
+  if (!changes || initialWeightGrams === undefined || !isUnused) return changes;
   return { ...changes, remainingWeightGrams: initialWeightGrams };
 }

@@ -2,7 +2,7 @@ import type { Coffee } from '@dial/shared';
 import { useId, useState } from 'react';
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import { FormActions } from '@/components/FormParts/FormParts';
-import { cellarSheet } from '@/lib/cellarSheets';
+import { cellarSheet, type Kept } from '@/lib/cellarSheets';
 import { updateCoffee } from '@/lib/coffees';
 import { haptics } from '@/lib/haptics';
 import { useDraft } from '@/lib/useDraft';
@@ -18,19 +18,19 @@ export function EditCoffeeSheet({
 }: {
   open: boolean;
   coffee: Coffee;
-  restored?: CoffeeDraft;
+  restored?: Kept<CoffeeDraft, Coffee>;
   onClose: () => void;
 }) {
   const form = useId();
   const [tried, setTried] = useState(false);
   // As it was when the form opened, so that only what is changed here is sent.
-  const [before] = useState(coffee);
-  const { draft, change, finish, discard } = useDraft(coffeeDraftOf(before), restored);
+  const [before] = useState(restored?.before ?? coffee);
+  const { draft, change, finish, discard } = useDraft(coffeeDraftOf(before), restored?.draft);
   const errors = coffeeErrors(draft);
 
   function close() {
     discard(`Discarded the changes to ${before.name}`, (kept) =>
-      cellarSheet.set({ kind: 'editCoffee', id: coffee.id, draft: kept }),
+      cellarSheet.set({ kind: 'editCoffee', id: coffee.id, kept: { draft: kept, before } }),
     );
     onClose();
   }

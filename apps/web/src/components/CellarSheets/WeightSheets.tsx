@@ -23,7 +23,7 @@ type Props = { open: boolean; facts: BagFacts; onClose: () => void };
 
 /**
  * The frame of a sheet about grams: what it does to the bag is in words before it is done, and the
- * one button says it again.
+ * one button says it again. Both stay in sight on a short screen.
  */
 function GramsSheet({
   open,
@@ -49,30 +49,30 @@ function GramsSheet({
       onOpenChange={(next) => !next && onClose()}
       title={title}
       footer={
-        <Button
-          className="h-14 w-full rounded-2xl text-base tabular-nums"
-          disabled={after === null}
-          onClick={() => {
-            onClose();
-            onAction();
-          }}
-        >
-          {action}
-        </Button>
+        <div className="flex flex-col gap-3">
+          <p aria-live="polite" className="text-center text-muted-foreground text-sm tabular-nums">
+            {after === null ? (
+              'Set a weight first.'
+            ) : (
+              <>
+                Leaves <span className="font-semibold text-foreground">{after}</span>
+              </>
+            )}
+          </p>
+          <Button
+            className="h-14 w-full rounded-2xl text-base tabular-nums"
+            disabled={after === null}
+            onClick={() => {
+              onClose();
+              onAction();
+            }}
+          >
+            {action}
+          </Button>
+        </div>
       }
     >
-      <div className="flex flex-col gap-4 pb-1">
-        {children}
-        <p aria-live="polite" className="text-center text-muted-foreground text-sm tabular-nums">
-          {after === null ? (
-            'Set a weight first.'
-          ) : (
-            <>
-              Leaves <span className="font-semibold text-foreground">{after}</span>
-            </>
-          )}
-        </p>
-      </div>
+      <div className="flex flex-col gap-4 pb-1">{children}</div>
     </BottomSheet>
   );
 }
@@ -152,8 +152,10 @@ export function AdjustSheet({ open, facts, onClose }: Props) {
 /** Puts what is on the counter in the freezer, or some of it. */
 export function FreezeSheet({ open, facts, onClose }: Props) {
   const { bag, open: portions, frozen } = facts;
-  const [most] = useState(bag.remainingWeightGrams);
-  const [grams, setGrams] = useState(most);
+  const [part, setPart] = useState<number | null>(null);
+  // All of it is all there is by now: an Undo or another device can change that meanwhile.
+  const most = bag.remainingWeightGrams;
+  const grams = part === null ? most : Math.min(part, most);
   const [note, setNote] = useState('');
   const after = freezeFromCounter(bag, portions, grams);
   return (
@@ -166,10 +168,9 @@ export function FreezeSheet({ open, facts, onClose }: Props) {
         beansText(after.bag.remainingWeightGrams, roundTo(frozen + after.portion.weightGrams, 1))
       }
       action={`Freeze ${gramsText(grams)}`}
-      // All of it is all there is by then, also when another device has just brewed some.
       onAction={() => freeze(bag.id, grams >= most ? undefined : grams, note)}
     >
-      <Share label="To freeze" most={most} value={grams} onChange={setGrams} />
+      <Share label="To freeze" most={most} value={grams} onChange={setPart} />
       <Field label="Note">
         {(ids) => (
           <Input
@@ -255,15 +256,16 @@ export function PortionSheet({
   function submit() {
     onClose();
     const now = Date.now();
+    // Where the beans are is as it is by now: a date corrects when, and moves nothing.
     const frozenAt =
-      frozen === dates.frozen ? before.frozenAt : onDate(before.frozenAt, frozen, zone, now);
+      frozen === dates.frozen ? portion.frozenAt : onDate(portion.frozenAt, frozen, zone, now);
     const out =
-      before.thawedAt && thawed && thawed !== dates.thawed
-        ? onDate(before.thawedAt, thawed, zone, now)
-        : before.thawedAt;
+      portion.thawedAt && thawed && thawed !== dates.thawed
+        ? onDate(portion.thawedAt, thawed, zone, now)
+        : portion.thawedAt;
     // Both on one day can come out the wrong way round.
     const thawedAt = out !== null && out < frozenAt ? frozenAt : out;
-    const moved = frozenAt !== before.frozenAt || thawedAt !== before.thawedAt;
+    const moved = frozenAt !== portion.frozenAt || thawedAt !== portion.thawedAt;
     const renamed = note.trim() !== (before.note ?? '');
     if (!moved && !renamed) return;
     updatePortion(portion.id, { ...(moved && { frozenAt, thawedAt }), ...(renamed && { note }) });
@@ -291,9 +293,9 @@ export function PortionSheet({
           value={frozen}
           onChange={(date) => date && setFrozen(date)}
           today={today}
-          max={thawed ?? today}
+          max={(portion.thawedAt && thawed) ?? today}
         />
-        {thawed && (
+        {portion.thawedAt && thawed && (
           <DateField
             required
             label="Thawed on"

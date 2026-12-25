@@ -125,13 +125,14 @@ export function finishNow(id: string) {
   });
 }
 
-/** Brings a finished bag back as it was. */
+/**
+ * Brings a finished bag back as it was. There is no Undo: it would have to say when the bag was
+ * finished, which only the server does. Finishing it again is as far away.
+ */
 export function reopenBag(id: string) {
   updateBag(id, { finished: false });
   haptics.success();
-  offerUndo(id, `Reopened ${nameOf(id)}: ${whatIsLeft(id)}`, () => {
-    if (bags.has(id)) updateBag(id, { finished: true });
-  });
+  toast(`Reopened ${nameOf(id)}: ${whatIsLeft(id)}`, { id: `cellar-${id}`, action: undefined });
 }
 
 /** Adds a bag, and its coffee before it where that is new. */

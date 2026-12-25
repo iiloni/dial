@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Beans } from '@/components/Beans/Beans';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { addBag } from '@/lib/bags';
+import { adjustWeight, thaw } from '@/lib/bagActions';
+import { addBag, freezeBag, updateBag } from '@/lib/bags';
 import { cellarSheet, openCellarSheet } from '@/lib/cellarSheets';
 import { addCoffee } from '@/lib/coffees';
 import { write } from '@/lib/collections';
@@ -183,4 +184,98 @@ it('searches and filters the list, and remembers the filters', async () => {
   expect(Object.keys(localStorage)).toContain('dial-cellar-filters:');
   press('Clear');
   await waitFor(() => expect(names()).toEqual(['Kenya', 'Brazil']));
+});
+
+describe('what changed while a sheet was open', () => {
+  /** The Undo of the last toast. It can be pressed over an open sheet. */
+  const undoOf = (say: () => void) => {
+    act(say);
+    return toast.mock.lastCall?.[1].action.onClick as () => void;
+  };
+
+  it('starts another coffee like its own last bag, not like the one picked first', async () => {
+    seed('Kenya');
+    seed('Brazil', { initialWeightGrams: 250, priceCents: 1600 });
+    press('New bag');
+    await dialog('Which coffee?');
+    const pick = (name: RegExp) =>
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+    pick(/^Kenya/);
+    expect(screen.getByRole('textbox', { name: 'Price' })).toHaveValue('29.00');
+    press('Change coffee');
+    pick(/^Brazil/);
+    expect(screen.getByRole('textbox', { name: 'Price' })).toHaveValue('16.00');
+    expect(button('Add 250 g')).toBeVisible();
+
+    // What was typed stays, whichever coffee it is.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Price' }), { target: { value: '12' } });
+    press('Change coffee');
+    pick(/^Kenya/);
+    expect(screen.getByRole('textbox', { name: 'Price' })).toHaveValue('12');
+    expect(button('Add 1,000 g')).toBeVisible();
+  });
+
+  it('freezes what its button says', async () => {
+    const id = seed();
+    const undoAdjust = undoOf(() => adjustWeight(id, 100));
+    act(() => openCellarSheet({ kind: 'freeze', id }));
+    await dialog('Freeze');
+    expect(button('Freeze 100 g')).toBeVisible();
+    act(undoAdjust);
+    press('Freeze 1,000 g');
+    expect(bags.get(id)?.remainingWeightGrams).toBe(0);
+  });
+
+  it('corrects the weight of a bag without putting frozen beans on the counter', async () => {
+    const id = seed();
+    act(() => openCellarSheet({ kind: 'editBag', id }));
+    const weight = within(await dialog('Edit bag')).getByRole('spinbutton', { name: 'Weight, g' });
+    act(() => {
+      freezeBag(id);
+    });
+    fireEvent.change(weight, { target: { value: '900' } });
+    fireEvent.blur(weight);
+    press('Save');
+    expect(bags.get(id)).toMatchObject({ initialWeightGrams: 900, remainingWeightGrams: 0 });
+  });
+
+  it('corrects a date without thawing what went back into the freezer', async () => {
+    const id = seed();
+    const portion = freezeBag(id, { weightGrams: 100 }) as string;
+    const undoThaw = undoOf(() => thaw(portion));
+    act(() => openCellarSheet({ kind: 'editPortion', id: portion }));
+    const sheet = within(await dialog('100 g thawed'));
+    act(undoThaw);
+    fireEvent.click(sheet.getByRole('button', { name: /^Frozen on/ }));
+    fireEvent.click(sheet.getByRole('button', { name: 'Previous month' }));
+    fireEvent.click(document.querySelector('[data-date$="-15"]') as Element);
+    press('Save');
+    expect(freezeIntervals.get(portion)?.thawedAt).toBeNull();
+    expect(freezeIntervals.get(portion)?.frozenAt).toMatch(/-1[456]T/);
+    expect(bags.get(id)?.remainingWeightGrams).toBe(900);
+  });
+
+  it('sends only what was typed in a form that comes back', async () => {
+    const id = seed('Kenya', { openedDate: null });
+    act(() => openCellarSheet({ kind: 'editBag', id }));
+    const notes = within(await dialog('Edit bag')).getByRole('textbox', { name: 'Notes' });
+    fireEvent.change(notes, { target: { value: 'A gift' } });
+    press('Cancel');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => {
+      updateBag(id, { openedDate: '2026-12-20' });
+    });
+    undo();
+    await dialog('Edit bag');
+    press('Save');
+    expect(bags.get(id)).toMatchObject({ notes: 'A gift', openedDate: '2026-12-20' });
+  });
+
+  it('takes the Undo of a closed form away once another one opens', async () => {
+    const id = seed();
+    toast.dismiss.mockClear();
+    act(() => openCellarSheet({ kind: 'editBag', id }));
+    await dialog('Edit bag');
+    expect(toast.dismiss).toHaveBeenCalledWith('discarded-draft');
+  });
 });

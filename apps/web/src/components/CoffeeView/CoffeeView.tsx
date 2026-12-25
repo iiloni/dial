@@ -27,7 +27,7 @@ function caffeineText({ caffeineClass, customCaffeineFraction }: Coffee) {
 
 /** An open coffee (docs/spec.md, "Beans"): its bags, and all that is known of it. */
 export default function CoffeeView({ id }: DetailViewProps) {
-  const { coffees, bags, zone, isAwaited } = useCellar();
+  const { coffees, bags, zone, isRowAwaited } = useCellar();
   const today = useToday();
   const coffee = useOpenRow(
     id,
@@ -37,7 +37,7 @@ export default function CoffeeView({ id }: DetailViewProps) {
     () => bags.filter(({ bag }) => bag.coffeeId === id).sort(compareBags),
     [bags, id],
   );
-  if (!coffee) return isAwaited ? null : <MissingDetail kind="coffee" />;
+  if (!coffee) return isRowAwaited ? null : <MissingDetail kind="coffee" />;
   const { start, end, own: ownPeak } = peakDays(coffee);
   const archived = coffee.archivedAt !== null;
   return (

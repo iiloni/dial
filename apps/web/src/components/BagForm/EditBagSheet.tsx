@@ -3,8 +3,9 @@ import { useId, useState } from 'react';
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import { DateField } from '@/components/DateField/DateField';
 import { FormActions } from '@/components/FormParts/FormParts';
+import type { BagFacts } from '@/lib/bagFacts';
 import { updateBag } from '@/lib/bags';
-import { cellarSheet } from '@/lib/cellarSheets';
+import { cellarSheet, type Kept } from '@/lib/cellarSheets';
 import { gramsText } from '@/lib/cellarText';
 import { haptics } from '@/lib/haptics';
 import { useToday } from '@/lib/useCellar';
@@ -16,13 +17,13 @@ import { type BagDraft, bagChanges, bagDraftOf, bagErrors } from './bagDraft';
 /** Corrects what a bag came with. What is left in it is Adjust weight's. */
 export function EditBagSheet({
   open,
-  bag,
+  facts: { bag, frozen },
   restored,
   onClose,
 }: {
   open: boolean;
-  bag: Bag;
-  restored?: BagDraft;
+  facts: BagFacts;
+  restored?: Kept<BagDraft, Bag>;
   onClose: () => void;
 }) {
   const form = useId();
@@ -30,14 +31,17 @@ export function EditBagSheet({
   const today = useToday();
   const [tried, setTried] = useState(false);
   // As it was when the form opened, so that only what is changed here is sent.
-  const [before] = useState(bag);
-  const { draft, change, finish, discard } = useDraft(bagDraftOf(before, currency), restored);
+  const [before] = useState(restored?.before ?? bag);
+  const { draft, change, finish, discard } = useDraft(
+    bagDraftOf(before, currency),
+    restored?.draft,
+  );
   const errors = bagErrors(draft);
-  const used = bag.remainingWeightGrams !== bag.initialWeightGrams;
+  const isUnused = frozen === 0 && bag.remainingWeightGrams === bag.initialWeightGrams;
 
   function close() {
     discard('Discarded the changes', (kept) =>
-      cellarSheet.set({ kind: 'editBag', id: bag.id, draft: kept }),
+      cellarSheet.set({ kind: 'editBag', id: bag.id, kept: { draft: kept, before } }),
     );
     onClose();
   }
@@ -50,7 +54,7 @@ export function EditBagSheet({
     }
     finish();
     onClose();
-    const changes = bagChanges(draft, before);
+    const changes = bagChanges(draft, before, isUnused);
     if (!changes) return;
     updateBag(bag.id, changes);
     haptics.success();
@@ -78,9 +82,9 @@ export function EditBagSheet({
           today={today}
           errors={tried ? errors : {}}
           weightHint={
-            used
-              ? `What it came with. The ${gramsText(bag.remainingWeightGrams)} on the counter stay.`
-              : 'What it came with.'
+            isUnused
+              ? 'What it came with.'
+              : `What it came with. The ${gramsText(bag.remainingWeightGrams)} on the counter stay.`
           }
         />
         <DateField

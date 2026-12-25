@@ -12,7 +12,7 @@ export function DetailRows({
   title: string;
   rows: readonly (readonly [name: string, value: ReactNode])[];
 }) {
-  const known = rows.filter(([, value]) => value !== null && value !== undefined && value !== '');
+  const known = rows.filter(([, value]) => value === 0 || Boolean(value));
   if (known.length === 0) return null;
   return (
     <SectionCard title={title} flush>

@@ -28,9 +28,9 @@ it('starts a new bag like the last one, but for its dates', () => {
 
 it('sends only what was changed', () => {
   const draft = bagDraftOf(bag, 'EUR');
-  expect(bagChanges(draft, bag)).toBeNull();
-  expect(bagChanges({ ...draft, notes: ' Gift ' }, bag)).toEqual({ notes: 'Gift' });
-  expect(bagChanges({ ...draft, price: '30' }, bag)).toEqual({
+  expect(bagChanges(draft, bag, true)).toBeNull();
+  expect(bagChanges({ ...draft, notes: ' Gift ' }, bag, true)).toEqual({ notes: 'Gift' });
+  expect(bagChanges({ ...draft, price: '30' }, bag, true)).toEqual({
     priceCents: 3000,
     currency: 'USD',
   });
@@ -38,8 +38,11 @@ it('sends only what was changed', () => {
 
 it('corrects what is left with what it came with, until some was used', () => {
   const draft = { ...bagDraftOf(bag, 'USD'), weightGrams: 900 };
-  expect(bagChanges(draft, bag)).toEqual({ initialWeightGrams: 900, remainingWeightGrams: 900 });
-  expect(bagChanges(draft, { ...bag, remainingWeightGrams: 800 })).toEqual({
+  expect(bagChanges(draft, bag, true)).toEqual({
+    initialWeightGrams: 900,
+    remainingWeightGrams: 900,
+  });
+  expect(bagChanges(draft, bag, false)).toEqual({
     initialWeightGrams: 900,
   });
 });
@@ -48,8 +51,8 @@ it('gives a bag without a price the currency new bags have, once it gets one', (
   const free = { ...bag, priceCents: null };
   const draft = bagDraftOf(free, 'EUR');
   expect(draft.currency).toBe('EUR');
-  expect(bagChanges(draft, free)).toBeNull();
-  expect(bagChanges({ ...draft, price: '12,5' }, free)).toEqual({
+  expect(bagChanges(draft, free, true)).toBeNull();
+  expect(bagChanges({ ...draft, price: '12,5' }, free, true)).toEqual({
     priceCents: 1250,
     currency: 'EUR',
   });

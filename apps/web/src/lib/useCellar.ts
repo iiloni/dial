@@ -51,5 +51,7 @@ export function useCellar() {
     isLoading,
     /** Whether to hold off saying that there is nothing. */
     isAwaited: useAwaitingSync(isLoading, coffees.length),
+    /** The same for one row, which can come after the others. */
+    isRowAwaited: useAwaitingSync(isLoading, 0),
   };
 }

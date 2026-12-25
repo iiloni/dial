@@ -40,13 +40,13 @@ type Shown = { facts: BagFacts; zone: string; today: string };
 
 /** An open bag (docs/spec.md, "Beans"): what is left, what can be done with it, and its story. */
 export default function BagView({ id }: DetailViewProps) {
-  const { bags, zone, isAwaited } = useCellar();
+  const { bags, zone, isRowAwaited } = useCellar();
   const today = useToday();
   const facts = useOpenRow(
     id,
     bags.find(({ bag }) => bag.id === id),
   );
-  if (!facts) return isAwaited ? null : <MissingDetail kind="bag" />;
+  if (!facts) return isRowAwaited ? null : <MissingDetail kind="bag" />;
   const { bag, coffee } = facts;
   const shown = { facts, zone, today };
   const date = (value: string | null) =>

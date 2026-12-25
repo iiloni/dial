@@ -117,6 +117,7 @@ describe('what a tap does and says, and its Undo', () => {
     expect(beans(id)[2]).toBe('resting');
     actions.finishBag(id);
     actions.reopenBag(id);
+    expect(said()).toBe('Reopened Kenya: 250 g');
     expect(beans(id)[2]).toBe('resting');
   });
 

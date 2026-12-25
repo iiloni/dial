@@ -58,7 +58,7 @@ asked. The gear has no screens yet.
 | --- | --- |
 | `lib/useCellar.ts`, `lib/bagFacts.ts` | Every bag with what follows from its rows: its age, its badge and what is frozen (`BagFacts`). Read bags here on any page |
 | `lib/cellarView.ts`, `lib/cellarFilters.ts`, `lib/searchText.ts` | The order of the list, its filters and its search. The filters stay on the device for each account |
-| `lib/bagActions.ts` | What one tap does, with its toast and Undo: open, adjust, freeze, thaw, finish, reopen, add, archive |
+| `lib/bagActions.ts` | What one tap does, with its toast and Undo: open, adjust, freeze, thaw, finish, add, archive. Reopen has no Undo |
 | `lib/cellarSheets.ts`, `components/CellarSheets` | `openCellarSheet({ kind, … })` opens a form or a question from any page. The shell draws it once, so a fold keeps what is typed |
 | `components/BagForm`, `components/CoffeeForm` | The forms. A `…Draft.ts` beside each turns a row into a draft, and a draft into only what was changed |
 | `lib/useDraft.ts` | A form's draft. Closing a changed form does not ask: a toast has Undo, which opens it again as it was |
