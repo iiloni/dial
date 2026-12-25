@@ -48,6 +48,13 @@ async function advise(page: Page) {
   }).toPass();
 }
 
+/** The list has every account that the tests made, which takes too long to measure. */
+async function findOne(page: Page) {
+  await page.getByRole('searchbox', { name: 'Search users' }).fill('user@example.com');
+  await expect(page.getByText('user@example.com', { exact: true })).toBeVisible();
+  await expect(page.getByText('admin@example.com', { exact: true })).toHaveCount(0);
+}
+
 const grinderOf = ({ grinderId }: Bar) => `/cellar?view=gear&grinder=${grinderId}`;
 
 const PAGES: Audited[] = [
@@ -87,7 +94,7 @@ const PAGES: Audited[] = [
   { name: 'Settings, Appearance', path: '/settings/appearance' },
   { name: 'Settings, Account', path: '/settings/account' },
   { name: 'Settings, Update', path: '/settings/update' },
-  { name: 'Settings, Users', path: '/settings/admin/users', as: 'admin' },
+  { name: 'Settings, Users', path: '/settings/admin/users', open: findOne, as: 'admin' },
   { name: 'Settings, Backups', path: '/settings/admin/backups', as: 'admin' },
 ];
 
@@ -113,6 +120,11 @@ async function prepare(page: Page, { path, as, open }: Audited) {
   } else if (as === 'new' || as === 'empty') {
     const mode = as === 'new' ? null : 'guided';
     await openAs(page, await createAccount(page.request, undefined, mode), address);
+    // Firefox can crash when a page that is still starting is loaded again.
+    await expect(page.locator('[data-page-header]').first()).toBeAttached({
+      timeout: APP_LOAD_TIMEOUT,
+    });
+    await page.waitForLoadState('networkidle').catch(() => {});
   } else {
     const bar = await openBar(page, [
       { name: 'Kenya', pulled: 4.3 },

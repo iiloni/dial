@@ -129,17 +129,7 @@ describe('the neutrals', () => {
     for (const [name, surface] of Object.entries(surfaces(scheme)))
       for (const token of ['foreground', 'muted-foreground', 'destructive']) {
         const measured = contrast(color(token, scheme), surface);
-        // The documented exception, for which small muted text stays off these two.
-        const short =
-          /secondary|accent/.test(name) && scheme === 'light' && token === 'muted-foreground';
-        expect(measured, `${token} on ${name}`).toBeGreaterThanOrEqual(short ? 4 : 4.5);
+        expect(measured, `${token} on ${name}`).toBeGreaterThanOrEqual(4.5);
       }
-  });
-
-  it('names what muted text falls short on', () => {
-    const muted = color('muted-foreground', 'light');
-    const [promised = 0] = numbers(branding.slice(branding.indexOf('`--muted-foreground` has')));
-    for (const surface of ['secondary', 'accent'])
-      expect(contrast(muted, color(surface, 'light'))).toBeCloseTo(promised, 2);
   });
 });

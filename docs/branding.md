@@ -66,8 +66,9 @@ stable build has nothing to choose (`lib/appIconChannels.ts`). The choice is the
 ## Neutrals, type and motion
 
 Taken from the siblings' `styles.css` unchanged: `--background`, `--foreground`, `--card`, `--popover`, `--secondary`,
-`--muted-foreground`, `--accent`, `--border`, the glass tokens, the radii and the safe-area variables. `--destructive` is a little
-darker in light than theirs, `oklch(0.52 0.19 27)`: theirs has 4.21:1 on a row of Settings, where "Sign out" is.
+`--muted-foreground`, `--accent`, `--border`, the glass tokens, the radii and the safe-area variables. Two are a little
+darker in light than theirs, which fall short on a row of Settings: `--destructive`, `oklch(0.52 0.19 27)`, where theirs has
+4.21:1, and `--muted-foreground`, `oklch(0.51 0.014 70)`, where theirs has 4.46:1.
 
 | Token | Light | Dark |
 | --- | --- | --- |
@@ -139,6 +140,5 @@ the word "over".
 - Bar controls are at least 44 px, and the logger's steppers and timer buttons at least 56 px **(default)**.
 - Text needs 4.5:1 against every surface it sits on, and controls and chart marks 3:1. A new color has to be measured in both schemes, glass
   as it is painted.
-- `--muted-foreground` has 4.49:1 on `--secondary` and `--accent` in light, just short, so small muted text goes on the page, a card or
-  glass.
+- A tint on a tint is too dark for muted text: a chip on a row of Settings has an outline instead.
 - Meaning never rests on color alone: a word or a shape goes with it.
