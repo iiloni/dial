@@ -6,7 +6,7 @@ import type { Page } from './fixtures';
  * this rewrites the page's styles: the root's font size is larger, and all but the font sizes are
  * divided by as much. Call it before the page loads.
  *
- * It is close, not exact. What is measured on an emulator counts.
+ * It is close, not exact. What an emulator shows counts.
  */
 export async function zoomText(page: Page, zoom: number) {
   await page.addInitScript((zoom) => {
@@ -23,6 +23,8 @@ export async function zoomText(page: Page, zoom: number) {
           const [, name = '', value = ''] = declaration.match(/^\s*([\w-]+)\s*:([\s\S]*)$/) ?? [];
           if (name === 'font-size') {
             if (/^\s*[\d.]+(em|%)|inherit|smaller|larger/.test(value)) return declaration;
+            // A chart's label, which grows by itself: Android enlarges no text inside an SVG.
+            if (/\*\s*var\(--text-zoom\)\s*\)$/.test(value)) return `${name}:${shrink(value)}`;
             return `${name}:calc((${shrink(value)}) * ${zoom})`;
           }
           // Such as `leading-6`. A line height without a unit follows the font size by itself.

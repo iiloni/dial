@@ -71,7 +71,9 @@ inputs, and dev has none. CI compiles and unit-tests the debug builds of all thr
 - **Font size.** The system's enlarges the text alone, as in Catch, Throw and Bounce: it is the WebView's text zoom, which
   `MainActivity` sets again when it changes, since the activity lives on. Every length stays as it is, a `rem` too, where a
   browser's own font size setting enlarges both. What has to fit its text goes by `--text-zoom` in styles and `pageMeasure`
-  in script (`lib/layout.ts`). `zoomText` (`e2e/textZoom.ts`) does nearly the same in Chromium.
+  in script (`lib/layout.ts`). Text inside an SVG is the exception: the WebView draws it at its own size, whatever its
+  computed style says, so a chart's labels grow by `chart-label`. `zoomText` (`e2e/textZoom.ts`) does nearly the same in
+  Chromium.
 - **Keyboard and bars.** The WebView draws edge to edge and is never resized for the keyboard. `KeyboardInsets` reports the
   insets, as `--keyboard` and the `--safe-*` tokens.
 - **Back.** Closes what was opened last, then goes where the dock's Back goes, and from a main page leaves the app open in

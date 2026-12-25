@@ -272,6 +272,11 @@
   }
 }
 
+/* A label in a chart. Android enlarges no text inside an SVG, so it grows here (docs/android.md, "Font size"). */
+@utility chart-label {
+  font-size: calc(0.6875rem * var(--text-zoom));
+}
+
 /*
  * The chosen segment's pill. Light mode lifts it off its track with a shadow; dark
  * mode, where a shadow does not show, with a lighter fill.

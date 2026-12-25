@@ -206,7 +206,7 @@ const Drawing = memo(function Drawing({
             textAnchor="end"
             strokeWidth={4}
             paintOrder="stroke"
-            className="fill-foreground stroke-card font-medium text-[0.6875rem]"
+            className="fill-foreground stroke-card font-medium chart-label"
           >
             {baselineText(baseline, swaps, { zone, today })}
           </text>

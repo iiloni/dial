@@ -192,7 +192,7 @@ export function CaffeineCurve({
                   : nowLabel.from
               }
               y={line * (isCrowded ? 1.8 : 0.8)}
-              className="fill-foreground font-medium text-[0.6875rem]"
+              className="fill-foreground font-medium chart-label"
             >
               Now
             </text>
