@@ -1,8 +1,16 @@
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import type * as React from 'react';
+import { useBackHandler } from '@/lib/backButton';
 import { cn } from '@/lib/utils';
 
-function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
+/** Its owner says whether it is `open`, or Android's Back could not close it. */
+function Popover(
+  props: React.ComponentProps<typeof PopoverPrimitive.Root> & {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+  },
+) {
+  useBackHandler(props.open, () => props.onOpenChange(false));
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
 

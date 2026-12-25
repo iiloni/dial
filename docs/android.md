@@ -1,0 +1,105 @@
+# The Android app
+
+A [Capacitor](https://capacitorjs.com) shell around the web app, in `apps/web/android`, after Bounce's. It needs
+Android 7 (API 24) or later.
+
+| Channel | Name | Application ID |
+| --- | --- | --- |
+| `stable` | Dial | `org.iloni.dial` |
+| `preview` | Dial Preview | `org.iloni.dial.preview` |
+| `dev` | Dial Dev | `org.iloni.dial.dev` |
+
+Each channel is a product flavor with its own source set, so they install beside each other. Their launcher icons and
+launch screens are generated from `dial-brand/`, and dev and preview builds can wear the icon of an earlier channel
+([branding.md](branding.md#the-brand-package)). There are no releases yet, and the app does not update itself: Settings
+> Update links to the releases page when the server runs a newer release of the app's channel, and `AppUpdatePrompt`
+does so by itself once the server needs one.
+
+## Build it
+
+Install JDK 21, and the Android SDK's platform 36, build-tools 36.0.0 and platform-tools. Set `ANDROID_HOME`, put `adb`
+on your `PATH`, and connect a phone with USB debugging or start an emulator.
+
+```bash
+./scripts/dev.sh android                 # live reload from this worktree's URL
+./scripts/dev.sh android --usb           # the same, over an adb port forward
+./scripts/dev.sh android --static        # bundled code, so it also opens offline
+./scripts/dev.sh android --static --usb --target <device-id>
+```
+
+Each starts this checkout's stack and installs Dial Dev, whatever `DIAL_CHANNEL` says. Other arguments go to `cap run
+android`. Without `--usb` the phone must reach the stack's URL itself; when that is `localhost`, the command forwards
+through adb anyway. Ctrl+C, `down` and removing the worktree end a live-reload session.
+
+A bundled dev build sends its requests to the worktree it came from (`DIAL_DEV_SERVER_URL`) and has no server to choose.
+Stable and preview builds ask for a server when they first open, and require HTTPS.
+
+To compile without a phone:
+
+```bash
+DIAL_CHANNEL=preview pnpm --filter @dial/web android:sync
+(cd apps/web/android && ./gradlew assemblePreviewDebug testPreviewDebugUnitTest)
+```
+
+Sync a channel before building it: the web build and the flavor must agree. Commit what the sync changes in
+`capacitor.settings.gradle` and `app/capacitor.build.gradle`. Debug builds need no signing secrets. A stable or preview
+release build refuses to start without its version, a version code in Dial's range (from 1,300,000,000) and the signing
+inputs, and dev has none. CI compiles and unit-tests the debug builds of all three
+([ci.md](ci.md#native-android-build)).
+
+## How it differs from the browser
+
+- **Data.** Rows are in a native SQLite database per account. The outbox, the session and preferences stay in the
+  WebView's storage. [sync.md](sync.md#in-the-android-app) has what differs. Backups exclude all of it: a restored
+  database would not match its outbox or session.
+- **Connection.** The system says whether there is one, not `navigator.onLine`. A network without the internet counts,
+  because the server can be at home.
+- **Server.** `/setup` asks for the server's address, or takes an invite link, which names one. It can be changed from the
+  sign-in page while nobody is signed in. Accounts are stored without their server's address, so `/setup` is closed while
+  there are any.
+- **Pages.** The app serves itself from `https://localhost`, with no service worker. Live reload serves it from the
+  stack's URL, which has no Web Locks unless it is `localhost`.
+- **Launch.** The launch screen stays until the page shows this device's rows, or for three seconds (`MainActivity`).
+  The main pages do that by themselves, through `MainPagePager`: a page needs only to import what it reads, and not load it
+  later. Other pages let go at once. A route that lets go itself says `holdsLaunchScreen` in its `staticData`.
+- **Folding.** Folding, unfolding, turning and splitting the screen never restart the activity (`configChanges` in the
+  manifest), and no orientation is locked. The page lays itself out by its size, as in a browser.
+- **Keyboard and bars.** The WebView draws edge to edge and is never resized for the keyboard. `KeyboardInsets` reports the
+  insets, as `--keyboard` and the `--safe-*` tokens.
+- **Back.** Closes what was opened last, then goes where the dock's Back goes, and from a main page leaves the app open in
+  the background. What opens over a page registers with `useBackHandler` (`lib/backButton.ts`); the shared sheet, dialog,
+  menu and popover do.
+- **Feedback.** `HapticFeedback` plays the device's tuned haptics. The WebView's sounds play at media volume, which silent
+  and vibrate leave on, so `lib/sound.ts` asks `RingerMode` first.
+- **The screen stays on** while the brew timer runs, by the same wake lock as in a browser, which the WebView has too.
+- **Resume.** `ResumeRepaint` makes the WebView draw again after the app returns from the background, and after a memory
+  trim handled with the window already shown.
+
+## Validate it
+
+CI does not run the app: the `android` project of the E2E suite is Chromium with a phone viewport. After changing the
+shell, the native driver or the launch, install a bundled build and go through this on a phone or an emulator of API 36,
+one with a foldable's profile for step 6.
+
+1. Install it beside another channel. Sign in, and change the bar's time zone in Settings.
+2. Stop the stack, or remove the port forward. Change it again, force-stop the app and open it. The change is there, and
+   the sync indicator counts one waiting.
+3. Bring the server back. The change is sent, and another browser shows it. Force-stop at once, take the server away and
+   open the app: the change is still there.
+4. Add a second account, switch between them and sign one out. Neither shows anything of the other, and only its database
+   goes: `adb shell run-as org.iloni.dial.dev ls databases`.
+5. Type in a field near the bottom of a sheet: it stays above the keyboard. Back closes the keyboard, then what is open,
+   then the page, then the app.
+6. Fold and unfold it with a view open, text typed and the timer running, then turn it and split the screen. Everything is
+   as it was, and `adb logcat` shows no new `MainActivity`.
+7. Start the timer and leave the phone alone for longer than its screen timeout. The screen stays on, and goes off as
+   usual once the timer is paused.
+8. Force-stop and open the app. The launch screen gives way to the rows, with no loading text or empty page in between.
+   Check painted frames (a screen recording), not the DOM.
+9. Leave the app for a minute and return. The page is there at once, in both themes.
+10. In Settings > Appearance, choose each app icon. The launcher shows one Dial entry with the chosen icon, and
+    launching from it shows that icon on the launch screen.
+
+An emulator draws with software, where the launch screen's animation alone can hold the page up past the three seconds.
+Turn animations off to tell that from a real delay: `adb shell settings put global animator_duration_scale 0`, and `1` to
+restore them. If the emulator crashes or hangs while drawing, try `-gpu swangle_indirect`. Neither says how a phone paints.

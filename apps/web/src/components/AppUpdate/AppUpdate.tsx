@@ -1,4 +1,11 @@
-import { RELEASES_URL, REPOSITORY_URL, type ReleaseChannel, type VersionInfo } from '@dial/shared';
+import { Capacitor } from '@capacitor/core';
+import {
+  androidUpdateAvailable,
+  RELEASES_URL,
+  REPOSITORY_URL,
+  type ReleaseChannel,
+  type VersionInfo,
+} from '@dial/shared';
 import {
   CodeXml,
   Download,
@@ -41,7 +48,11 @@ export function AppUpdate() {
   const { server, checking, failed, check } = useServerVersion();
   const { target, reloading, error } = useWebUpdates();
   const isReloadBlocked = useUpdateReloadBlocked();
-  const isBehind = target !== null || incompatibility === 'client-too-old';
+  // The Android app brings its own files: a reload gets it nothing, a newer release does.
+  const isNative = Capacitor.isNativePlatform();
+  const isBehind =
+    incompatibility === 'client-too-old' ||
+    (isNative ? androidUpdateAvailable(APP, server) : target !== null);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex justify-center py-2">
@@ -62,14 +73,29 @@ export function AppUpdate() {
               : incompatibility === 'client-too-old'
                 ? 'This app is too old to sync with your server. Your changes stay on this device until you update.'
                 : isBehind
-                  ? 'A new version is ready.'
+                  ? isNative
+                    ? 'A newer version is available.'
+                    : 'A new version is ready.'
                   : checking
                     ? 'Looking for a new version…'
                     : failed
                       ? FAILURES[failed]
                       : 'You have the newest version from your server.'}
           </p>
-          {isBehind && (
+          {isBehind && isNative && (
+            <Button asChild>
+              <a
+                href={RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => haptics.selection()}
+              >
+                <Download aria-hidden />
+                Get the new version
+              </a>
+            </Button>
+          )}
+          {isBehind && !isNative && (
             <Button
               disabled={reloading || isReloadBlocked}
               onClick={() => {
