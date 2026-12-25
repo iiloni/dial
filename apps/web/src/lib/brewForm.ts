@@ -164,11 +164,22 @@ export const typedOf = ({ archetype, typed }: BrewDraft) =>
     Object.entries(typed).filter(([field]) => hasField(archetype, field)),
   ) as Partial<BrewFormValues>;
 
-/** The brew as the logger shows it, and as Save stores it. */
-export const valuesOf = (draft: BrewDraft): BrewFormValues => ({
-  ...draft.filled,
-  ...typedOf(draft),
-});
+/**
+ * The brew as the logger shows it, and as Save stores it. What another choice rules out is worked out
+ * here and not written over what was set, so that going back to the first choice has it again.
+ */
+export function valuesOf(draft: BrewDraft): BrewFormValues {
+  const values = { ...draft.filled, ...typedOf(draft) };
+  if (draft.brew.edit) {
+    // A saved brew keeps what it has until something that rules it out is changed.
+    const { temperatureMode, drinkStyle, brewerId } = draft.typed;
+    if ((temperatureMode ?? drinkStyle ?? brewerId) === undefined) return values;
+  } else if (values.temperatureMode === 'hot') values.iceWeightGrams = null;
+  const offered = offeredStyle(values.drinkStyle, draft.archetype, values.temperatureMode);
+  return offered === values.drinkStyle
+    ? values
+    : { ...values, drinkStyle: offered, drinkStyleCustom: null };
+}
 
 export const isTyped = (draft: BrewDraft, field: keyof BrewFormValues) =>
   draft.typed[field] !== undefined;
@@ -291,31 +302,30 @@ export function offeredStyle(style: DrinkStyle, archetype: Archetype, mode: Temp
   return MILK.includes(style) ? 'latte' : firstDrinkStyle(archetype);
 }
 
-/** Puts the drink style right after another brewer, or Hot or Iced, was picked. */
-function withOfferedStyle(draft: BrewDraft): BrewDraft {
-  const { drinkStyle, temperatureMode } = valuesOf(draft);
-  const offered = offeredStyle(drinkStyle, draft.archetype, temperatureMode);
-  if (offered === drinkStyle) return draft;
-  return typeInto(draft, { drinkStyle: offered, drinkStyleCustom: null });
-}
-
 /** The part of an iced pour-over's water that starts as ice (docs/spec.md). */
 const ICE_SHARE = 1 / 3;
 
+/** Hot or Iced. Water that the recipe gave moves within the recipe, so it does not count as set. */
 export function withTemperatureMode(draft: BrewDraft, temperatureMode: TemperatureMode): BrewDraft {
   const values = valuesOf(draft);
   if (values.temperatureMode === temperatureMode) return draft;
-  const changes: Partial<BrewFormValues> = { temperatureMode };
+  const poured: Partial<BrewFormValues> = {};
   const { waterWeightGrams: water, iceWeightGrams: ice } = values;
   if (temperatureMode === 'hot' && ice !== null && hasField(draft.archetype, 'iceWeightGrams')) {
-    changes.waterWeightGrams = roundTo((water ?? 0) + ice, 1);
-    changes.iceWeightGrams = null;
+    poured.waterWeightGrams = roundTo((water ?? 0) + ice, 1);
+    poured.iceWeightGrams = null;
   } else if (temperatureMode === 'iced' && draft.archetype === 'pour_over' && !ice && water) {
-    changes.iceWeightGrams = roundTo(water * ICE_SHARE, 0);
-    changes.waterWeightGrams = roundTo(water - changes.iceWeightGrams, 1);
+    poured.iceWeightGrams = roundTo(water * ICE_SHARE, 0);
+    poured.waterWeightGrams = roundTo(water - poured.iceWeightGrams, 1);
   }
-  return withOfferedStyle(typeInto(draft, changes));
+  const next = typeInto(draft, { temperatureMode });
+  return draft.brew.edit || isPouredByHand(draft)
+    ? typeInto(next, poured)
+    : { ...next, filled: { ...next.filled, ...poured } };
 }
+
+const isPouredByHand = (draft: BrewDraft) =>
+  isTyped(draft, 'waterWeightGrams') || isTyped(draft, 'iceWeightGrams');
 
 // The grind, which belongs to a grinder.
 
@@ -381,19 +391,45 @@ export function refilled(draft: BrewDraft, next: BrewDraft, predict: Predict): B
   moved.timedByHand = draft.timedByHand;
   if (next.filled.bagId !== before.bagId)
     moved = without(moved, 'groundFrozen', 'freezeIntervalId');
+  const { temperatureMode: mode } = moved.typed;
+  // The recipe is of the other kind, so its water moves as if Hot or Iced was pressed now.
+  if (mode && mode !== next.filled.temperatureMode && !isPouredByHand(moved))
+    moved = withTemperatureMode(without(moved, 'temperatureMode'), mode);
   const { grinderId } = valuesOf(moved);
   if (grinderId !== before.grinderId) moved = without(moved, 'grindSetting', 'slowFed');
-  if (grinderId !== next.filled.grinderId && !isTyped(moved, 'grindSetting'))
-    moved = predicted(moved, predict);
-  return withOfferedStyle(moved);
+  if (grinderId !== next.filled.grinderId) {
+    // The grinder that was picked stays, and with it how it is fed.
+    moved = { ...moved, filled: { ...moved.filled, slowFed: before.slowFed } };
+    if (!isTyped(moved, 'grindSetting')) moved = predicted(moved, predict);
+  }
+  return moved;
 }
 
-/** A saved brew that was made with another brewer after all. Nothing else of it changes. */
-export const withBrewer = (
+// A saved brew that was made with something else after all. Nothing else of it changes, and picking
+// what it has takes the change back, with what came along.
+
+export function correctBrewer(
   draft: BrewDraft,
-  brewer: { id: string; archetype: Archetype },
-): BrewDraft =>
-  withOfferedStyle({ ...typeInto(draft, { brewerId: brewer.id }), archetype: brewer.archetype });
+  { id, archetype }: { id: string; archetype: Archetype },
+): BrewDraft {
+  const next = { ...draft, archetype };
+  return id === draft.filled.brewerId
+    ? without(next, 'brewerId')
+    : typeInto(next, { brewerId: id });
+}
+
+export const correctBag = (draft: BrewDraft, bagId: string): BrewDraft =>
+  bagId === draft.filled.bagId
+    ? without(draft, 'bagId', 'groundFrozen', 'freezeIntervalId')
+    : typeInto(draft, { bagId, groundFrozen: false, freezeIntervalId: null });
+
+export function correctGrinder(draft: BrewDraft, grinderId: string | null): BrewDraft {
+  if (grinderId === null) return typeInto(draft, { grinderId, grindSetting: null });
+  const next = draft.typed.grindSetting === null ? without(draft, 'grindSetting') : draft;
+  return grinderId === draft.filled.grinderId
+    ? without(next, 'grinderId')
+    : typeInto(next, { grinderId });
+}
 
 // What follows from the numbers.
 

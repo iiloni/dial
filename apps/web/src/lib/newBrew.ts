@@ -34,8 +34,17 @@ export function newBrewDraft(
   { id, at }: { id: string; at: Instant },
 ): BrewDraft | null {
   const { facts, brewer } = pairOf(brew, bar);
-  if (!facts || !brewer) return null;
-  const { history } = bar;
+  return facts && brewer && filledIn(facts, brewer, brew, bar.history, { id, at });
+}
+
+/** The same for a bag and a brewer that are known, also ones that are finished or put away by now. */
+export function filledIn(
+  facts: BagFacts,
+  brewer: Brewer,
+  brew: BrewSearch,
+  history: BrewHistory,
+  { id, at }: { id: string; at: Instant },
+): BrewDraft {
   const next = nextBrew({ bag: historyBag(facts), brewer, history, at, from: brew.from });
   return draftOf(next, { id, brew, archetype: brewer.archetype });
 }

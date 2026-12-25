@@ -1,3 +1,4 @@
+import type { Brewer } from '@dial/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { uuidv7 } from 'uuidv7';
@@ -8,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import type { BagFacts } from '@/lib/bagFacts';
 import { compareBags } from '@/lib/bagFacts';
 import { brewToStart } from '@/lib/barOrder';
-import { isRunning } from '@/lib/brewClock';
+import { isRunning, timedFields } from '@/lib/brewClock';
 import {
   getBrewDraft,
   offerUnsaved,
@@ -20,6 +21,8 @@ import {
 import {
   type BrewDraft,
   type BrewFormValues,
+  correctBag,
+  correctBrewer,
   groundInto,
   hasTyped,
   refilled,
@@ -31,7 +34,7 @@ import {
 import { BREW_PATH, isEmptyBrew, isSameBrew } from '@/lib/brewPath';
 import type { BrewSearch } from '@/lib/brewSearch';
 import { getBrewTimer, moveBrewTimer, useBrewTimer } from '@/lib/brewTimer';
-import { newBrewDraft, pairOf, predictFor } from '@/lib/newBrew';
+import { filledIn, newBrewDraft, pairOf, predictFor } from '@/lib/newBrew';
 import { saveNewBrew } from '@/lib/saveBrew';
 import { useBrewHistory } from '@/lib/useBrewHistory';
 import { BrewForm } from './BrewForm';
@@ -90,7 +93,8 @@ export function NewBrew({ search }: { search: BrewSearch }) {
   // The timer is this brew's, whichever way they came to be apart.
   useEffect(() => {
     if (!timer || !shown) return;
-    if (!kept) putBrewDraft('new', shown);
+    // It can have run since before the bag was picked, with nowhere to put its times.
+    if (!kept) putBrewDraft('new', timeInto(shown, timedFields(timer)));
     const { archetype, brew } = shown;
     if (timer.archetype !== archetype || !isSameBrew(timer.brew, brew))
       moveBrewTimer({ archetype, brew });
@@ -111,27 +115,38 @@ export function NewBrew({ search }: { search: BrewSearch }) {
   const grinder = values && (history.grinders.find(({ id }) => id === values.grinderId) ?? null);
   const predict = facts && brewer && predictFor(facts, brewer, history);
 
-  /** Another bag or brewer: filled in anew, with what the user has set. */
-  function move(to: { facts: BagFacts | null; brewerId: string | undefined }) {
+  /**
+   * Another bag or brewer: filled in anew, with what the user has set. The one that stays can be
+   * finished or put away by now. Without it, only the one picked changes.
+   */
+  function move(to: { facts?: BagFacts; brewer?: Brewer }) {
+    const bag = to.facts ?? facts;
+    const used = to.brewer ?? brewer;
     const brew: BrewSearch = {
-      ...(to.facts && { bag: to.facts.bag.id }),
-      ...(to.brewerId && { brewer: to.brewerId }),
+      ...(bag && { bag: bag.bag.id }),
+      ...(used && { brewer: used.id }),
     };
-    const next = newBrewDraft(brew, bar, opened);
     const now = getBrewDraft('new');
-    const used = brewers.find(({ id }) => id === to.brewerId);
-    if (now && next && to.facts && used)
-      putBrewDraft('new', refilled(now, next, predictFor(to.facts, used, history)));
-    else if (!now) setAddress(brew);
+    if (!now) setAddress(brew);
+    else if (bag && used)
+      putBrewDraft(
+        'new',
+        refilled(now, filledIn(bag, used, brew, history, opened), predictFor(bag, used, history)),
+      );
+    else if (bag) putBrewDraft('new', { ...correctBag(now, bag.bag.id), brew });
+    else if (used) putBrewDraft('new', { ...correctBrewer(now, used), brew });
   }
 
   function type(changes: Partial<BrewFormValues>) {
     update((now) => {
       const next = typeInto(now, changes);
       const running = getBrewTimer();
-      return changes.brewTimeSeconds !== undefined && isRunning(running)
+      return typeof changes.brewTimeSeconds === 'number' && isRunning(running)
         ? { ...next, timedByHand: running?.run ?? null }
-        : next;
+        : // Emptied, the field waits for the timer again.
+          'brewTimeSeconds' in changes
+          ? { ...next, timedByHand: null }
+          : next;
     });
   }
 
@@ -191,8 +206,8 @@ export function NewBrew({ search }: { search: BrewSearch }) {
             grinders={history.grinders.filter(
               ({ id, archivedAt }) => archivedAt === null || id === grinder?.id,
             )}
-            onBag={(picked) => move({ facts: picked, brewerId: brewer?.id })}
-            onBrewer={({ id }) => move({ facts, brewerId: id })}
+            onBag={(picked) => move({ facts: picked })}
+            onBrewer={(picked) => move({ brewer: picked })}
             onGrinder={(picked) =>
               predict &&
               update((now) =>

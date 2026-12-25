@@ -39,6 +39,14 @@ async function answer(page: Page, taste: string) {
   }).toPass();
 }
 
+async function skip(page: Page) {
+  await expect(question(page)).toBeVisible();
+  await expect(async () => {
+    await question(page).getByRole('button', { name: 'Skip' }).click({ timeout: 1000 });
+    await expect(question(page)).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+}
+
 test('an unchanged espresso takes four taps offline, and Undo brings it back', async ({
   page,
   context,
@@ -65,6 +73,7 @@ test('an unchanged espresso takes four taps offline, and Undo brings it back', a
   await expect(card(page, 'Kenya').getByText('232 g')).toBeVisible();
   await button(page, 'Resume').click();
   await button(page, 'Save').click();
+  await skip(page);
   await expect(card(page, 'Kenya').getByText('214 g')).toBeVisible();
   await reconnect();
   await expectAgreement(page, account, ['bags', 'brewLogs', 'caffeineEntries']);
@@ -73,12 +82,11 @@ test('an unchanged espresso takes four taps offline, and Undo brings it back', a
 test('a double tap on Save is one brew, and answers nothing', async ({ page }) => {
   const { account } = await openBar(page, [KENYA]);
   await pullKenya(page);
-  const save = await settled(button(page, 'Save'));
-  await page.mouse.dblclick(save.x + save.width / 2, save.y + save.height / 2);
+  await button(page, 'Save').dblclick();
   await expect(question(page)).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await expect(question(page).getByRole('button', { pressed: true })).toHaveCount(0);
-  await question(page).getByRole('button', { name: 'Skip' }).click();
+  await skip(page);
   await expect(card(page, 'Kenya').getByText('214 g')).toBeVisible();
   await expectAgreement(page, account, ['bags', 'brewLogs', 'caffeineEntries']);
 });
@@ -153,11 +161,7 @@ test('a dose from the freezer and one from a finished bag are saved and correcte
     timeout: APP_LOAD_TIMEOUT,
   });
   await button(page, 'Save').click();
-  await expect(question(page)).toBeVisible();
-  await expect(async () => {
-    await question(page).getByRole('button', { name: 'Skip' }).click({ timeout: 1000 });
-    await expect(question(page)).toHaveCount(0, { timeout: 1000 });
-  }).toPass();
+  await skip(page);
 
   // 12 g are left: the brew is logged as it was made, and the bag is empty.
   await pullKenya(page);

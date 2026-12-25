@@ -78,7 +78,11 @@ function changesOf(draft: BrewDraft, row: BrewLog): UpdateBrew {
     changes.groundFrozen = values.groundFrozen;
     changes.freezeIntervalId = values.freezeIntervalId;
   }
-  if (typed.drinkStyle !== undefined || typed.drinkStyleCustom !== undefined) {
+  if (
+    typed.drinkStyle !== undefined ||
+    typed.drinkStyleCustom !== undefined ||
+    values.drinkStyle !== row.drinkStyle
+  ) {
     changes.drinkStyle = values.drinkStyle;
     changes.drinkStyleCustom = values.drinkStyle === 'custom' ? values.drinkStyleCustom : null;
   }

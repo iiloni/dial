@@ -64,9 +64,14 @@ export function takeUnsaved(kind: DraftKind): Unsaved {
   return { kind, draft, timer };
 }
 
+let offers = 0;
 /** Says that a brew was put away, with Undo. Nothing is said of one that had nothing in it. */
 export function offerUnsaved(unsaved: Unsaved, said: string, open: OpenLogger) {
-  if (isWorthUndo(unsaved)) undoToast('brew-draft', said, () => bringBack(unsaved, open));
+  if (!isWorthUndo(unsaved)) return;
+  // Each has a toast of its own. A brew can be put away by the Undo of another, whose toast closes
+  // right after, and would take a new one of the same id with it.
+  offers++;
+  undoToast(`brew-draft-${offers}`, said, () => bringBack(unsaved, open));
 }
 
 /**

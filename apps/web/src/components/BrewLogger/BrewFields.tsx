@@ -157,7 +157,7 @@ export function BrewFields({
                 ? 'Burrs swapped since this brew'
                 : draft.recommended === 'grindSetting'
                   ? 'From the last shot'
-                  : grindSetting === null && 'No history yet'))
+                  : grindSetting === null && !draft.brew.edit && 'No history yet'))
           }
         >
           <Stepper

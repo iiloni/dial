@@ -2,11 +2,13 @@ import type { Archetype, DrinkStyle, TemperatureMode } from '@dial/shared';
 import type { GrindPrediction } from '@dial/shared/engine/predictor';
 import { describe, expect, it } from 'vitest';
 import {
+  BAG,
   COMANDANTE,
   DRAFT,
   draft,
   filled,
   id,
+  MACHINE,
   NICHE,
   OTHER_BAG,
   PORTION,
@@ -15,6 +17,9 @@ import {
 import {
   type BrewFormValues,
   brewDraftSchema,
+  correctBag,
+  correctBrewer,
+  correctGrinder,
   fieldsOf,
   groundInto,
   hasTyped,
@@ -26,7 +31,6 @@ import {
   timeInto,
   typeInto,
   valuesOf,
-  withBrewer,
   withGrinder,
   withTemperatureMode,
 } from './brewForm';
@@ -79,14 +83,16 @@ describe('Hot and Iced', () => {
     });
   });
 
-  it('keeps ice that a clone already has, and moves none for an immersion', () => {
-    const cloned = pourOver({ waterWeightGrams: 150, iceWeightGrams: 100 });
-    expect(valuesOf(withTemperatureMode(cloned, 'iced'))).toMatchObject({
-      waterWeightGrams: 150,
-      iceWeightGrams: 100,
-    });
+  it('moves none for an immersion, and saves none with a hot brew', () => {
     const immersion = { ...pourOver(), archetype: 'immersion' as const };
     expect(valuesOf(withTemperatureMode(immersion, 'iced')).waterWeightGrams).toBe(240);
+    expect(valuesOf(pourOver({ iceWeightGrams: 80 })).iceWeightGrams).toBeNull();
+  });
+
+  it('gives a drink back that the other one does not have', () => {
+    const iced = withTemperatureMode(typeInto(draft(), { drinkStyle: 'flat_white' }), 'iced');
+    expect(valuesOf(iced).drinkStyle).toBe('latte');
+    expect(valuesOf(withTemperatureMode(iced, 'hot')).drinkStyle).toBe('flat_white');
   });
 
   it.each<[DrinkStyle, Archetype, TemperatureMode, DrinkStyle]>([
@@ -187,6 +193,44 @@ describe('another bag or brewer', () => {
     });
   });
 
+  it('feeds the grinder that was picked as it is fed', () => {
+    const picked = withGrinder(
+      draft(),
+      { id: COMANDANTE, defaultSlowFed: true },
+      null,
+      predict(22),
+    );
+    let asked: BrewFormValues | undefined;
+    const moved = refilled(picked, next, (values) => {
+      asked = values;
+      return predict(23)();
+    });
+    expect(valuesOf(moved)).toMatchObject({ grinderId: COMANDANTE, slowFed: true });
+    expect(asked?.slowFed).toBe(true);
+  });
+
+  it('moves the water of the new recipe for the Hot or Iced that was picked', () => {
+    const iced = pourOver({
+      brewerId: V60,
+      temperatureMode: 'iced',
+      waterWeightGrams: 160,
+      iceWeightGrams: 80,
+    });
+    const hot = withTemperatureMode(draft({ temperatureMode: 'iced' }), 'hot');
+    expect(valuesOf(refilled(hot, iced, predict(1)))).toMatchObject({
+      temperatureMode: 'hot',
+      waterWeightGrams: 240,
+      iceWeightGrams: null,
+    });
+    // Water that was only moved is the recipe's, and not taken along.
+    const moved = withTemperatureMode(pourOver(), 'iced');
+    const larger = pourOver({ bagId: OTHER_BAG, waterWeightGrams: 300 });
+    expect(valuesOf(refilled(moved, larger, predict(1)))).toMatchObject({
+      waterWeightGrams: 200,
+      iceWeightGrams: 100,
+    });
+  });
+
   it('hides a field the archetype has not, and has it back with the first brewer', () => {
     const typed = typeInto(draft(), { yieldGrams: 40 });
     const filter = refilled(typed, pourOver({ brewerId: V60 }), predict(1));
@@ -195,12 +239,35 @@ describe('another bag or brewer', () => {
   });
 });
 
-it('changes only the brewer of a saved brew, and a drink that it does not make', () => {
-  const moved = withBrewer(draft({ drinkStyle: 'cappuccino' }), {
-    id: V60,
-    archetype: 'pour_over',
+describe('a saved brew', () => {
+  const saved = (values: Partial<BrewFormValues> = {}) =>
+    draft({ groundFrozen: true, freezeIntervalId: PORTION, ...values }, { brew: { edit: DRAFT } });
+
+  it('changes only its brewer, and a drink that one does not make', () => {
+    const moved = correctBrewer(saved({ drinkStyle: 'cappuccino' }), {
+      id: V60,
+      archetype: 'pour_over',
+    });
+    expect(moved.typed).toEqual({ brewerId: V60 });
+    expect(valuesOf(moved).drinkStyle).toBe('latte');
+    const back = correctBrewer(moved, { id: MACHINE, archetype: 'espresso' });
+    expect(back).toEqual(saved({ drinkStyle: 'cappuccino' }));
   });
-  expect(moved.typed).toEqual({ brewerId: V60, drinkStyle: 'latte', drinkStyleCustom: null });
+
+  it('is as it was once the first bag and grinder are picked again', () => {
+    const moved = correctBag(saved(), OTHER_BAG);
+    expect(valuesOf(moved)).toMatchObject({ groundFrozen: false, freezeIntervalId: null });
+    expect(correctBag(moved, BAG)).toEqual(saved());
+    const none = correctGrinder(saved(), null);
+    expect(valuesOf(none).grindSetting).toBeNull();
+    expect(correctGrinder(none, NICHE)).toEqual(saved());
+    expect(valuesOf(correctGrinder(none, COMANDANTE)).grindSetting).toBe(4.3);
+  });
+
+  it('keeps a drink that is not offered while nothing about it changes', () => {
+    const odd = typeInto(saved({ drinkStyle: 'cold_brew' }), { doseGrams: 19 });
+    expect(valuesOf(odd).drinkStyle).toBe('cold_brew');
+  });
 });
 
 it('shows ice only for an iced brew, and no grind without a grinder', () => {

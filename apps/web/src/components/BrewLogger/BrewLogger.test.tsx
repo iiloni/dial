@@ -14,6 +14,7 @@ import { TasteSheet } from '@/components/TasteQuestion/TasteSheet';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { updateBag } from '@/lib/bags';
 import { getBrewDraft } from '@/lib/brewDraft';
+import { updateBrewer } from '@/lib/brewers';
 import { brewAction } from '@/lib/brewPage';
 import { brewSearchSchema } from '@/lib/brewSearch';
 import { getBrewTimer, resetBrewTimer } from '@/lib/brewTimer';
@@ -299,6 +300,60 @@ describe('a new brew', () => {
     await save();
     const time = made().find(({ id }) => id !== last)?.brewTimeSeconds;
     expect(time).toBeGreaterThan(60);
+  });
+
+  it('takes the timer’s time where the one it had was erased', async () => {
+    const { espresso, last } = kenya();
+    await open(espresso);
+    await press('Start');
+    await wait(20_000);
+    await press('Pause');
+    await press('Resume');
+    await type('Shot time', '');
+    await wait(9000);
+    await save();
+    expect(made().find(({ id }) => id !== last)?.brewTimeSeconds).toBeGreaterThan(29);
+  });
+
+  it('has the times of a timer that ran before the bag was picked', async () => {
+    const { bag, last } = kenya();
+    bagOf('Brazil');
+    act(() => updateBag(bag, { finished: true }));
+    await open({ from: last });
+    await press('Start');
+    await wait(28_000);
+    await press('Pause');
+    await pick('Bag', /^Brazil/);
+    expect(field('Shot time').value).toBe('28.5');
+    await save();
+    expect(made().find(({ id }) => id !== last)?.brewTimeSeconds).toBe(28.5);
+  });
+
+  it('moves to another bag also when its brewer was put away meanwhile', async () => {
+    const { espresso, machine } = kenya();
+    const brazil = bagOf('Brazil');
+    const page = await open(espresso);
+    await press('More dose');
+    act(() => updateBrewer(machine, { archived: true }));
+    await pick('Bag', /^Brazil/);
+    expect(page.search()).toEqual({ bag: brazil, brewer: machine });
+    expect(field('Dose').value).toBe('18.1');
+  });
+
+  it('gives each brew that was put away an Undo of its own', async () => {
+    const { espresso } = kenya();
+    await open(espresso);
+    await press('More dose');
+    await press('Discard');
+    cleanup();
+    await open(espresso);
+    await press('Less dose');
+    await undo('Brew discarded');
+    expect(getBrewDraft('new')?.typed.doseGrams).toBe(18.1);
+    const ids = toast.mock.calls.map(([, { id }]) => id);
+    expect(new Set(ids).size).toBe(2);
+    await undo('Put away the other brew');
+    expect(getBrewDraft('new')?.typed.doseGrams).toBe(17.9);
   });
 
   it('says when the dose is more than is left, and saves it', async () => {

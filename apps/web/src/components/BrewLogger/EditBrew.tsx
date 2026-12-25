@@ -22,11 +22,13 @@ import {
 import {
   type BrewDraft,
   type BrewFormValues,
+  correctBag,
+  correctBrewer,
+  correctGrinder,
   draftOfBrew,
   hasTyped,
   typeInto,
   valuesOf,
-  withBrewer,
 } from '@/lib/brewForm';
 import { useCaffeineEntries } from '@/lib/caffeine';
 import { onDate } from '@/lib/portionDates';
@@ -104,11 +106,9 @@ export function EditBrew({ id }: { id: string }) {
           .sort(compareBags)}
         brewers={brewers.filter((each) => each.archivedAt === null || each === brewer)}
         grinders={history.grinders.filter((each) => each.archivedAt === null || each === grinder)}
-        onBag={({ bag }) => type({ bagId: bag.id, groundFrozen: false, freezeIntervalId: null })}
-        onBrewer={(picked) => update((now) => withBrewer(now, picked))}
-        onGrinder={(picked) =>
-          type({ grinderId: picked?.id ?? null, ...(!picked && { grindSetting: null }) })
-        }
+        onBag={({ bag }) => update((now) => correctBag(now, bag.id))}
+        onBrewer={(picked) => update((now) => correctBrewer(now, picked))}
+        onGrinder={(picked) => update((now) => correctGrinder(now, picked?.id ?? null))}
       />
       <BrewForm
         draft={shown}
