@@ -141,8 +141,11 @@ All of the above holds there. What differs is in `lib/localStore.ts`:
 - The rows are in a native SQLite database, `dial-<user id>`, under the same rules for saving (`orderedAdapters`). The
   outbox is the same IndexedDB database, in the WebView.
 - The app is one page, so saves wait in line in the page instead of behind a Web Lock.
-- Connections to the databases outlive a page load. Each page first closes those of the one before, and with them a
-  transaction it left half done. A killed app leaves none, and SQLite rolls its last one back.
+- Connections to the databases outlive a page load. Each page first rolls back the transaction that the one before may
+  have left half done, and then closes them: closed with it, the database stays locked. A killed app leaves none, and
+  SQLite rolls its last one back.
+- A page's first native call may never be answered, a fault in Capacitor, so `index.html` spends it on one that nothing
+  waits for. Otherwise the database would be the first to ask.
 - Every statement crosses from the WebView to Android. After a start, which can stream a whole log, rows may be on
   screen a second or two before they are saved. Killed in between, the app next shows what it had before them.
 - Android says whether there is a network (`NativeOnlineDetector`). One without the internet counts, as the server can
