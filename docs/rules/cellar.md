@@ -3,8 +3,8 @@ paths:
   - "apps/server/src/db/demo.ts"
   - "apps/server/src/lib/cellar.ts"
   - "apps/web/src/lib/{bags,brewers,coffees,flags,grinders,newRow}.ts"
-  - "apps/web/src/lib/{bagActions,bagFacts,cellarSheets,cellarText,cellarView,useCellar}.ts"
-  - "apps/web/src/components/{BagForm,BagRow,BagView,Beans,CellarSheets,CoffeeForm,CoffeeView}/**"
+  - "apps/web/src/lib/{bagActions,bagFacts,gearActions,gearText,gearView,logPreview,cellarSheets,cellarText,cellarView,useCellar}.ts"
+  - "apps/web/src/components/{BagForm,BagRow,BagView,Beans,CellarSheets,CoffeeForm,CoffeeView,Gear,GearActions,GearSheets,GrinderForm,GrinderView,BrewerForm,BrewerView,BurrLog}/**"
   - "apps/web/src/lib/synced/{bags,brewers,burrZeroEvents,coffees,freezeIntervals,grinders}.ts"
   - "apps/server/src/routes/{bags,brewers,burrZeroEvents,coffees,freezeIntervals,grinders}.ts"
   - "packages/shared/src/{bags,brewers,coffees,fields,freezeIntervals,grinders,weights}.ts"
@@ -28,3 +28,6 @@ paths:
   freezer are never left out or counted twice.
 - What one tap does goes through `lib/bagActions.ts`, which gives it Undo. An Undo reads the rows as they are when it is pressed.
 - A request says what was asked for (`weightGrams` of a freeze, none for everything), never the weights the device worked out.
+- Write a grind setting with `settingText(value, grinder)`, and work one out only with the engine's `snap`, `turnGrind` and
+  `burrHistory`. A setting that was logged is shown as it is, also when it is off a scale that was corrected since.
+- Ask `hasBrews` or `useBrewsWith` before offering Delete for gear. With brews it is Archive.

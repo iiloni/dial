@@ -73,6 +73,33 @@ describe('stepping', () => {
     expect(field()).toHaveValue('180.5');
   });
 
+  it('writes the sign of a difference, and takes one typed', () => {
+    const seen = vi.fn();
+    render(<Example signed trim digits={2} step={0.5} min={-9} initial={1} seen={seen} />);
+    expect(field()).toHaveValue('+1');
+    fireEvent.change(field(), { target: { value: '+1.5' } });
+    fireEvent.blur(field());
+    expect(seen).toHaveBeenLastCalledWith(1.5);
+    fireEvent.change(field(), { target: { value: '-0.4' } });
+    fireEvent.blur(field());
+    expect(field()).toHaveValue('-0.4');
+  });
+
+  it('empties when it is erased only where it can be empty', () => {
+    const onEmpty = vi.fn();
+    const erase = () => {
+      fireEvent.change(field(), { target: { value: '' } });
+      fireEvent.blur(field());
+    };
+    const { unmount } = render(<Example initial={18} />);
+    erase();
+    expect(field()).toHaveValue('18.0');
+    unmount();
+    render(<Example initial={18} onEmpty={onEmpty} />);
+    erase();
+    expect(onEmpty).toHaveBeenCalledOnce();
+  });
+
   it('stops at its limits and says so, without losing the focus', () => {
     const seen = vi.fn();
     render(<Example initial={0.9} max={1} seen={seen} />);

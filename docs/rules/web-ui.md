@@ -67,7 +67,7 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | One subject of a page or a view | `SectionCard`; `flush` for rows or a chart |
 | A row in a list | `ListRow`; in Settings, `SettingsRow` in a `SettingsSection`, `roomy` when its control needs a line of its own on a phone |
 | A form in a sheet | `Field` around each input, `useDraft` for what is typed, `FormError`, and `FormActions` in `footer` (`FormParts`) |
-| A number | `Stepper`, `large` in the brew logger |
+| A number | `Stepper`, `large` in the brew logger, `signed` for a difference; `OptionalStepper` where it can be left empty |
 | A sheet whose form starts afresh each time | `EachOpening` around it, and `useOnce` (`lib/useOnce.ts`) for what finishes it |
 | How many servings | `ServingsStepper` |
 | A date | `DateField` |

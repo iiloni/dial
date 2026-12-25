@@ -42,7 +42,7 @@ describe('a bar that is not set up', () => {
     );
 
   it('says what is still to do, until there is something to brew', async () => {
-    const { address } = await show();
+    await show();
     expect(screen.getByRole('heading', { name: 'Your bar is empty' })).toBeInTheDocument();
     expect(steps()).toEqual(['Add your grinder', 'Add your brewer', 'Add your bag']);
     fireEvent.click(button(/Add your bag/));
@@ -50,8 +50,13 @@ describe('a bar that is not set up', () => {
     await act(async () => void bagOf('Kenya'));
     expect(screen.queryByRole('heading', { name: 'Your bar is empty' })).toBeNull();
     expect(steps()).toEqual(['Add your grinder', 'Add your brewer']);
-    await click(/Add your brewer/);
-    expect(address()).toEqual({ path: '/cellar', search: { view: 'gear' } });
+    for (const [step, kind] of [
+      [/Add your grinder/, 'newGrinder'],
+      [/Add your brewer/, 'newBrewer'],
+    ] as const) {
+      await click(step);
+      expect(cellarSheet.get()).toEqual({ kind });
+    }
   });
 
   it('does not insist on a grinder', async () => {
