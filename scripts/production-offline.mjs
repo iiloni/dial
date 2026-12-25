@@ -179,6 +179,17 @@ async function shapeRows(upstream, shape, token) {
   }
 }
 
+/** Whether the browser takes a request for this path to the server without asking the service worker. */
+function goesPastWorker(page, path) {
+  return until(`the browser's word on ${path}`, () =>
+    page.evaluate(async (asked) => {
+      await (await fetch(asked)).text();
+      const [timing] = performance.getEntriesByName(new URL(asked, location.href).href).slice(-1);
+      return timing && { past: timing.workerFinalSourceType === 'network' };
+    }, path),
+  ).then(({ past }) => past);
+}
+
 async function check(browserType, { upstream, origin, join }) {
   const signedUp = await join(`offline-${browserType.name()}`);
   const { user } = await signedUp.json();
@@ -266,6 +277,17 @@ async function check(browserType, { upstream, origin, join }) {
     await until('the service worker controls the page', () =>
       page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
     );
+    // A request that the worker gets can keep an update from taking over. Firefox has no routes, and
+    // did not show that fault. The app's own files must still come from the worker.
+    if (browserType === chromium) {
+      for (const path of [
+        '/api/compatibility?check=1',
+        '/api/shapes/none?offset=-1',
+        '/build.json?check=1',
+      ])
+        assert.ok(await goesPastWorker(page, path), `${path} goes past the worker`);
+      assert.ok(!(await goesPastWorker(page, '/index.html')), 'the worker has the app');
+    }
     await useHere(page);
     await until('a write reaches the server', async () => (await onServer()) === HERE);
     await synced(page);
@@ -310,8 +332,11 @@ async function check(browserType, { upstream, origin, join }) {
     await page.reload();
     await page.getByRole('dialog', { name: 'App update available' }).waitFor();
     assert.equal(await page.title(), 'Dial');
+    // A page that syncs sends requests at any moment. One must not start the old service worker
+    // again while the new one takes over.
     await page.evaluate(() => {
       window.oldPage = true;
+      setInterval(() => void fetch('/api/health?check=1').catch(() => {}), 2);
     });
     proxy.newBuildId = null;
     const reloaded = page.waitForEvent('load');
