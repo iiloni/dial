@@ -1,9 +1,9 @@
-import type { Archetype, Grinder } from '@dial/shared';
+import type { Archetype, Grinder, GuidedField } from '@dial/shared';
 import { MAX_BREW_SECONDS } from '@dial/shared';
 import { roundTo } from '@dial/shared/engine/rounding';
 import { snap } from '@dial/shared/engine/scale';
 import { Plus, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Field } from '@/components/Field/Field';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { Stepper } from '@/components/Stepper/Stepper';
@@ -18,9 +18,10 @@ import {
   ratioOf,
   strengthOf,
 } from '@/lib/brewForm';
-import { decimalsOf, durationText, ratioText, TOTAL_TIME_NAMES } from '@/lib/brewText';
+import { decimalsOf, durationText, ratioText, settingText, TOTAL_TIME_NAMES } from '@/lib/brewText';
 import { gramsText } from '@/lib/cellarText';
 import { useTemperature } from '@/lib/userSettings';
+import { LockedRow } from './StepCard';
 
 const HOUR = 3600;
 /** Where an empty time starts at the first tap, when the last brew has none. */
@@ -36,9 +37,20 @@ const USUAL_TEMP_C = 93;
 const USUAL_PRE_INFUSION = 5;
 const MOST_PARAMS = 20;
 
+export const FIELD_NAMES: Record<GuidedField, string> = {
+  doseGrams: 'Dose',
+  grindSetting: 'Grind',
+  yieldGrams: 'Yield',
+};
+
+/** Says why Guided keeps a field as it is, or null for one that is open. */
+export type LockOf = (field: GuidedField, value: string) => string | null;
+
 /**
  * The fields of a brew, one under another, each a name with what is known about it and a large
- * stepper. `held` is what its bag or portion has for it.
+ * stepper. `held` is what its bag or portion has for it. Those that `lockOf` gives a reason for are
+ * shown as they are, until `onUnlock`. `isInStep` is for the one in the step card, whose headline says
+ * where its value comes from.
  */
 export function BrewFields({
   fields,
@@ -47,6 +59,10 @@ export function BrewFields({
   grinder,
   held,
   onChange,
+  lockOf,
+  onUnlock,
+  hasRatio = true,
+  isInStep = false,
 }: {
   fields: readonly BrewField[];
   draft: BrewDraft;
@@ -54,13 +70,17 @@ export function BrewFields({
   grinder: Grinder | null;
   held: number;
   onChange: (changes: Partial<BrewFormValues>) => void;
+  lockOf?: LockOf;
+  onUnlock?: (field: GuidedField) => void;
+  hasRatio?: boolean;
+  isInStep?: boolean;
 }) {
   const temperature = useTemperature();
   const { archetype, last } = draft;
   const ratio = ratioOf(archetype, values);
   const strength = strengthOf(archetype, values);
   const fromLast = (field: BrewField) =>
-    draft.recommended === field && !isTyped(draft, field) && 'From the last shot';
+    !isInStep && draft.recommended === field && !isTyped(draft, field) && 'From the last shot';
   /** Under a time: how long the last one took while it is empty, and minutes once it has them. */
   const timeHint = (seconds: number | null, before: number | null) =>
     seconds === null
@@ -117,19 +137,29 @@ export function BrewFields({
     .filter(Boolean)
     .join(' · ');
 
+  const hints: Record<GuidedField, string | false> = {
+    doseGrams:
+      values.doseGrams > held
+        ? held > 0
+          ? `Only ${gramsText(held)} left`
+          : 'None left'
+        : fromLast('doseGrams'),
+    grindSetting:
+      !isTyped(draft, 'grindSetting') &&
+      (draft.basis ??
+        (draft.burrsSwapped
+          ? 'Burrs swapped since this brew'
+          : draft.recommended === 'grindSetting'
+            ? fromLast('grindSetting')
+            : values.grindSetting === null && !draft.brew.edit && 'No history yet')),
+    yieldGrams: [archetype === 'espresso' && hasRatio && ratioHint, fromLast('yieldGrams')]
+      .filter(Boolean)
+      .join(' · '),
+  };
+
   const drawn: Record<BrewField, () => ReactNode> = {
     doseGrams: () => (
-      <NumberRow
-        key="doseGrams"
-        label="Dose"
-        hint={
-          values.doseGrams > held
-            ? held > 0
-              ? `Only ${gramsText(held)} left`
-              : 'None left'
-            : fromLast('doseGrams')
-        }
-      >
+      <NumberRow key="doseGrams" label="Dose" hint={hints.doseGrams}>
         <Stepper
           large
           label="Dose"
@@ -147,19 +177,7 @@ export function BrewFields({
       const { scaleMin, scaleMax, scaleStep } = grinder;
       const { grindSetting } = values;
       return (
-        <NumberRow
-          key="grindSetting"
-          label="Grind"
-          hint={
-            !isTyped(draft, 'grindSetting') &&
-            (draft.basis ??
-              (draft.burrsSwapped
-                ? 'Burrs swapped since this brew'
-                : draft.recommended === 'grindSetting'
-                  ? 'From the last shot'
-                  : grindSetting === null && !draft.brew.edit && 'No history yet'))
-          }
-        >
+        <NumberRow key="grindSetting" label="Grind" hint={hints.grindSetting}>
           <Stepper
             large
             label="Grind"
@@ -179,9 +197,7 @@ export function BrewFields({
       grams('yieldGrams', 'Yield', {
         max: 5000,
         start: values.doseGrams * 2,
-        hint: [archetype === 'espresso' && ratioHint, fromLast('yieldGrams')]
-          .filter(Boolean)
-          .join(' · '),
+        hint: hints.yieldGrams,
       }),
     waterWeightGrams: () =>
       grams('waterWeightGrams', 'Water', {
@@ -274,7 +290,31 @@ export function BrewFields({
       />
     ),
   };
-  return <div className="flex flex-col gap-3">{fields.map((field) => drawn[field]())}</div>;
+  /** What Guided keeps as it is. An empty field has to be filled in, so it never does. */
+  function locked(field: BrewField) {
+    if (field !== 'doseGrams' && field !== 'grindSetting' && field !== 'yieldGrams') return null;
+    const value = values[field];
+    if (value === null || !onUnlock) return null;
+    const text =
+      field === 'grindSetting' ? settingText(value, grinder ?? undefined) : gramsText(value);
+    const why = lockOf?.(field, text);
+    return why ? (
+      <LockedRow
+        label={FIELD_NAMES[field]}
+        hint={hints[field]}
+        value={text}
+        why={why}
+        onUnlock={() => onUnlock(field)}
+      />
+    ) : null;
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      {fields.map((field) => (
+        <Fragment key={field}>{locked(field) ?? drawn[field]()}</Fragment>
+      ))}
+    </div>
+  );
 }
 
 /** A name and what is known about it, beside its stepper. */
@@ -288,7 +328,8 @@ export function NumberRow({
   children: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(68%,17rem))] items-center gap-3">
+    // In a narrow step card the stepper takes more of it, so that its buttons stay wide enough.
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(68%,17rem))] items-center gap-3 @max-[17rem]/step:grid-cols-[minmax(0,1fr)_75%]">
       <div className="min-w-0 pl-1">
         {/* The stepper names itself. */}
         <p aria-hidden className="font-medium leading-tight">

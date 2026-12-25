@@ -205,13 +205,16 @@ Dose × ratio is the yield for espresso and the water for the others, rounded to
 ## Guided espresso
 
 A strip shows the four steps: **1 Dose → 2 Coarse grind → 3 Yield → 4 Fine grind**. Only the current step's field stands out. The others are
-locked, quietly: a tap on one says why and offers **Change anyway**, for this shot.
+locked, quietly: a tap on one says why and offers **Change anyway**, for this shot. One sentence says what to do in the step. The ratio is behind More. When the advice was for another field than the
+step's, that field stands out. An empty field is never locked, and after a burr swap or with another grinder it is the grind that stands out.
 
 After Save, **How did it taste?** offers six buttons: Sour / Sharp, Balanced, Bitter / Harsh, Both Sour & Bitter, Watery, Syrupy. One tap shows **one next
 action and one sentence**, from the [engine](algorithms.md#guided-espresso), with:
 
 - **Apply to next shot.** The value can be adjusted first. It is filled in on the next brew of this bag and brewer.
 - **Not now**, which keeps the recipe and the step.
+
+Advice that was not answered, because its sheet was closed or because it was given in Streamlined, is offered once more in the logger of the next shot.
 
 A shot that is balanced ends with "That's it. Keep this recipe". The strip then reads "Dialed in", and the user goes on logging. If the beans age out of the window,
 the engine goes back to step 2 by itself.

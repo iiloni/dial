@@ -372,13 +372,13 @@ export function guidedText(
           }
         : {
             headline: `Grind finer${to}`,
-            why: 'The water ran through too fast, so the coffee is under-extracted.',
+            why: 'The water ran through too fast to take enough flavor from the coffee.',
           };
     case 'grind_coarser':
       return nextStep === 4
         ? {
             headline: `Grind a touch coarser${to}`,
-            why: 'A small step takes the harsh edge off.',
+            why: 'A small step takes the harsh or heavy edge off.',
           }
         : {
             headline: `Grind coarser${to}`,
@@ -386,24 +386,24 @@ export function guidedText(
           };
     case 'yield_up':
       return {
-        headline: `Let it run to ${shown} g`,
+        headline: `Let it run to ${shown} g in the cup`,
         why:
           nextStep === 2
-            ? 'A 1:2 shot is the starting point to compare from.'
+            ? 'Twice the weight of the dose is the starting point to compare from.'
             : 'More water through the coffee softens sharp or heavy flavors.',
       };
     case 'yield_down':
       return {
-        headline: `Stop at ${shown} g`,
+        headline: `Stop at ${shown} g in the cup`,
         why:
           nextStep === 2
-            ? 'A 1:2 shot is the starting point to compare from.'
+            ? 'Twice the weight of the dose is the starting point to compare from.'
             : 'Stopping sooner leaves bitterness behind and keeps the cup stronger.',
       };
     case 'puck_prep':
       return {
         headline: 'Keep the recipe, redo the puck',
-        why: 'Sour and bitter together usually means water found a crack, so spread and tamp the grounds evenly.',
+        why: 'Sour and bitter together usually means water found a crack in the puck, the pressed coffee, so spread and tamp it evenly.',
       };
     case 'keep':
       return {

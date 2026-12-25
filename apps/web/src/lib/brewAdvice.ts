@@ -6,13 +6,16 @@ import {
   needsAnswer,
   previousShot,
   sessionBasket,
+  withValue,
 } from '@dial/shared/engine/guided';
 import { brewSession } from '@dial/shared/engine/session';
 import { updateBrew } from './brews';
+import { hasNextShot } from './guidedPlan';
 import { brewers } from './synced/brewers';
 import { brewLogs } from './synced/brewLogs';
 import { burrZeroEvents } from './synced/burrZeroEvents';
 import { grinders } from './synced/grinders';
+import { getMode } from './userSettings';
 
 /** What follows from how a brew tasted. The three are always sent together. */
 export type Advice = {
@@ -42,6 +45,8 @@ function diagnosed(brew: BrewLog, tasteBucket: TasteBucket, brews: readonly Brew
  * A brew's taste with the recommendation that goes with it (docs/spec.md, "Guided espresso"). `brew`
  * is as it is after an edit. Once a next shot has been made from it, the recommendation stays what
  * that shot followed. A next grind that was set by hand stays too, for as long as its grinder does.
+ * Only in Guided new advice takes its place: there it is one that was turned round, which was about
+ * the old taste.
  *
  * A change is stored as not answered in both modes. In Streamlined nobody saw it, so the engine must
  * not take it for one that was made.
@@ -49,14 +54,16 @@ function diagnosed(brew: BrewLog, tasteBucket: TasteBucket, brews: readonly Brew
 export function adviceFor(brew: BrewLog, tasteBucket: TasteBucket | null): Advice {
   const { guidedRecommendation: before, guidedAccepted } = brew;
   const brews = [...brewLogs.values()];
-  const hasNext = brews.some(
-    ({ previousBrewId, deletedAt }) => previousBrewId === brew.id && deletedAt === null,
-  );
-  if (hasNext) return { tasteBucket, guidedRecommendation: before, guidedAccepted };
+  if (hasNextShot(brew.id, brews))
+    return { tasteBucket, guidedRecommendation: before, guidedAccepted };
 
   const made =
     brew.archetype === 'espresso' && tasteBucket ? diagnosed(brew, tasteBucket, brews) : null;
-  const isOwn = before?.action === 'manual' && guidedAccepted === true && before.value !== null;
+  const isOwn =
+    (made === null || getMode() === 'streamlined') &&
+    before?.action === 'manual' &&
+    guidedAccepted === true &&
+    before.value !== null;
   if (isOwn && brewLogs.get(brew.id)?.grinderId === brew.grinderId)
     return {
       tasteBucket,
@@ -92,5 +99,21 @@ export function setNextGrind(id: string, value: number) {
     tasteBucket: brew.tasteBucket,
     guidedRecommendation: manualGrind(brew, value),
     guidedAccepted: true,
+  });
+}
+
+/** Guided's answer to the advice after a shot: the value to take over, or null for Not now. */
+export function answerAdvice(id: string, answer: { value: number | null } | null) {
+  const brew = brewLogs.get(id);
+  if (!brew?.guidedRecommendation) return;
+  const { tasteBucket, guidedRecommendation: given, grinderId } = brew;
+  const grinder = grinders.get(grinderId ?? '') ?? null;
+  const value = answer?.value ?? null;
+  updateBrew(id, {
+    tasteBucket,
+    // As it was given, it keeps the number of steps that the rule asked for.
+    guidedRecommendation:
+      value === null || value === given.value ? given : withValue(given, value, grinder),
+    guidedAccepted: answer !== null,
   });
 }
