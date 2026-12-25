@@ -36,7 +36,7 @@ nearness in age, and only a balanced history of the same coffee is extended alon
 
 **The guided engine judges flow, not raw time.** A shot stopped at 1:1.5 is quicker without the grind being wrong, so its time is scaled to 1:2 first. It remembers the
 last change it suggested. Without that it can swing between two settings for good on a grinder with coarse steps, which a simulation showed. A second turn
-ends the step.
+ends the step. For the same reason a grinder that is between two settings, or at the end of its scale, stays there until the flow changes.
 
 **Balanced ends the session at any step.** A shot that tastes right is the goal, whatever its time.
 

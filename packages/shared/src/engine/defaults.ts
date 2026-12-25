@@ -16,3 +16,18 @@ export const PEAK_DAYS: Record<RoastLevel, { start: number; end: number }> = {
 
 /** "Starting-grind predictor": what a sample counts for by how it tasted. */
 export const TASTE_WEIGHTS = { balanced: 1, untasted: 0.5, other: 0.2 };
+
+/**
+ * "Guided espresso": how far the flow of a grinder that can do no better has to move, as a share of
+ * what it was, before the beans count as aged. Shots of one recipe vary by less.
+ */
+export const DRIFT_SHARE = 0.15;
+
+/** "Caffeine": the share of the caffeine that a brewer of the Custom archetype gets out. */
+export const CUSTOM_EXTRACTION = 0.8;
+
+/** "The day": the share of the daily limit from which a day is near it. */
+export const NEAR_LIMIT_SHARE = 0.8;
+
+/** "The curve": how long after bedtime it ends. */
+export const CURVE_HOURS_AFTER_BEDTIME = 2;

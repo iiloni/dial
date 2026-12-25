@@ -32,17 +32,45 @@ function formatterFor(zone: string) {
   return formatter;
 }
 
+/** What a clock in the zone shows, as the milliseconds at which a clock in UTC shows it. */
+function localMs(ms: number, zone: string) {
+  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
+  for (const { type, value } of formatterFor(zone).formatToParts(ms)) parts[type] = Number(value);
+  const { year = 0, month = 1, day, hour, minute, second } = parts;
+  const local = Date.UTC(year, month - 1, day, hour, minute, second);
+  return local + (((ms % 1000) + 1000) % 1000);
+}
+
 /**
  * The local date and time of an instant as a number of days since 1970-01-01, with the time of day
  * as the fraction (docs/algorithms.md, "Days").
  */
 export function localDay(instant: Instant, zone: string) {
-  const ms = instantMs(instant);
-  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
-  for (const { type, value } of formatterFor(zone).formatToParts(ms)) parts[type] = Number(value);
-  const { year = 0, month = 1, day, hour, minute, second } = parts;
-  const local = Date.UTC(year, month - 1, day, hour, minute, second);
-  return (local + (((ms % 1000) + 1000) % 1000)) / DAY_MS;
+  return localMs(instantMs(instant), zone) / DAY_MS;
+}
+
+/**
+ * The instant, in epoch milliseconds, at which a clock in the zone shows a day number: `localDay`
+ * the other way round. A time that the clocks repeat is its first, and one that they skip is the
+ * moment they jump.
+ */
+export function instantAt(day: number, zone: string) {
+  const local = Math.round(day * DAY_MS);
+  // The zone's offsets on either side of any change of clocks near that time.
+  const candidates = [local - DAY_MS, local + DAY_MS]
+    .map((near) => local - (localMs(near, zone) - near))
+    .sort((a, b) => a - b);
+  const shown = candidates.find((ms) => localMs(ms, zone) === local);
+  if (shown !== undefined) return shown;
+
+  // Skipped: the clocks jump over it somewhere between the two.
+  let [before = local, after = local] = candidates;
+  while (after - before > 1) {
+    const middle = Math.floor((before + after) / 2);
+    if (localMs(middle, zone) < local) before = middle;
+    else after = middle;
+  }
+  return after;
 }
 
 /** The day number of a `YYYY-MM-DD` date, which is its midnight. */

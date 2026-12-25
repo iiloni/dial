@@ -68,3 +68,28 @@ export type Mode = z.infer<typeof modeSchema>;
 
 export const tempUnitSchema = z.enum(['c', 'f']);
 export type TempUnit = z.infer<typeof tempUnitSchema>;
+
+/** The four steps of dialing in an espresso: `brewLogs.guidedStep`. */
+export const guidedStepSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
+export type GuidedStep = z.infer<typeof guidedStepSchema>;
+
+/** What a guided recommendation says to do. `manual` is a next grind that a user set by hand. */
+export const guidedActionSchema = z.enum([
+  'dose',
+  'grind_finer',
+  'grind_coarser',
+  'yield_up',
+  'yield_down',
+  'puck_prep',
+  'keep',
+  'measure',
+  'between',
+  'limit_finer',
+  'limit_coarser',
+  'manual',
+]);
+export type GuidedAction = z.infer<typeof guidedActionSchema>;
+
+/** The brew field a guided recommendation changes. */
+export const guidedFieldSchema = z.enum(['doseGrams', 'grindSetting', 'yieldGrams']);
+export type GuidedField = z.infer<typeof guidedFieldSchema>;
