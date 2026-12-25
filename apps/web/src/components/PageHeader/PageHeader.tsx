@@ -43,8 +43,9 @@ function titleMeasures({ width, rem, zoom }: { width: number; rem: number; zoom:
      * where it would reach what is below. Text sizes are before the zoom, which comes on top.
      */
     size: Math.min(2.625 * text, 3.5 * rem, width * 0.14) / zoom,
-    /** In the header's row from the start, where the page is short. */
-    shortSize: Math.max(1.0625 * text, Math.min(1.625 * text, width * 0.07)) / zoom,
+    /** In the header's row from the start, where the page is short. It stays clear of what is under the row. */
+    shortSize:
+      Math.min(2.25 * rem, Math.max(1.0625 * text, Math.min(1.625 * text, width * 0.07))) / zoom,
     /** The title pill's text size, side padding and place. */
     pillSize: 1.0625 * rem,
     pillPadding: 0.875 * rem,
