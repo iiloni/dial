@@ -25,7 +25,9 @@ stores the brew, takes the dose from the bag or portion, and makes the caffeine 
 absolute value, since it states what the scale says. Each brew records what it really took (`deductedGrams`), so undoing one from a nearly empty bag gives
 back 10 g and not 18.
 
-**Every write changes a synced column or answers `{ txid: null }`.** The rows a write changes besides its own are part of this: they are touched
+**An edit always changes a synced column and answers its real `txid`.** `{ txid: null }` is only for a create that adds nothing and a delete that
+finds nothing. Bounce also allows it for an unchanged edit. Dial does not: if the first answer was lost, the device would keep nothing, show old text
+after an offline restart, and could then save over the newer text ([data model](../data-model.md#answers)). The rows a write changes besides its own are part of this: they are touched
 even when their values come out the same, because the device waits for the transaction in each collection it changed.
 
 **Creates and deletes are safe to replay.** Ids come from the device, and a caffeine entry made for a brew has the brew's id.

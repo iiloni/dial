@@ -38,20 +38,32 @@ Field names are in the API's camel case; columns are snake case.
 
 ### Answers
 
-Every write follows Bounce's rule: it either changes a synced column or answers `{ txid: null }`.
-Otherwise the device waits for a transaction that never streams.
+**An edit always changes a synced column and answers its real `txid`**, also when every value is the same as
+before. **`{ txid: null }` is only for a create that adds nothing and a delete that finds nothing.** Setting or
+clearing `deletedAt` or `archivedAt` is an edit.
+
+This is stricter than Bounce, which also allows null for an unchanged edit. When the answer to an edit is lost,
+the device sends it again. If that were answered with null, the device would keep nothing, show the old text
+after an offline restart, and could then save over the newer text. A `txid` that never streams is no better: the
+device waits for it, and can show an old value over a newer one.
 
 | Case | Answer |
 | --- | --- |
 | A write that was applied | `{ txid }`, from inside the transaction |
-| An edit that sets what the row already has | Touches `updatedAt` and answers `{ txid }` |
-| A create whose id exists in the bar | `{ txid: null }`, changing nothing |
+| An edit that sets what the row already has | Gives `updatedAt` a value that differs from the stored one, and answers `{ txid }` |
+| A create whose id exists in the bar, or that has nothing to [freeze or split off](#frozen-portion) | `{ txid: null }`, changing nothing |
 | A delete that finds nothing | `{ txid: null }` |
 | An edit of a row that is gone | 404 |
 | A create naming a bag, coffee, brewer or grinder it cannot do without, and that is gone | 404 |
 | A delete of a row that is still in use | 409 |
 
 The outbox drops a 404 or 409 with a notice and undoes the change on the device.
+
+**`updatedAt` must differ from the stored value every time a row is touched**, also when two writes fall in the
+same millisecond. Electric doesn't stream an update that changes nothing when the shape has a plain `user_id`
+filter, as `userSettings` and `caffeineEntries` do. That it may do so for other shapes is nothing to rely on.
+
+**Every edit route has a test that sends the same edit twice** and checks that the second `txid` streams too.
 
 **Rows a write changes besides its own.** One transaction changes them all, so one `txid` covers them,
 and the device waits for it in every collection its `write()` changed. For that to work the server

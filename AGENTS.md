@@ -85,9 +85,10 @@ Seeded logins: `admin@example.com` / `adminadmin` and `user@example.com` / `user
 - Request and response shapes come from `packages/shared`. Do not redeclare them in an app.
 - Keep comments for the *why*; do not narrate the code.
 - Clients read synced collections and write through the actions in `apps/web/src/lib`, which queue in
-  an outbox. Every write is safe to replay, and either changes a synced column or answers
-  `{ txid: null }`. The last write wins per field. Every row belongs to a bar, which the server reads
-  from the user's membership: requests never carry a bar id.
+  an outbox. Every write is safe to replay. An edit always changes a synced column and answers its
+  `txid`; `{ txid: null }` is only for a create that adds nothing or a delete that finds nothing.
+  The last write wins per field. Every row belongs to a bar, which the server reads from the user's
+  membership: requests never carry a bar id.
 - Only `packages/shared/src/engine` does the calculations in `docs/algorithms.md`, for the device and
   the server. The worked examples there are its tests.
 - Cards stay neutral, with no user-chosen colors. Numbers use tabular numerals.
