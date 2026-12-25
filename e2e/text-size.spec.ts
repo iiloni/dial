@@ -1,13 +1,14 @@
 import { FOLD, type PageSize } from './devices';
 import { expect, type Page, test } from './fixtures';
-import { PAGES, prepare } from './pages';
-import { zoomText } from './textZoom';
+import { type Audited, openPage, PAGES, signInAs } from './pages';
+import { atRest } from './paint';
+import { setTextZoom, zoomText } from './textZoom';
 
 // Every page with the text as large as Android's font size makes it, which leaves the room around
 // it as it is: none runs out of its button, over another one or off the page.
 
 /** The font size of the phone Dial is made for, and the largest that Android has. */
-const ZOOMS = [1.3, 2];
+const ZOOMS = [1.3, 2] as const;
 const SIZES: Record<string, PageSize> = {
   'fold folded': FOLD.folded,
   'fold unfolded': FOLD.unfolded,
@@ -87,34 +88,46 @@ const misplacedText = (page: Page) =>
     return problems;
   });
 
+/** Pages measured side by side: most of the time goes to waiting for one to come to rest. */
+const TABS = 3;
+
 test.describe.configure({ mode: 'parallel' });
-for (const audited of PAGES)
-  test(audited.name, async ({ page }, info) => {
+for (const [as, pages] of Map.groupBy(PAGES, (page) => page.as ?? 'streamlined'))
+  test(`fits, ${as}`, async ({ page }, info) => {
     test.skip(!!info.project.use.isMobile, 'Sets its own sizes, so once is enough');
+    test.setTimeout(180_000);
     const problems: string[] = [];
-    let zoomed = page;
-    const openPage = await prepare(page, audited);
-    for (const zoom of ZOOMS)
-      await test.step(`${zoom} times`, async () => {
-        // Rewrites the styles as they load, so each size of text has a tab of its own.
-        zoomed = await page.context().newPage();
-        await zoomed.emulateMedia({ reducedMotion: 'reduce' });
-        await zoomText(zoomed, zoom);
-        await zoomed.setViewportSize(FOLD.folded);
-        await openPage(zoomed);
+    const bar = await signInAs(page, pages[0]?.as);
+
+    async function measure(audited: Audited) {
+      const tab = await page.context().newPage();
+      await tab.emulateMedia({ reducedMotion: 'reduce' });
+      await zoomText(tab, ZOOMS[0]);
+      await tab.setViewportSize(FOLD.folded);
+      await openPage(tab, audited, bar);
+      for (const zoom of ZOOMS) {
+        await setTextZoom(tab, zoom);
+        // The page takes the size in once it rests, as it does a fold. Signing in has no layout to change.
+        if (as !== 'nobody')
+          await expect(tab.locator('html')).toHaveCSS('--text-zoom', String(zoom));
         for (const [name, size] of Object.entries(SIZES)) {
-          await zoomed.setViewportSize(size);
-          await zoomed.waitForTimeout(400);
-          const shots = process.env.TEXT_SHOTS;
-          if (shots)
-            await zoomed.screenshot({
-              path: `${shots}/${audited.name.replace(/\W+/g, '-')}_${name.replace(/ /g, '-')}_${zoom}.png`,
-            });
-          problems.push(
-            ...(await misplacedText(zoomed)).map((each) => `${zoom}×, ${name}: ${each}`),
-          );
+          await tab.setViewportSize(size);
+          // Longer than a fold takes to settle.
+          await tab.waitForTimeout(400);
+          await atRest(tab);
+          const found = await misplacedText(tab);
+          problems.push(...found.map((each) => `${audited.name}, ${zoom}×, ${name}: ${each}`));
         }
-        await zoomed.close();
-      });
+      }
+      await tab.close();
+    }
+
+    const waiting = pages.filter(({ changes }) => !changes);
+    await Promise.all(
+      Array.from({ length: TABS }, async () => {
+        for (let next = waiting.shift(); next; next = waiting.shift()) await measure(next);
+      }),
+    );
+    for (const last of pages.filter(({ changes }) => changes)) await measure(last);
     expect(problems).toEqual([]);
   });

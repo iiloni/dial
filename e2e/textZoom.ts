@@ -4,7 +4,7 @@ import type { Page } from './fixtures';
  * Enlarges text as Android's font size does in the app, where the WebView draws every text larger
  * and leaves each length as it is (docs/android.md, "Font size"). A browser has no such setting, so
  * this rewrites the page's styles: the root's font size is larger, and all but the font sizes are
- * divided by as much. Call it before the page loads.
+ * divided by as much. Call it before the page loads, and `setTextZoom` to change it from there.
  *
  * It is close, not exact. What an emulator shows counts.
  */
@@ -13,7 +13,7 @@ export async function zoomText(page: Page, zoom: number) {
     const shrink = (css: string) =>
       css.replace(
         /(?<![\w.-])(\d*\.?\d+)(rem|em)\b/g,
-        (_, n, unit) => `${Number(n) / zoom}${unit}`,
+        (_, length, unit) => `calc(${length}${unit} / var(--emulated-zoom, 1))`,
       );
     const rewrite = (css: string) =>
       // Declarations end at a semicolon, which none of ours has in a string.
@@ -25,11 +25,11 @@ export async function zoomText(page: Page, zoom: number) {
             if (/^\s*[\d.]+(em|%)|inherit|smaller|larger/.test(value)) return declaration;
             // A chart's label, which grows by itself: Android enlarges no text inside an SVG.
             if (/\*\s*var\(--text-zoom\)\s*\)$/.test(value)) return `${name}:${shrink(value)}`;
-            return `${name}:calc((${shrink(value)}) * ${zoom})`;
+            return `${name}:calc((${shrink(value)}) * var(--emulated-zoom, 1))`;
           }
           // Such as `leading-6`. A line height without a unit follows the font size by itself.
           if (name === 'line-height' && /--spacing|\d(rem|px)/.test(value))
-            return `${name}:calc((${shrink(value)}) * ${zoom})`;
+            return `${name}:calc((${shrink(value)}) * var(--emulated-zoom, 1))`;
           return name ? `${name}:${shrink(value)}` : declaration;
         })
         .join(';');
@@ -58,14 +58,19 @@ export async function zoomText(page: Page, zoom: number) {
         if (target instanceof HTMLStyleElement && target.sheet) walk(target.sheet.cssRules);
     }).observe(document, { childList: true, subtree: true });
     document.addEventListener('load', take, true);
-    document.addEventListener('DOMContentLoaded', () => {
-      document.documentElement.style.setProperty('font-size', `${16 * zoom}px`);
+    document.addEventListener('emulatezoom', ({ detail }: CustomEventInit<number>) => {
+      document.documentElement.style.setProperty('--emulated-zoom', String(detail));
+      document.documentElement.style.setProperty('font-size', `${16 * (detail ?? 1)}px`);
       dispatchEvent(new Event('resize'));
     });
+    document.addEventListener('DOMContentLoaded', () =>
+      document.dispatchEvent(new CustomEvent('emulatezoom', { detail: zoom })),
+    );
 
     // Sizes set by script, such as the page title's.
     const enlarge = ({ style }: HTMLElement) => {
-      if (/^[\d.]+px$/.test(style.fontSize)) style.fontSize = `calc(${style.fontSize} * ${zoom})`;
+      if (/^[\d.]+px$/.test(style.fontSize))
+        style.fontSize = `calc(${style.fontSize} * var(--emulated-zoom, 1))`;
     };
     new MutationObserver((changes) => {
       for (const { type, target, addedNodes } of changes) {
@@ -79,3 +84,10 @@ export async function zoomText(page: Page, zoom: number) {
     }).observe(document, { attributeFilter: ['style'], childList: true, subtree: true });
   }, zoom);
 }
+
+/** Changes how large `zoomText` draws the text of an open page, as the phone's settings do. */
+export const setTextZoom = (page: Page, zoom: number) =>
+  page.evaluate(
+    (detail) => document.dispatchEvent(new CustomEvent('emulatezoom', { detail })),
+    zoom,
+  );

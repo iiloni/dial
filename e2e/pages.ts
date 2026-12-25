@@ -20,6 +20,8 @@ export type Audited = {
   open?: (page: Page) => Promise<unknown>;
   /** Seen by whom: an account with bags, gear and brews, one without, one that is new, nobody, or an admin. */
   as?: 'guided' | 'empty' | 'new' | 'nobody' | 'admin';
+  /** Opening it changes what the account has, so it goes after the others that share it. */
+  changes?: true;
 };
 
 const press = (name: string | RegExp) => (page: Page) =>
@@ -30,6 +32,10 @@ const press = (name: string | RegExp) => (page: Page) =>
 const key = (key: string) => (page: Page) => page.keyboard.press(key);
 /** Pulls a shot of 18 s, and says that it was sour. */
 async function save(page: Page) {
+  // The logger starts from the last grind, so it needs the brews, which can come after their bag.
+  await expect(page.getByRole('button', { name: /^Last Kenya/ })).toContainText('4.3', {
+    timeout: APP_LOAD_TIMEOUT,
+  });
   await press(/^Pull Kenya/)(page);
   await page
     .getByRole('group', { name: 'Shot time', exact: true })
@@ -85,8 +91,8 @@ export const PAGES: Audited[] = [
     as: 'guided',
   },
   { name: 'Brew, pour-over', path: ({ ids, v60 }) => `/brew?bag=${ids[0]}&brewer=${v60}` },
-  { name: 'How did it taste?', path: '/', open: save },
-  { name: 'Advice', path: '/', open: advise, as: 'guided' },
+  { name: 'How did it taste?', path: '/', open: save, changes: true },
+  { name: 'Advice', path: '/', open: advise, as: 'guided', changes: true },
   { name: 'Settings, Bar', path: '/settings/bar' },
   { name: 'Settings, Caffeine', path: '/settings/caffeine' },
   { name: 'Settings, Appearance', path: '/settings/appearance' },
@@ -96,18 +102,17 @@ export const PAGES: Audited[] = [
   { name: 'Settings, Backups', path: '/settings/admin/backups', as: 'admin' },
 ];
 
-/** Signs in as the page wants it, and returns what opens the page. */
-export async function prepare(page: Page, { path, as, open }: Audited) {
+/** Signs in as a page wants it, and returns the bar that was filled for it, if any. */
+export async function signInAs(page: Page, as: Audited['as']) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  let address = typeof path === 'string' ? path : '';
-  if (as === 'nobody') await page.goto(address);
+  if (as === 'nobody') await page.goto('/login');
   else if (as === 'admin') {
     await page.goto('/login');
     await signIn(page, { email: 'admin@example.com' }, 'adminadmin');
     await expect(page).not.toHaveURL(/login/, { timeout: APP_LOAD_TIMEOUT });
   } else if (as === 'new' || as === 'empty') {
     const mode = as === 'new' ? null : 'guided';
-    await openAs(page, await createAccount(page.request, undefined, mode), address);
+    await openAs(page, await createAccount(page.request, undefined, mode), '/');
     // Firefox can crash when a page that is still starting is loaded again.
     await expect(page.locator('[data-page-header]').first()).toBeAttached({
       timeout: APP_LOAD_TIMEOUT,
@@ -120,15 +125,25 @@ export async function prepare(page: Page, { path, as, open }: Audited) {
       { name: 'Sidamo', opened: false },
     ]);
     if (as === 'guided') await changeSettings(page, { mode: 'guided' });
-    if (typeof path !== 'string') address = path(bar);
+    return bar;
   }
-  return async (on = page) => {
-    await on.goto(address);
-    await expect(on.locator('#root')).not.toBeEmpty({ timeout: APP_LOAD_TIMEOUT });
-    // What a page says comes with its rows, a moment after the page itself.
-    await expect(on.getByText(/\S/).first()).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
-    await on.waitForTimeout(1000);
-    await open?.(on);
-    await atRest(on);
-  };
+  return null;
+}
+
+/** Opens a page in a tab that `signInAs` signed in. */
+export async function openPage(page: Page, { path, open }: Audited, bar: Bar | null) {
+  if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
+  await page.goto(typeof path === 'string' ? path : path(bar as Bar));
+  await expect(page.locator('#root')).not.toBeEmpty({ timeout: APP_LOAD_TIMEOUT });
+  // What a page says comes with its rows, a moment after the page itself.
+  await expect(page.getByText(/\S/).first()).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await page.waitForTimeout(1000);
+  await open?.(page);
+  await atRest(page);
+}
+
+/** Signs in as the page wants it, and returns what opens the page. */
+export async function prepare(page: Page, audited: Audited) {
+  const bar = await signInAs(page, audited.as);
+  return () => openPage(page, audited, bar);
 }
