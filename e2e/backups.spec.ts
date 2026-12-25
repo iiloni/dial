@@ -125,7 +125,7 @@ test('admins make, download, upload and delete backups and change the daily sche
   const saved = page.waitForResponse(
     (response) =>
       response.url().endsWith('/api/admin/backups/schedule') &&
-      response.request().method() === 'PUT',
+      response.request().postDataJSON()?.keep === Number(keep),
   );
   await keepField.fill(keep);
   await keepField.press('Enter');

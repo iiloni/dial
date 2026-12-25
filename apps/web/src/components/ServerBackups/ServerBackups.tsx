@@ -452,7 +452,7 @@ function Schedule({
   // Edited here and saved as a whole, one save after another. Until all are done the server's
   // answers may be from before them.
   const [draft, setDraft] = useState(schedule);
-  const newest = useRef({ draft, schedule, saving: 0, saved: Promise.resolve() }).current;
+  const newest = useRef({ draft, schedule, save: 0, settled: 0, saved: Promise.resolve() }).current;
   newest.schedule = schedule;
   function show(next: BackupSchedule) {
     newest.draft = next;
@@ -460,7 +460,7 @@ function Schedule({
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new answer resets the draft.
   useEffect(() => {
-    if (newest.saving === 0) show(schedule);
+    if (newest.save === newest.settled) show(schedule);
   }, [schedule]);
 
   async function save(change: Partial<BackupSchedule>) {
@@ -471,7 +471,8 @@ function Schedule({
     const timeZone = timing ? new Intl.DateTimeFormat().resolvedOptions().timeZone : from.timeZone;
     const next = { ...from, ...change, timeZone };
     show(next);
-    newest.saving += 1;
+    newest.save += 1;
+    const { save } = newest;
     newest.saved = newest.saved
       .then(() => serverBackups.saveSchedule(next))
       .then(
@@ -479,13 +480,14 @@ function Schedule({
         (error: unknown) => {
           toast.error('Could not save the schedule', { description: message(error) });
         },
-      )
-      .then(onSaved)
-      .finally(() => {
-        newest.saving -= 1;
-        if (newest.saving === 0) show(newest.schedule);
-      });
+      );
     await newest.saved;
+    if (save === newest.save) await onSaved();
+    // Another may have been made meanwhile. It does not wait for this one's answer: whoever left
+    // the page now would lose it.
+    if (save !== newest.save) return;
+    newest.settled = save;
+    show(newest.schedule);
   }
 
   return (
