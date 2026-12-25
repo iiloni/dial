@@ -13,8 +13,8 @@ export type DetailViewProps = { id: string };
 export const DETAIL_VIEWS: Record<DetailKind, ComponentType<DetailViewProps>> = {
   bag: lazy(() => import('@/components/BagView/BagView')),
   coffee: lazy(() => import('@/components/CoffeeView/CoffeeView')),
-  grinder: missing('grinder'),
-  brewer: missing('brewer'),
+  grinder: lazy(() => import('@/components/GrinderView/GrinderView')),
+  brewer: lazy(() => import('@/components/BrewerView/BrewerView')),
   brew: missing('brew'),
 };
 

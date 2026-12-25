@@ -32,8 +32,8 @@ import { undoToast } from './undoToast';
  * another device too, keeps its beans.
  */
 
-/** One toast for each bag, so that only what was done to it last can be undone. */
-const offerUndo = (id: string, said: string, undo: () => void) =>
+/** One toast for each bag or other row, so that only what was done to it last can be undone. */
+export const offerUndo = (id: string, said: string, undo: () => void) =>
   undoToast(`cellar-${id}`, said, undo);
 
 const nameOf = (bagId: string) => coffees.get(bags.get(bagId)?.coffeeId ?? '')?.name ?? 'the bag';
@@ -174,6 +174,6 @@ export function removeCoffee(id: string) {
 }
 
 /** The view of what is about to go closes first. */
-function closeIfOpen(id: string) {
+export function closeIfOpen(id: string) {
   if (openedDetail.get()?.id === id) closeDetail();
 }
