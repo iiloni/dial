@@ -409,6 +409,75 @@ describe('a new brew', () => {
     expect(field('Grind').value).toBe(ground);
   });
 
+  describe('in Guided, when the grinder’s log comes late', () => {
+    async function advised(brewTimeSeconds: number) {
+      const rows = kenya();
+      const { setTaste } = await import('@/lib/brewAdvice');
+      const { updateBrew } = await import('@/lib/brews');
+      act(() => {
+        updateBrew(rows.last, { brewTimeSeconds });
+        setTaste(rows.last, 'sour');
+        setMode('guided');
+      });
+      await open(rows.espresso);
+      // From here on the draft is kept, and no longer follows the rows by itself.
+      await type('Shot time', '30');
+      expect(getBrewDraft('new')).not.toBeNull();
+      return { ...rows, setTaste };
+    }
+    const steps = () => screen.getByRole('region', { name: 'Dialing in' });
+    const use = () => screen.queryByRole('button', { name: /^Use / });
+
+    it('keeps the grind that was taken, as the grinder reads now', async () => {
+      const { grinderId } = await advised(18);
+      await press('Use 4.0');
+      await adjustZero(grinderId);
+      expect(field('Grind').value).toBe('4.5');
+      expect(steps()).toHaveTextContent('Grind finer: 4.5');
+      expect(use()).toBeNull();
+    });
+
+    it('asks on about a waiting grind, and leaves the locked one', async () => {
+      const { grinderId } = await advised(18);
+      await adjustZero(grinderId);
+      expect(button(/^Grind 4\.8.*locked/)).toBeVisible();
+      await press('Use 4.5');
+      expect(field('Grind').value).toBe('4.5');
+    });
+
+    it('does not bring declined advice back', async () => {
+      const { grinderId } = await advised(18);
+      await press('Not now');
+      await adjustZero(grinderId);
+      expect(button(/^Grind 4\.8.*locked/)).toBeVisible();
+      expect(use()).toBeNull();
+    });
+
+    it('keeps a locked grind that was changed anyway', async () => {
+      const { grinderId } = await advised(28);
+      await press('Use 41 g');
+      await press(/^Grind 4\.3/);
+      await press('Change anyway');
+      await press('Less grind');
+      await adjustZero(grinderId);
+      expect(field('Grind').value).toBe('4.2');
+    });
+
+    it('keeps the yield that was taken, and puts it back once its advice is withdrawn', async () => {
+      const { grinderId, last, setTaste } = await advised(28);
+      await press('Use 41 g');
+      await adjustZero(grinderId);
+      expect(field('Yield').value).toBe('41');
+      expect(steps()).toHaveTextContent('Let it run to 41 g');
+      expect(button(/^Grind 4\.8.*locked/)).toBeVisible();
+
+      act(() => setTaste(last, 'bitter'));
+      await adjustZero(grinderId);
+      await press('Not now');
+      expect(button(/^Yield 36 g.*locked/)).toBeVisible();
+    });
+  });
+
   it('says when the dose is more than is left, and saves it', async () => {
     const { espresso, bag, last } = kenya();
     act(() => updateBag(bag, { remainingWeightGrams: 10 }));
