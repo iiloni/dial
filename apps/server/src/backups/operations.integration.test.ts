@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, statfs, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -20,8 +20,13 @@ import {
 import { DATABASE, writeArchive } from './archive';
 import { backUpBeforeUpdate, finishUpdate } from './beforeUpdate';
 import { createBackup, restoreBackup } from './operations';
-import { databaseInfo, dumpDatabase } from './postgres';
+import { databaseInfo, dropLeftScratch, dumpDatabase } from './postgres';
 import { type BackupConfig, listBackups, readUpdateState } from './store';
+
+vi.mock('node:fs/promises', async (actual) => {
+  const fs = await actual<typeof import('node:fs/promises')>();
+  return { ...fs, statfs: vi.fn(fs.statfs) };
+});
 
 const available = Boolean(testPostgres) && spawnSync('pg_dump', ['--version']).status === 0;
 const connect = (url: string) => postgres(url, { max: 1, onnotice: () => {} });
@@ -110,7 +115,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       createdAt: new Date(),
       appVersion: null,
       dumpFile,
-      database: { postgres: '17', migrations: 1, latestMigration, users: 1, brews: 0 },
+      database: { postgres: '17', migrations: 1, latestMigration, users: 1, brews: 0, size: 0 },
     });
     return path;
   }
@@ -338,6 +343,10 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       /no admin account/,
     );
 
+    // With no room for it: a Postgres on the same disk would stop halfway.
+    vi.mocked(statfs).mockResolvedValueOnce({ bavail: 80, bsize: 1024 * 1024 } as never);
+    await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/MB of free space/);
+
     expect(await everything()).toEqual(changed);
     expect(await count('session')).toBe(sessions);
     // None got as far as replacing anything, so none cost a copy from before an earlier restore.
@@ -354,6 +363,28 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await readdir(join(config.backupsDir, '.tmp'))).toEqual([]);
     await restoreBackup(config, pathOf(backup));
     expect(await everything()).toEqual(original);
+  });
+
+  it('clears away the copy that a killed restore left, and not one in use', async () => {
+    const [left, used] = ['a', 'b'].map((id) => `dial_restore_${id}${suffix.slice(1)}`);
+    for (const name of [left, used]) {
+      await admin.unsafe(`CREATE ROLE "${name}"`);
+      await admin.unsafe(`CREATE DATABASE "${name}" OWNER "${name}"`);
+    }
+    const restoring = postgres(testPostgres!, { max: 1, connection: { application_name: used! } });
+    try {
+      await restoring`SELECT 1`;
+      await dropLeftScratch(config.databaseUrl);
+      expect(await scratch()).toEqual([used, used]);
+    } finally {
+      await restoring.end();
+    }
+    await expect
+      .poll(async () => {
+        await dropLeftScratch(config.databaseUrl);
+        return scratch();
+      })
+      .toEqual([]);
   });
 
   describe('before an update', () => {
@@ -395,6 +426,23 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       expect(await updateBackups()).toHaveLength(2);
       expect(await updateBackups()).toContain(last);
       expect(await updateBackups()).not.toContain(name);
+    });
+
+    it('takes a backup made just before the update, but not one from before the last', async () => {
+      await fresh();
+      await finishUpdate(updating);
+      const next = { ...updating, appVersion: '0.2.0' };
+      const first = await backUpBeforeUpdate(next, 9);
+      expect(first).not.toBeNull();
+      await finishUpdate(next, new Date(Date.now() + 1000));
+      // Minutes later a fix for it comes, and the data has changed.
+      const fix = { ...updating, appVersion: '0.2.1' };
+      const second = await backUpBeforeUpdate(fix, 9, { now: Date.now() + 60_000 });
+      expect(second).not.toBeNull();
+      await finishUpdate(fix, new Date(Date.now() - 60_000));
+      // One the host's script made on its way to the next.
+      await createBackup(updating, { kind: 'update' });
+      expect(await backUpBeforeUpdate({ ...updating, appVersion: '0.3.0' }, 9)).toBeNull();
     });
 
     it('counts a waiting migration as an update, whatever the release says', async () => {

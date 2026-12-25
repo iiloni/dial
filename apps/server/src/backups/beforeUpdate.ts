@@ -32,13 +32,15 @@ async function pendingUpdate(config: BackupConfig) {
 
 /** Whether this data has its backup already, so that a server restarted over and over makes one. */
 async function hasBackup(config: BackupConfig, update: string, now: number) {
-  const { made } = await readUpdateState(config.backupsDir);
+  const { made, finishedAt } = await readUpdateState(config.backupsDir);
   if (made?.update === update && existsSync(join(config.backupsDir, made.name))) return true;
   const recent = (await listBackups(config)).find(
     ({ kind, problem }) => kind === 'update' && problem === null,
   );
   const madeAt = recent && parseBackupFileName(recent.name)?.createdAt.getTime();
-  return Boolean(madeAt && now - madeAt < FRESH_MS);
+  // One from before the last update was made for that, and this data has changed since.
+  if (!madeAt || (finishedAt && madeAt <= Date.parse(finishedAt))) return false;
+  return now - madeAt < FRESH_MS;
 }
 
 /**
@@ -102,11 +104,10 @@ export async function backUpBeforeUpdate(
 }
 
 /** Notes that the server has started on this version: from here on its data changes. */
-export async function finishUpdate(config: BackupConfig) {
+export async function finishUpdate(config: BackupConfig, now = new Date()) {
   const state = await readUpdateState(config.backupsDir);
   const version = config.appVersion ?? state.version;
   if (version === state.version && state.made === null && state.attempts === 0) return;
-  await writeUpdateState(config.backupsDir, { ...state, version, attempts: 0, made: null }).catch(
-    () => {},
-  );
+  const finished = { version, attempts: 0, made: null, finishedAt: now.toISOString() };
+  await writeUpdateState(config.backupsDir, { ...state, ...finished }).catch(() => {});
 }

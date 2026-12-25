@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,6 +47,7 @@ async function archive(path: string, { latestMigration = 1 } = {}) {
       postgres: '17',
       migrations: 1,
       latestMigration,
+      size: 1000,
       users: 1,
       brews: 3,
     },
@@ -133,12 +135,12 @@ describe('the backups directory', () => {
   it('takes in a verified archive as an upload, and refuses anything else', async () => {
     const work = await workDir(config.backupsDir);
     await archive(join(work, 'upload.zip'));
-    const name = await importBackup(config, join(work, 'upload.zip'));
+    const name = await importBackup(config, createReadStream(join(work, 'upload.zip')));
     expect(name).toBe('dial-backup-2026-09-30_10-00-00-upload.zip');
     expect(await describeBackup(config, name)).toMatchObject({ kind: 'upload', brews: 3 });
 
     await writeFile(join(work, 'junk.zip'), 'junk');
-    await expect(importBackup(config, join(work, 'junk.zip'))).rejects.toThrow(
+    await expect(importBackup(config, createReadStream(join(work, 'junk.zip')))).rejects.toThrow(
       'This file is not a zip archive.',
     );
     expect(await listBackups(config)).toHaveLength(1);

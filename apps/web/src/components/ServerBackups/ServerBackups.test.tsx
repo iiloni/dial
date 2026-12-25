@@ -1,5 +1,5 @@
 import { type BackupItem, type BackupOverview, DEFAULT_BACKUP_SCHEDULE } from '@dial/shared';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -64,12 +64,18 @@ const overview = (changes: Partial<BackupOverview> = {}): BackupOverview => ({
 function show(state: ReturnType<typeof useServerBackups>['state']) {
   const hook = { state, refresh: vi.fn().mockResolvedValue(undefined), expectRestore: vi.fn() };
   vi.mocked(useServerBackups).mockReturnValue(hook);
-  render(
+  const page = () => (
     <TooltipProvider>
       <ServerBackups onAccessDenied={vi.fn()} />
-    </TooltipProvider>,
+    </TooltipProvider>
   );
-  return hook;
+  const { rerender } = render(page());
+  /** What the server answers next. */
+  const answer = (next: typeof state) => {
+    vi.mocked(useServerBackups).mockReturnValue({ ...hook, state: next });
+    rerender(page());
+  };
+  return { ...hook, answer };
 }
 
 async function choose(made: string, item: string) {
@@ -177,6 +183,41 @@ describe('server backups', () => {
     fireEvent.blur(keep);
     await vi.waitFor(() =>
       expect(serverBackups.saveSchedule).toHaveBeenCalledWith({ ...schedule, keep: 9 }),
+    );
+  });
+
+  it('keeps the time and its zone when the field is only passed through', async () => {
+    const schedule = { enabled: true, time: '03:00', timeZone: 'Pacific/Chatham', keep: 7 };
+    show({ status: 'ready', overview: overview({ schedule }) });
+    fireEvent.focus(screen.getByLabelText('Backup time'));
+    fireEvent.blur(screen.getByLabelText('Backup time'));
+    expect(serverBackups.saveSchedule).not.toHaveBeenCalled();
+  });
+
+  it('keeps a change that is being saved when the server answers from before it', async () => {
+    const schedule = { enabled: true, time: '03:00', timeZone: 'Pacific/Chatham', keep: 7 };
+    let saved = () => {};
+    vi.mocked(serverBackups.saveSchedule).mockReturnValueOnce(
+      new Promise((resolve) => {
+        saved = () => resolve({ ok: true } as never);
+      }),
+    );
+    const { answer } = show({ status: 'ready', overview: overview({ schedule }) });
+    const time = screen.getByLabelText('Backup time');
+    fireEvent.change(time, { target: { value: '04:00' } });
+    fireEvent.blur(time);
+    await waitFor(() => expect(serverBackups.saveSchedule).toHaveBeenCalledTimes(1));
+    answer({ status: 'ready', overview: overview({ schedule: { ...schedule } }) });
+    const keep = screen.getByLabelText('Backups to keep');
+    fireEvent.change(keep, { target: { value: '9' } });
+    fireEvent.blur(keep);
+    // The second waits for the first, and has its change too.
+    expect(serverBackups.saveSchedule).toHaveBeenCalledTimes(1);
+    saved();
+    await waitFor(() =>
+      expect(serverBackups.saveSchedule).toHaveBeenLastCalledWith(
+        expect.objectContaining({ time: '04:00', keep: 9 }),
+      ),
     );
   });
 

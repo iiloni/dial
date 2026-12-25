@@ -30,6 +30,8 @@ export const databaseInfoSchema = z.object({
   latestMigration: z.number().int().nullable(),
   users: z.number().int().nonnegative(),
   brews: z.number().int().nonnegative(),
+  /** Its size on disk in bytes, by which a restore knows how much room it needs. */
+  size: z.number().int().nonnegative(),
 });
 export type DatabaseInfo = z.infer<typeof databaseInfoSchema>;
 

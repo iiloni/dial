@@ -19,7 +19,14 @@ async function backup() {
     createdAt: new Date(),
     appVersion: '0.1.0',
     dumpFile,
-    database: { postgres: '17', migrations: 1, latestMigration: 1, users: 2, brews: 14 },
+    database: {
+      postgres: '17',
+      migrations: 1,
+      latestMigration: 1,
+      users: 2,
+      brews: 14,
+      size: 1000,
+    },
   });
   return { path, manifest };
 }

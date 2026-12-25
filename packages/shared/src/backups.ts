@@ -53,6 +53,7 @@ export const backupItemSchema = z.object({
 export type BackupItem = z.infer<typeof backupItemSchema>;
 
 const MINUTE_MS = 60_000;
+const DAY_MS = 1440 * MINUTE_MS;
 const UNITS = [
   ['day', 1440],
   ['hour', 60],
@@ -98,10 +99,16 @@ export function backupDay(schedule: Pick<BackupSchedule, 'time' | 'timeZone'>, n
   return { date, reached };
 }
 
+/** The newest local date whose scheduled time has come: today's, or before that yesterday's. */
+export function latestBackupDay(schedule: Pick<BackupSchedule, 'time' | 'timeZone'>, now: Date) {
+  const { date, reached } = backupDay(schedule, now);
+  return reached ? date : new Date(Date.parse(date) - DAY_MS).toISOString().slice(0, 10);
+}
+
 /**
- * The local date a scheduled backup is due for at `now`, or null when today's has run or its
- * time has not come. Comparing dates rather than instants also catches up after downtime:
- * a server that was off at the scheduled time runs the backup when it starts.
+ * The local date a scheduled backup is due for at `now`, or null when the newest one has run.
+ * Comparing dates rather than instants also catches up after downtime: a server that was off at
+ * the scheduled time runs the backup when it starts, also when that is after midnight.
  */
 export function backupDueDate(
   schedule: BackupSchedule,
@@ -110,7 +117,10 @@ export function backupDueDate(
 ): string | null {
   if (!schedule.enabled) return null;
   const { date, reached } = backupDay(schedule, now);
-  return reached && date !== lastRunDate ? date : null;
+  // Without a last run, or with one that a wrong clock put in the future, no day was missed.
+  if (lastRunDate === null || lastRunDate > date) return reached ? date : null;
+  const latest = latestBackupDay(schedule, now);
+  return lastRunDate < latest ? latest : null;
 }
 
 export const backupOverviewSchema = z.object({

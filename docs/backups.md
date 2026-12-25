@@ -82,8 +82,12 @@ An invite that was used or revoked since the backup may work again. Revoke it on
 
 Restore only files you trust. The database user needs `CREATEDB` and to own the tables. A superuser, which
 Compose sets up, loads the file as a temporary role without rights. A user that is not a superuser but
-can reach the database host's files or programs is refused. Any other user loads it with its own rights
-over its own database.
+can reach the database host's files or programs is refused. Any other user, such as a plain owner of Dial's
+database on a shared Postgres, loads the file with its own rights: one written to do harm could then destroy
+Dial's live database before anything is checked.
+
+A restore needs free space for a while, about four times the size of the database. It does not start without
+it.
 
 ## The script
 

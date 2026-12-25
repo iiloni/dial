@@ -178,7 +178,8 @@ describe.skipIf(!available)('server backups through the API', { timeout: 120_000
   });
 
   it('stops an upload before it fills the disk, whatever it says of its size', async () => {
-    vi.mocked(statfs).mockResolvedValueOnce({ bavail: 70, bsize: 1024 * 1024 } as never);
+    const nearlyFull = { bavail: 70, bsize: 1024 * 1024 } as never;
+    vi.mocked(statfs).mockResolvedValueOnce(nearlyFull).mockResolvedValueOnce(nearlyFull);
     const upload = await server.app.request(`${server.origin}/api/admin/backups/upload`, {
       method: 'POST',
       headers: {

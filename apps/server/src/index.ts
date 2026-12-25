@@ -36,9 +36,18 @@ if (webDist && indexHtml !== null) {
   );
 }
 
-const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
-  console.log(`Dial server listening on http://localhost:${info.port}`);
-});
+const server = serve(
+  {
+    fetch: app.fetch,
+    port: env.PORT,
+    // For a whole request, body included. Node's five minutes would cut off a large backup that
+    // is uploaded over a slow connection.
+    serverOptions: { requestTimeout: 60 * 60 * 1000 },
+  },
+  (info) => {
+    console.log(`Dial server listening on http://localhost:${info.port}`);
+  },
+);
 
 startBackupSchedule();
 

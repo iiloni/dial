@@ -10,8 +10,14 @@ import type { DatabaseInfo } from './archive';
 import { BackupError } from './errors';
 
 // Each step opens its own connection instead of the server's pool: the CLI runs these with
-// no server, and a restore points one at a scratch database.
-const connect = (url: string) => postgres(url, { max: 1, onnotice: () => {} });
+// no server, and a restore points one at a scratch database. A session that holds a table for
+// good must fail a step, not hang it: one runs as the server starts.
+const connect = (url: string, name = 'dial-backup') =>
+  postgres(url, {
+    max: 1,
+    onnotice: () => {},
+    connection: { application_name: name, lock_timeout: 60_000 },
+  });
 
 /** The connection as libpq's environment, which keeps the password out of process arguments. */
 function connectionEnv(url: string): NodeJS.ProcessEnv {
@@ -118,6 +124,7 @@ export async function databaseInfo(url: string): Promise<DatabaseInfo> {
       latestMigration: migrations?.latest ? Number(migrations.latest) : null,
       users: await count('user'),
       brews: await count('brew_logs', sql`deleted_at IS NULL`),
+      size: await databaseSize(url),
     };
   } finally {
     await sql.end();
@@ -177,6 +184,40 @@ async function publicTables(sql: postgres.Sql) {
   return rows.map((row) => row.name);
 }
 
+const SCRATCH = /^dial_restore_[0-9a-f]{12}$/;
+
+/**
+ * Drops the scratch databases, and their roles, of restores that were killed before they could:
+ * each is a whole copy of somebody's data. A restore under way holds a connection by the name of
+ * its own, which other servers on the same Postgres are seen by too.
+ */
+export async function dropLeftScratch(url: string) {
+  const sql = connect(url);
+  try {
+    const left = await sql<{ name: string; database: boolean }[]>`
+      SELECT name, database FROM (
+        SELECT datname AS name, true AS database FROM pg_database
+        WHERE pg_has_role(current_user, datdba, 'MEMBER')
+        UNION ALL
+        SELECT rolname, false FROM pg_roles
+        WHERE (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+      ) AS found
+      WHERE name LIKE 'dial_restore_%'
+        AND name NOT IN (SELECT application_name FROM pg_stat_activity WHERE application_name IS NOT NULL)
+      ORDER BY database DESC`;
+    for (const { name, database } of left) {
+      if (!SCRATCH.test(name)) continue;
+      await sql.unsafe(
+        database
+          ? `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`
+          : `DROP ROLE IF EXISTS "${name}"`,
+      );
+    }
+  } finally {
+    await sql.end();
+  }
+}
+
 /** A restore that left nobody in charge could not be undone from the app. */
 async function requireAdminAccount(scratch: ReturnType<typeof connect>) {
   const [admin] = await scratch`SELECT 1 FROM public."user" WHERE role = 'admin' LIMIT 1`;
@@ -216,8 +257,8 @@ export async function restoreDatabase(
     beforeReplace?: () => Promise<unknown>;
   },
 ) {
-  const live = connect(url);
   const scratchName = `dial_restore_${randomBytes(6).toString('hex')}`;
+  const live = connect(url, scratchName);
   let scratchUrl = withDatabase(url, scratchName);
   let sandboxed = false;
   try {
@@ -250,9 +291,8 @@ export async function restoreDatabase(
         }`,
       );
     }
-    // One transaction, which also refuses statements that cannot run inside one, such as
-    // dropping a database: without a superuser to make a sandbox role, the dump is loaded as
-    // the live database's owner.
+    // Without a superuser to make a sandbox role, the dump is loaded as the live database's
+    // owner, and SQL written to do harm could reach that database. docs/backups.md says so.
     await run(
       'pg_restore',
       [

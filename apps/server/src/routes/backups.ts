@@ -1,8 +1,6 @@
-import { createReadStream, createWriteStream } from 'node:fs';
-import { rm, stat, statfs } from 'node:fs/promises';
-import { join } from 'node:path';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { type BackupStarted, backupScheduleSchema, createBackupSchema } from '@dial/shared';
 import { zValidator } from '@hono/zod-validator';
@@ -20,14 +18,7 @@ import {
   saveSchedule,
   startedAt,
 } from '../backups/service';
-import {
-  backupPath,
-  deleteBackup,
-  describeBackup,
-  importBackup,
-  SPACE_MARGIN,
-  workDir,
-} from '../backups/store';
+import { backupPath, deleteBackup, describeBackup, importBackup } from '../backups/store';
 import type { AppEnv } from '../context';
 import { isAdmin } from '../lib/requireAdmin';
 
@@ -62,20 +53,6 @@ export const backupDownloadRoutes = new Hono<AppEnv>()
     });
   });
 
-const NO_ROOM = 'There is not enough free space for this backup.';
-
-/** Stops an upload that says nothing of its size, or lies, before it fills the disk. */
-function atMost(bytes: number) {
-  let seen = 0;
-  return new Transform({
-    transform(chunk: Buffer, _encoding, callback) {
-      seen += chunk.byteLength;
-      if (seen > bytes) callback(new BackupError(NO_ROOM));
-      else callback(null, chunk);
-    },
-  });
-}
-
 /**
  * Server backups, behind the admin guard of `routes/admin.ts` (ADR 0007). Unlike every other
  * route these act on all users' data at once, so nothing here filters by the caller.
@@ -96,23 +73,10 @@ export const backupRoutes = new Hono<AppEnv>()
   })
   .post('/upload', async (c) => {
     if (!c.req.raw.body) return c.json({ error: 'Missing file' }, 400);
+    const source = Readable.fromWeb(c.req.raw.body as NodeReadableStream<Uint8Array>);
     const length = Number(c.req.header('content-length') ?? 0);
-    const work = await workDir(backupConfig.backupsDir);
-    try {
-      const space = await statfs(backupConfig.backupsDir);
-      const room = space.bavail * space.bsize - SPACE_MARGIN;
-      if (length > room) throw new BackupError(NO_ROOM);
-      const file = join(work, 'upload.zip');
-      await pipeline(
-        Readable.fromWeb(c.req.raw.body as NodeReadableStream<Uint8Array>),
-        atMost(room),
-        createWriteStream(file, { mode: 0o600 }),
-      );
-      const name = await importBackup(backupConfig, file);
-      return c.json(await describeBackup(backupConfig, name), 201);
-    } finally {
-      await rm(work, { recursive: true, force: true });
-    }
+    const name = await importBackup(backupConfig, source, length);
+    return c.json(await describeBackup(backupConfig, name), 201);
   })
   .get('/:name/access', async (c) => {
     const name = c.req.param('name');

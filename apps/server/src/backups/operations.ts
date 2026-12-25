@@ -1,11 +1,11 @@
-import { access, constants, mkdir, rename, rm, statfs } from 'node:fs/promises';
+import { access, constants, mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BackupKind } from '@dial/shared';
 import { DATABASE, extractFile, type Manifest, verifyArchive, writeArchive } from './archive';
 import { BackupError } from './errors';
 import {
   databaseInfo,
-  databaseSize,
+  dropLeftScratch,
   dumpDatabase,
   hasDialData,
   latestKnownMigration,
@@ -17,7 +17,7 @@ import {
   clearUpdateFailure,
   freeBackupName,
   pruneBackups,
-  SPACE_MARGIN,
+  requireRoom,
   workDir,
 } from './store';
 
@@ -45,11 +45,7 @@ export async function createBackup(config: BackupConfig, options: CreateOptions)
   try {
     const database = await databaseInfo(config.databaseUrl);
     // The dump and the archive made from it, both compressed, fit in the database's own size.
-    const needed = SPACE_MARGIN + (await databaseSize(config.databaseUrl));
-    const space = await statfs(config.backupsDir);
-    if (space.bavail * space.bsize < needed) {
-      throw new BackupError('There is not enough free space for this backup.');
-    }
+    await requireRoom(config.backupsDir, database.size);
 
     const dumpFile = join(work, DATABASE);
     await dumpDatabase(config.databaseUrl, dumpFile);
@@ -93,11 +89,12 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
   }
 
   let hasAccounts = false;
+  let liveSize = 0;
   if (await hasDialData(config.databaseUrl)) {
     // A restore fills the tables that are there. Under a database a newer Dial has
     // migrated, that would leave this version's rows in that version's schema, with its
     // data migrations never applied to them.
-    const { latestMigration, users } = await databaseInfo(config.databaseUrl);
+    const { latestMigration, users, size } = await databaseInfo(config.databaseUrl);
     if ((latestMigration ?? 0) > known) {
       throw new BackupError(
         'This server’s database was migrated by a newer version of Dial than the one ' +
@@ -106,7 +103,22 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
       );
     }
     hasAccounts = users > 0;
+    liveSize = size;
   }
+
+  // A copy of the database that a killed restore left would take the room this one needs.
+  await dropLeftScratch(config.databaseUrl).catch((error: unknown) =>
+    console.error('Could not remove what an interrupted restore left', error),
+  );
+  // The disk is often the database's too, and a Postgres without room stops. The backup's data is
+  // there three times at most: in the scratch database, as text, and in the tables, whose old rows
+  // stay until the end. The safety backup comes on top.
+  const needed = manifest.files[DATABASE]!.size + 3 * manifest.database.size + liveSize;
+  await requireRoom(
+    config.backupsDir,
+    needed,
+    `Restoring needs about ${Math.ceil(needed / 1024 / 1024)} MB of free space for a while, and the server has less.`,
+  );
 
   let safetyBackup: string | null = null;
   const work = await workDir(config.backupsDir);
