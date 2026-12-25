@@ -232,12 +232,15 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   Postgres and Electric. The user's own edit stays on screen meanwhile. To recognize it: the server has the
   change, the shape requests keep going, and they bring nothing new for several seconds. `sync-api.spec.ts`
   prints a line when a `txid` takes more than 5 seconds. Don't answer it with a longer timeout.
-- **Two tabs can break each other's reading of the device's database.** With two open, one that closes or reloads
-  in the middle of a save can leave the other with "database disk image is malformed" or "Access Handles cannot
-  be created…" in its console. That tab then misses rows, or no longer keeps those of a collection, until it is
-  reloaded. Throw found it, and never saw a queued change lost to it. The fault is in
-  `@tanstack/browser-db-sqlite-persistence` 0.2.23, and Dial has no fix for it yet. A two-tab test that fails
-  without one of those errors found something else.
+- **Two tabs share one database file, and a patch keeps it whole.** One that closed or reloaded in the middle of a save
+  could leave the others a half-written database. They then missed rows, or no longer kept those of a collection, until
+  they were reloaded. Throw found it, and never saw a queued change lost to it. The patch to
+  `@tanstack/browser-db-sqlite-persistence` 0.2.23, also from Throw, makes a tab look for the rollback journal that
+  another left behind, and wait up to two seconds for that tab's files.
+  - "Access Handles cannot be created…" in the console can still appear when those files stay open for longer.
+  - "database disk image is malformed" should not. A database damaged before the patch is not repaired: signing out
+    deletes it.
+  - A two-tab test that fails without one of those errors found something else.
 - **When the device's database answers nothing for 10 seconds** (`READ_MS`, `localStore.ts`), a page goes on
   without it. While the server answers, it takes those collections from there and saves none of them. Offline
   it opens without rows, and shows them if the database answers after all, a moment before the changes that
@@ -271,6 +274,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   restarts offline, ended sessions and accounts. The stack has no service worker, so `disconnect` cuts off
   `/api` only. **A test there that sometimes fails is a possible fault in sync**, not a flake, until you know
   why.
+- `e2e/shared-database.spec.ts` ends a tab halfway through a save and reads the database in another. It fails without the
+  patch to the browser's SQLite. When that package changes, run it with `--repeat-each=20`, in Firefox too.
 - `./scripts/dev.sh production-smoke` runs `scripts/production-offline.mjs` against the production image:
   opening offline, a lost answer, an update, another protocol and the content security policy. It needs
   `openssl` and Playwright's Chromium on the host. `E2E_FIREFOX=1` repeats it in Firefox.

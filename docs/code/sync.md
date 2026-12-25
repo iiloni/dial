@@ -34,5 +34,5 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 - `components/BarSettings` shows and changes the bar's zone, among [other settings](settings.md). The E2E tests of sync and the smoke test watch it there, at
   `/settings/bar` (`expectBarOf` and `zoneShown` in `e2e/helpers.ts`, `shows` in `scripts/production-offline.mjs`).
 - `src/sw.ts` is the service worker. `vite.config.ts` has what it caches, the manifest and each channel's icons.
-- `patches/` changes the SQLite persistence package. `lib/collections.ts` uses private parts of `@tanstack/offline-transactions`:
+- `patches/` changes two SQLite persistence packages: the core, and the browser's worker. `lib/collections.ts` uses private parts of `@tanstack/offline-transactions`:
   run its tests and the sync E2E when that package changes.
