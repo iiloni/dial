@@ -1,6 +1,7 @@
-import { DUO, DUO_BETWEEN, PAGE_SIZES } from './devices';
+import { DUO, DUO_BETWEEN } from './devices';
 import { expect, type Page, test } from './fixtures';
 import { APP_LOAD_TIMEOUT, disconnect, expectAgreement, settled, signUp } from './helpers';
+import { testEverySize } from './sizes';
 
 // The Gear tab, a grinder with its Burr & Zero Log and a brewer, with the taps someone makes. What
 // each write does to the rows is tested in `cellar-sync.spec.ts`.
@@ -89,42 +90,26 @@ test('a form survives a fold, and closing it can be undone', async ({ page }) =>
   await expect(name).toHaveValue('Niche');
 });
 
-// In parts, because every size opens and closes a view and a sheet.
-const SIZES = Object.entries(PAGE_SIZES);
-for (const [part, sizes] of [
-  ['an iPhone Duo', SIZES.filter(([name]) => name.startsWith('duo'))],
-  ['a Z Fold', SIZES.filter(([name]) => name.startsWith('fold'))],
-  ['the rest', SIZES.filter(([name]) => !/^(duo|fold)/.test(name))],
-] as const)
-  test(`the list, a grinder and its log are in reach at every size of ${part}`, async ({
-    page,
-  }) => {
-    test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+testEverySize('the list, a grinder and its log are', {
+  open: async (page) => {
     await openGear(page);
     await addGrinder(page, 'A grinder with quite a long name from far away');
-    for (const [name, size] of sizes)
-      await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-        await page.setViewportSize(size);
-        await page.waitForTimeout(300);
-        await expect(button(page, 'New grinder')).toBeInViewport({ ratio: 0.99 });
-        const sideways = await page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        );
-        expect(sideways).toBe(0);
-        await button(page, /^A grinder/).click();
-        await button(page, /^Adjust zero point/).click();
-        const sheet = dialog(page, 'Adjust zero point');
-        const amount = sheet.getByRole('button', { name: 'More the same grind now reads' });
-        await settled(amount);
-        await amount.click();
-        await amount.click();
-        await expect(sheet.getByText(/is now 20\.1/)).toBeInViewport({ ratio: 0.99 });
-        await expect(sheet.getByRole('button', { name: 'Log it' })).toBeInViewport({ ratio: 0.99 });
-        await expect(amount).toBeInViewport({ ratio: 0.99 });
-        await page.keyboard.press('Escape');
-        await expect(sheet).toHaveCount(0);
-        await button(page, 'Close').click();
-        await expect(page).toHaveURL(/\/cellar\?view=gear$/);
-      });
-  });
+  },
+  check: async (page) => {
+    await expect(button(page, 'New grinder')).toBeInViewport({ ratio: 0.99 });
+    await button(page, /^A grinder/).click();
+    await button(page, /^Adjust zero point/).click();
+    const sheet = dialog(page, 'Adjust zero point');
+    const amount = sheet.getByRole('button', { name: 'More the same grind now reads' });
+    await settled(amount);
+    await amount.click();
+    await amount.click();
+    await expect(sheet.getByText(/is now 20\.1/)).toBeInViewport({ ratio: 0.99 });
+    await expect(sheet.getByRole('button', { name: 'Log it' })).toBeInViewport({ ratio: 0.99 });
+    await expect(amount).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await button(page, 'Close').click();
+    await expect(page).toHaveURL(/\/cellar\?view=gear$/);
+  },
+});

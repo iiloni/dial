@@ -1,6 +1,7 @@
-import { DUO, DUO_BETWEEN, PAGE_SIZES } from './devices';
+import { DUO, DUO_BETWEEN } from './devices';
 import { expect, type Page, test } from './fixtures';
 import { APP_LOAD_TIMEOUT, disconnect, expectAgreement, settled, signUp } from './helpers';
+import { testEverySize } from './sizes';
 
 // The Beans tab and its open views, with the taps someone makes. What each write does to the rows is
 // tested in `cellar-sync.spec.ts`.
@@ -111,29 +112,22 @@ test('a slash searches the coffees from any page, and Escape clears it', async (
   await expect(page.getByRole('button', { name: /^250 g/ })).toBeVisible();
 });
 
-test('the list, a view and its sheets are in reach at every size', async ({ page }) => {
-  test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
-  await openCellar(page);
-  await addFirst(page, 'A coffee with quite a long name from far away');
-  const row = page.getByRole('button', { name: /^250 g/ });
-  for (const [name, size] of Object.entries(PAGE_SIZES))
-    await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
-      for (const target of [button(page, 'Filter'), button(page, 'New bag')])
-        await expect(target).toBeInViewport({ ratio: 0.99 });
-      const sideways = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(sideways).toBe(0);
-      await row.click();
-      await button(page, 'Freeze').click();
-      const action = dialog(page, 'Freeze').getByRole('button', { name: 'Freeze 250 g' });
-      await settled(action);
-      await expect(action).toBeInViewport({ ratio: 0.99 });
-      await page.keyboard.press('Escape');
-      await expect(dialog(page, 'Freeze')).toHaveCount(0);
-      await button(page, 'Close').click();
-      await expect(page).toHaveURL(/\/cellar$/);
-    });
+testEverySize('the list, a view and its sheets are', {
+  open: async (page) => {
+    await openCellar(page);
+    await addFirst(page, 'A coffee with quite a long name from far away');
+  },
+  check: async (page) => {
+    for (const target of [button(page, 'Filter'), button(page, 'New bag')])
+      await expect(target).toBeInViewport({ ratio: 0.99 });
+    await page.getByRole('button', { name: /^250 g/ }).click();
+    await button(page, 'Freeze').click();
+    const action = dialog(page, 'Freeze').getByRole('button', { name: 'Freeze 250 g' });
+    await settled(action);
+    await expect(action).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press('Escape');
+    await expect(dialog(page, 'Freeze')).toHaveCount(0);
+    await button(page, 'Close').click();
+    await expect(page).toHaveURL(/\/cellar$/);
+  },
 });
