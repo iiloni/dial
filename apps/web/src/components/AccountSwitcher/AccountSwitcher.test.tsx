@@ -34,15 +34,18 @@ vi.mock('@/components/ManagementSurface/ManagementSurface', () => ({
   ManagementSurface: ({
     open,
     title,
+    footer,
     children,
   }: {
     open: boolean;
     title: string;
+    footer?: ReactNode;
     children: ReactNode;
   }) =>
     open && (
       <section role="dialog" aria-label={title}>
         {children}
+        {footer}
       </section>
     ),
 }));

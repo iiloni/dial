@@ -27,8 +27,10 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 | `updates.ts`, `webUpdates.ts` | When to ask for the protocol and a newer build, and reloading into one |
 
 - `bars.ts` and `userSettings.ts` read and change the two collections there are, and are the pattern for the next.
-- `components/SyncHost` starts all of it on every signed-in page. `components/SyncIndicator` and `components/WebUpdatePrompt`
-  say what it has to say. `components/BarTimeZone` shows and changes the bar's zone until Settings does. The E2E and smoke tests
-  use it (`zoneShown` in `e2e/helpers.ts`).
+- `components/SyncHost`, in `AppShell`, starts all of it on every signed-in page. It has a place of its own there, so a fold
+  never starts it again. `components/SyncIndicator`, in `PageHeader`'s toolbar, and `components/WebUpdatePrompt` say what it has
+  to say.
+- `components/BarSettings` shows and changes the bar's zone. The E2E tests of sync and the smoke test watch it there, at
+  `/settings/bar` (`expectBarOf` and `zoneShown` in `e2e/helpers.ts`, `shows` in `scripts/production-offline.mjs`).
 - `src/sw.ts` is the service worker. `vite.config.ts` has what it caches, the manifest and each channel's icons.
 - `patches/` changes the SQLite persistence package. `pnpm-workspace.yaml` names the versions that belong together.

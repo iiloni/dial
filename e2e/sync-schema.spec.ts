@@ -7,7 +7,7 @@ import {
   expectServer,
   expectShown,
   expectStored,
-  signUp,
+  signUpAtBar,
   syncStatus,
 } from './helpers';
 
@@ -15,7 +15,7 @@ test('a collection whose columns changed syncs again, and keeps its queued write
   page,
   context,
 }) => {
-  const account = await signUp(page, 'Europe/Lisbon');
+  const account = await signUpAtBar(page, 'Europe/Lisbon');
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'Europe/Lisbon' }]);

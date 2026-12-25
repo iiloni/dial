@@ -25,6 +25,7 @@ steps to add or change a collection, the known limits and how to test.
   edit. Don't send a request that is meant to change nothing.
 - **Rows the server changes besides the request's own are made inside `predict`**, in every collection they are in. The server
   must change each of them in the same transaction, `updated_at` included, or the device waits for a `txid` that never streams.
+- Every write to a synced table is made inside `db.transaction`, a single statement, a background job and a clean-up too.
 - A row read from a collection also has the collection's own `$` fields. Parse it with its schema before you keep or compare it.
 - A collection is one file in `lib/synced/`, found by where it is. Nothing lists them.
 - `lib/collections` and `lib/synced/*` open the account's data as they load. Import them only from components that the router

@@ -81,20 +81,33 @@ async function openAs(page: Page, account: TestAccount, path: string) {
  * Signs up a fresh user. The account is made through the API, which takes one page load where
  * the form takes two. `auth.spec.ts` covers the form.
  */
-export async function signUp(page: Page, timeZone?: string) {
+export async function signUp(page: Page, timeZone?: string, path = '/') {
   const account = await createAccount(page.request, timeZone);
-  await openAs(page, account, '/');
+  await openAs(page, account, path);
   await expectPageOf(page, account);
   return account;
 }
 
-/** The bar's time zone where a page shows it. */
-export const zoneShown = (page: Page, zone: string) =>
-  page.getByText(`Time zone: ${zone}`, { exact: true });
+/** The page of Settings that shows the bar's zone, which tests of sync watch. */
+export const BAR_SETTINGS = '/settings/bar';
+export const signUpAtBar = (page: Page, timeZone?: string) => signUp(page, timeZone, BAR_SETTINGS);
 
-/** The page is the account's and shows its rows: the zone it signed up with, or a later one. */
+/** The bar's time zone where a page shows it. The device's own is in a row below it. */
+export const zoneShown = (page: Page, zone: string) =>
+  page
+    .locator('section', { hasText: /^Time zone/ })
+    .locator('p')
+    .first()
+    .filter({ hasText: new RegExp(`^${zone}$`) });
+
+/**
+ * The page is the account's and shows its rows: the zone it signed up with, or a later one. It
+ * opens the page of Settings with the zone unless that is open, without loading anything again.
+ */
 export async function expectBarOf(page: Page, account: TestAccount, zone = account.timeZone) {
   await expectPageOf(page, account);
+  if (!new URL(page.url()).pathname.endsWith(BAR_SETTINGS))
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(zoneShown(page, zone)).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
 }
 
@@ -155,6 +168,23 @@ export async function signOutAccount(
   const confirm = page.getByRole('dialog', { name: `Sign out ${name}?` });
   await confirm.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(confirm).toBeHidden({ timeout: APP_LOAD_TIMEOUT });
+}
+
+/** Opens a page of Settings from the header, by the list beside it or a phone's dock. */
+export async function openSettings(page: Page, name: string) {
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const link = page
+    .getByRole('navigation', { name: 'Settings pages' })
+    .getByRole('link', { name, exact: true });
+  const picker = page.getByRole('button', { name: /^Settings page/ });
+  await expect(link.or(picker)).toBeVisible();
+  if (await picker.isVisible()) {
+    await picker.click();
+    await page
+      .getByRole('navigation', { name: 'Settings pages' })
+      .getByRole('button', { name, exact: true })
+      .click();
+  } else await link.click();
 }
 
 /** Ends an account's session on the server, as an admin's password reset does. */
@@ -354,9 +384,17 @@ export async function sql(statement: string) {
 /** What the page says about sync: nothing when all is well. */
 export const syncStatus = (page: Page) => page.locator('[data-sync-indicator]').getByRole('status');
 
-/** The page's word that the session has ended, with its Sign in again. */
+/** The page's word that the session has ended. */
 export const signedOut = (page: Page) =>
   page.locator('[data-sync-indicator]').filter({ hasText: 'Signed out' });
+
+/** Presses it, and returns what it then says, with its Sign in again. */
+export async function openSignedOut(page: Page) {
+  await signedOut(page).getByRole('button').click();
+  const more = page.getByRole('dialog', { name: 'Signed out' });
+  await expect(more).toBeVisible();
+  return more;
+}
 
 /** Puts off the update the server requires, as a user who carries on offline does. */
 export async function keepWorkingOffline(page: Page) {

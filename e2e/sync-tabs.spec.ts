@@ -1,6 +1,7 @@
 import { expect, type Page, type Route, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
+  BAR_SETTINGS,
   changeSettings,
   disconnect,
   endSession,
@@ -10,10 +11,11 @@ import {
   expectShown,
   expectStored,
   moveBar,
+  openSignedOut,
   SYNC_TIMEOUT,
   settingsWrite,
   signedOut,
-  signUp,
+  signUpAtBar,
   syncStatus,
   WRITES,
   watchWrites,
@@ -23,12 +25,12 @@ import {
 
 async function openTab(page: Page) {
   const tab = await page.context().newPage();
-  await tab.goto('/');
+  await tab.goto(BAR_SETTINGS);
   return tab;
 }
 
 test('a second tab sends straight away, and says so when it cannot', async ({ page, context }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   const second = await openTab(page);
   await expectBarOf(second, account);
   await moveBar(second, 'Asia/Seoul');
@@ -65,7 +67,7 @@ test('the tab with the queue keeps it over a reload, though another is in line',
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   const second = await openTab(page);
   await expectBarOf(second, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
@@ -106,7 +108,7 @@ for (const others of [0, 1])
     page,
     context,
   }) => {
-    const account = await signUp(page);
+    const account = await signUpAtBar(page);
     await expectBarOf(page, account);
     // Ahead of the one that makes the change.
     for (let other = 0; other < others; other++) await expectBarOf(await openTab(page), account);
@@ -141,7 +143,7 @@ for (const [what, reached] of [
     page,
     context,
   }) => {
-    const account = await signUp(page);
+    const account = await signUpAtBar(page);
     const second = await openTab(page);
     await expectBarOf(second, account);
     // The first request never gets its answer: its tab closes before that.
@@ -186,7 +188,7 @@ test('a tab closed right after the server’s answer sends nothing again, and th
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   const writes = watchWrites(context);
@@ -196,7 +198,7 @@ test('a tab closed right after the server’s answer sends nothing again, and th
   await page.close();
 
   const next = await context.newPage();
-  await next.goto('/');
+  await next.goto(BAR_SETTINGS);
   await expectBarOf(next, account, 'Asia/Seoul');
   await expect(syncStatus(next)).toHaveCount(0);
   await expectAgreement(next, account);
@@ -210,7 +212,7 @@ test('a second tab is offline no longer than it takes rows to arrive again', asy
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   const second = await openTab(page);
   await expectBarOf(second, account);
   const reconnect = await disconnect(context);
@@ -225,13 +227,13 @@ test('a tab goes on keeping rows after another closed before it had any', async 
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
 
   const second = await context.newPage();
   await second.route('**/api/shapes/**', (route) => route.abort('connectionrefused'));
-  await second.goto('/');
+  await second.goto(BAR_SETTINGS);
   await expectBarOf(second, account);
   // Long enough for the first tab to read on meanwhile.
   await second.waitForTimeout(3000);
@@ -250,14 +252,14 @@ test('a tab goes on keeping rows after another closed before it had any', async 
 });
 
 test('tabs opened at once show the same rows, and keep them all', async ({ page, context }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 300 }]);
   await page.close();
 
   const tabs = await Promise.all([1, 2, 3].map(() => context.newPage()));
-  await Promise.all(tabs.map((tab) => tab.goto('/')));
+  await Promise.all(tabs.map((tab) => tab.goto(BAR_SETTINGS)));
   for (const tab of tabs) {
     await expectBarOf(tab, account);
     await expectShown(tab, 'userSettings', { caffeineDailyLimitMg: 300 });
@@ -292,7 +294,7 @@ test('a browser without OPFS shows what it can read, and keeps its unsent writes
   context,
 }) => {
   await page.addInitScript(withoutOpfs);
-  const account = await signUp(page, 'Europe/Lisbon');
+  const account = await signUpAtBar(page, 'Europe/Lisbon');
   await expectBarOf(page, account);
   const reconnect = await disconnect(context, WRITES);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
@@ -312,7 +314,7 @@ test('a browser without Web Locks still queues in one tab at a time', async ({ p
   test.slow();
   // As a plain HTTP address other than localhost is.
   for (const script of [withoutOpfs, withoutLocks]) await page.addInitScript(script);
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   const keepsQueue = () =>
     page.evaluate(async () => {
@@ -337,7 +339,7 @@ test('a browser without IndexedDB warns before a page with unsent writes closes'
   context,
 }) => {
   await page.addInitScript(withoutIndexedDb);
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   const reconnect = await disconnect(context, WRITES);
   await moveBar(page, 'Asia/Seoul');
@@ -368,7 +370,7 @@ test('a browser without IndexedDB asks before a new sign-in loses what it could 
   page,
 }) => {
   await page.addInitScript(withoutIndexedDb);
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   await endSession(page.request, account);
   const notice = signedOut(page);
@@ -381,9 +383,10 @@ test('a browser without IndexedDB asks before a new sign-in loses what it could 
     asked.push(dialog.type());
     await (answers.shift() ? dialog.accept() : dialog.dismiss());
   });
-  const signInAgain = notice.getByRole('button', { name: 'Sign in again' });
+  const more = await openSignedOut(page);
+  const signInAgain = more.getByRole('button', { name: 'Sign in again' });
   await signInAgain.click();
-  await expect(notice).toContainText('Some changes are only on this page.');
+  await expect(more).toContainText('Some changes are only on this page.');
   await expect(zoneShown(page, 'Asia/Seoul')).toBeVisible();
   await signInAgain.click();
   await expect(page).toHaveURL(/\/login\?redirect=/, { timeout: APP_LOAD_TIMEOUT });

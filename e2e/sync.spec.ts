@@ -1,7 +1,9 @@
 import { API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
+import { DUO, DUO_BETWEEN } from './devices';
 import { expect, type Page, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
+  BAR_SETTINGS,
   changeSettings,
   disconnect,
   endSession,
@@ -13,12 +15,13 @@ import {
   keepWorkingOffline,
   moveBar,
   newSession,
+  openSignedOut,
   SYNC_TIMEOUT,
   settingsWrite,
   shownRows,
   signedOut,
   signIn,
-  signUp,
+  signUpAtBar,
   sql,
   syncStatus,
   type TestAccount,
@@ -39,7 +42,7 @@ async function recordZones(page: Page) {
   await page.evaluate(() => {
     const seen: string[] = [];
     const look = () => {
-      const zone = document.body.innerText.match(/Time zone: (\S+)/)?.[1] ?? 'none';
+      const zone = document.body.innerText.match(/Time zone\s+(\S+)/)?.[1] ?? 'none';
       if (zone !== seen.at(-1)) seen.push(zone);
     };
     look();
@@ -54,7 +57,7 @@ test('what was synced is read offline, and what is changed there arrives once', 
   page,
   context,
 }) => {
-  const account = await signUp(page, 'Europe/Lisbon');
+  const account = await signUpAtBar(page, 'Europe/Lisbon');
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expect(syncStatus(page)).toHaveCount(0);
@@ -93,7 +96,7 @@ test('what was synced is read offline, and what is changed there arrives once', 
 });
 
 test('a change is the device’s to keep before it is on screen', async ({ page, context }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   const reconnect = await disconnect(context);
@@ -114,14 +117,14 @@ test('a change is the device’s to keep before it is on screen', async ({ page,
   await page.close();
 
   const next = await context.newPage();
-  await next.goto('/');
+  await next.goto(BAR_SETTINGS);
   await expectBarOf(next, account, 'Asia/Seoul');
   await reconnect();
   await expectServer(next, account, 'bars', { timeZone: 'Asia/Seoul' });
 });
 
 test('changes made offline arrive in the order they were made', async ({ page, context }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   const reconnect = await disconnect(context);
@@ -152,8 +155,53 @@ test('changes made offline arrive in the order they were made', async ({ page, c
   ]);
 });
 
+test('a phone that folds goes on syncing, with what it had queued', async ({ page, context }) => {
+  test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
+  await page.setViewportSize(DUO.folded);
+  const account = await signUpAtBar(page);
+  await changeSettings(page, { caffeineDailyLimitMg: 300 });
+  await expectAgreement(page, account);
+  const started: string[] = [];
+  page.on('request', (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    // From the start of a shape, or for its account's outbox and database once more.
+    if (pathname.startsWith('/api/shapes/') && !searchParams.get('handle')) started.push(pathname);
+  });
+  const held = () =>
+    page.evaluate(async () => {
+      const { held = [] } = await navigator.locks.query();
+      return held.map(({ name }) => name).sort();
+    });
+  const holds = await held();
+  expect(holds.filter((name) => name?.startsWith('dial-outbox-'))).toHaveLength(1);
+  const reconnect = await disconnect(context, WRITES);
+  await moveBar(page, 'Asia/Seoul');
+  await expect(syncStatus(page)).toHaveText('Offline · 1 unsaved');
+  await page.getByRole('button', { name: 'Offline · 1 unsaved' }).click();
+  const more = page.getByRole('dialog', { name: 'Offline' });
+  await expect(more).toBeVisible();
+
+  // As a fold reports it, with a size between the poses.
+  for (const size of [DUO_BETWEEN, DUO.unfolded, DUO.unfoldedSideways, DUO_BETWEEN, DUO.folded]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(400);
+    await expect(zoneShown(page, 'Asia/Seoul')).toBeVisible();
+    await expect(syncStatus(page)).toHaveText('Offline · 1 unsaved');
+    await expect(more).toBeInViewport({ ratio: 0.99 });
+  }
+  expect(await held()).toEqual(holds);
+  expect(started).toEqual([]);
+
+  const writes = watchWrites(context);
+  await reconnect();
+  await expectServer(page, account, 'bars', { timeZone: 'Asia/Seoul' });
+  await expect(syncStatus(page)).toHaveCount(0);
+  expect(new Set(writes.map(({ what }) => what))).toEqual(new Set([zoneWrite('Asia/Seoul')]));
+  await expectAgreement(page, account);
+});
+
 test('a write whose answer was lost is sent again, and lands once', async ({ page, context }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   const writes = watchWrites(context);
   // Each write reaches the server, which commits it, and its first answer never comes back.
@@ -184,7 +232,7 @@ test('a write the server refuses is reported and undone, without holding up the 
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 300 }]);
@@ -226,7 +274,7 @@ test('a connection that drops under an open page resumes without a reload', asyn
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   // The development server has no service worker to load a page's code offline, so all that is
   // used below is loaded first.
   await moveBar(page, 'Asia/Tokyo');
@@ -251,7 +299,7 @@ const fromAnotherDevice = async (page: Page, account: TestAccount, path: string,
 };
 
 test('rows keep arriving after something else answered for the server', async ({ page }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   let answered = 0;
   // What a proxy in front of it says during a deploy, and then a captive portal.
@@ -276,7 +324,7 @@ test('an edit stays on screen for as long as its row takes to stream back', asyn
   // Longer than the device waits for the row before it goes on to the next write (30 s).
   const LATE_MS = 35_000;
   test.setTimeout(LATE_MS + 90_000);
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   let connected = false;
   await context.route('**/api/shapes/**', (route) =>
@@ -299,7 +347,7 @@ test('one write that changes rows of two collections shows them together, and st
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 300 }]);
@@ -372,7 +420,7 @@ test('a server that speaks another protocol gets no writes, and loses none', asy
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   await context.route('**/api/compatibility', (route) => route.fulfill({ json: newer }));
@@ -402,7 +450,7 @@ test('a server upgraded under an open page pauses the queue, and its return resu
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   const error = { code: 'INCOMPATIBLE_PROTOCOL', error: 'Update required', protocol: newer };
   await context.route(WRITES, (route) => route.fulfill({ status: 426, json: error }));
@@ -424,9 +472,9 @@ test('a server upgraded under an open page pauses the queue, and its return resu
 });
 
 test('a tab carries on once another has signed the account in again', async ({ page, context }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   const second = await context.newPage();
-  await second.goto('/');
+  await second.goto(BAR_SETTINGS);
   await expectBarOf(second, account);
   await endSession(page.request, account);
   for (const tab of [page, second])
@@ -444,7 +492,7 @@ test('an ended session keeps the queue until the same account signs in again', a
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 300 }]);
@@ -459,7 +507,7 @@ test('an ended session keeps the queue until the same account signs in again', a
   await expect(notice).toBeVisible();
 
   const writes = watchWrites(context);
-  await notice.getByRole('button', { name: 'Sign in again' }).click();
+  await (await openSignedOut(page)).getByRole('button', { name: 'Sign in again' }).click();
   await expect(page).toHaveURL(/\/login\?redirect=/, { timeout: APP_LOAD_TIMEOUT });
   await signIn(page, account);
   await expectBarOf(page, account, 'Asia/Seoul');
@@ -480,13 +528,13 @@ test('two devices editing one row keep both fields, and the last edit of the sam
   isMobile,
 }) => {
   test.skip(isMobile, NOT_LAYOUT);
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
 
   const other = await browser.newContext({ storageState: await page.context().storageState() });
   const tablet = await other.newPage();
-  await tablet.goto('/');
+  await tablet.goto(BAR_SETTINGS);
   await expectShown(tablet, 'userSettings', { caffeineDailyLimitMg: 300 });
 
   // The first device changes the limit offline. Meanwhile the other changes it and the bedtime.

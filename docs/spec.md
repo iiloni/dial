@@ -62,8 +62,8 @@ A brewer of the Custom archetype that exists already is still shown in Guided. O
 
 Three main pages, **Bar**, **Cellar** and **Insights**, and one action, **Brew**
 ([ADR 0005](decisions/0005-app-shell.md)). Phones have a floating dock at the bottom and swipe between the pages;
-desktops have the same dock on its side at the left and open details in a pane beside the page. The header has the title, the sync
-indicator, Settings and the account.
+desktops, and phones held sideways, have the same dock on its side at the left. The header has the title, the sync indicator, Settings and
+the account.
 
 | Address | Shows |
 | --- | --- |
@@ -74,8 +74,12 @@ indicator, Settings and the account.
 | `/brew?from=…`, `/brew?edit=…` | The same, to brew one again or to edit it |
 | `/settings/…` | Settings |
 
-`bag`, `coffee`, `grinder`, `brewer` and `brew` as search parameters on a main page open that thing's view, in the pane on a desktop
-(at least 672 × 480 px) and in a bottom sheet on a phone. Back and Escape close it. At most one is open.
+`bag`, `coffee`, `grinder`, `brewer` and `brew` as search parameters on a main page open that thing's view: in a pane beside the page where
+that has room (at least 644 × 480 px, so on an unfolded phone too), and in a bottom sheet otherwise. Back and Escape close it. At most one is
+open.
+
+Folding, unfolding or turning a device keeps everything: the page, its tab, the open view, the scroll position, what is typed, a running timer
+and the focus. An open sheet becomes the pane, and the pane the sheet.
 
 ## Bar
 
@@ -346,7 +350,9 @@ bag and a brewer; without a grinder it has no grind setting.
 
 - **Offline.** Everything on every page works without a connection and syncs later, except accounts, users, backups and updates
   ([ADR 0003](decisions/0003-offline-and-protocol.md)). The sync indicator says when changes are waiting.
-- **Devices.** A responsive web app and installable PWA, and an Android app from the same code. iPhones use the PWA in Safari.
+- **Devices.** A responsive web app and installable PWA, and an Android app from the same code. iPhones use the PWA in Safari. Supported
+  devices include foldables, folded and unfolded, upright and sideways: the iPhone Duo, whose cover is short and wide, and the Galaxy Z Fold 7,
+  whose cover is tall and narrow. The layout follows the size of the page, never the device.
 - **Accounts.** Several isolated accounts share one server, and a device can hold several at once. Each has one hidden bar
   ([ADR 0002](decisions/0002-bar-tenancy.md)). There is no sharing of any kind.
 - **Keyboard**, on desktops: `B` brew, `C` add caffeine, `/` search the cellar, `1` `2` `3` the main pages, `Esc` closes the open view. None acts while a field has focus.

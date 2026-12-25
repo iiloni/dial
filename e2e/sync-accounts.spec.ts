@@ -2,6 +2,7 @@ import { expect, type Page, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
   addAccount,
+  BAR_SETTINGS,
   changeSettings,
   createAccount,
   disconnect,
@@ -14,13 +15,14 @@ import {
   moveBar,
   newSession,
   openAccounts,
+  openSignedOut,
   SYNC_TIMEOUT,
   serverRows,
   shownRows,
   signedOut,
   signIn,
   signOutAccount,
-  signUp,
+  signUpAtBar,
   switchAccount,
   syncStatus,
   type TestAccount,
@@ -55,7 +57,7 @@ test('accounts on one device never see or send each other’s rows and queued wr
   context,
 }) => {
   test.slow();
-  const first = await signUp(page, 'Europe/Lisbon');
+  const first = await signUpAtBar(page, 'Europe/Lisbon');
   await changeSettings(page, { caffeineDailyLimitMg: 111 });
   await expectServer(page, first, 'userSettings', { caffeineDailyLimitMg: 111 });
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 111 }]);
@@ -71,7 +73,7 @@ test('accounts on one device never see or send each other’s rows and queued wr
 
   // Both are open side by side when the connection comes back.
   const tab = await context.newPage();
-  await tab.goto('/u/1/');
+  await tab.goto(`/u/1${BAR_SETTINGS}`);
   await expectBarOf(tab, first, 'Europe/Oslo');
   await expectOnlyRowsOf(tab, first, 'Europe/Oslo');
   const writes = watchWrites(context);
@@ -105,7 +107,7 @@ test('an account not open in any tab keeps its queue until it is switched to', a
   page,
   context,
 }) => {
-  const first = await signUp(page);
+  const first = await signUpAtBar(page);
   await expectBarOf(page, first);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   const reconnect = await disconnect(context, WRITES);
@@ -127,7 +129,7 @@ test('signing in as another account after a session ended leaves its queue alone
   page,
   context,
 }) => {
-  const first = await signUp(page, 'Europe/Lisbon');
+  const first = await signUpAtBar(page, 'Europe/Lisbon');
   const second = await createAccount(page.request, 'Asia/Seoul');
   await changeSettings(page, { caffeineDailyLimitMg: 111 });
   await expectServer(page, first, 'userSettings', { caffeineDailyLimitMg: 111 });
@@ -138,7 +140,7 @@ test('signing in as another account after a session ended leaves its queue alone
   await moveBar(page, 'Europe/Oslo');
 
   const writes = watchWrites(context);
-  await notice.getByRole('button', { name: 'Sign in again' }).click();
+  await (await openSignedOut(page)).getByRole('button', { name: 'Sign in again' }).click();
   await expect(page).toHaveURL(/\/login\?redirect=/, { timeout: APP_LOAD_TIMEOUT });
   // Until here the page may have tried the first account's again, as the first account.
   for (const { token } of writes.splice(0)) expect(token).toBe(first.token);
@@ -170,7 +172,7 @@ test('signing out warns about unsent changes, then deletes them and the account�
   page,
   context,
 }) => {
-  const account = await signUp(page, 'Europe/Lisbon');
+  const account = await signUpAtBar(page, 'Europe/Lisbon');
   await expectBarOf(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'Europe/Lisbon' }]);
   const reconnect = await disconnect(context, WRITES);
@@ -213,7 +215,7 @@ test('signing out where another tab keeps the queue clears both tabs, and only t
   context,
 }) => {
   test.slow();
-  const first = await signUp(page, 'Europe/Lisbon');
+  const first = await signUpAtBar(page, 'Europe/Lisbon');
   await expectBarOf(page, first);
   const second = await addAccount(page, 'Asia/Seoul');
   await expectBarOf(page, second);
@@ -224,7 +226,7 @@ test('signing out where another tab keeps the queue clears both tabs, and only t
   const reconnect = await disconnect(context, WRITES);
   await moveBar(page, 'Asia/Tokyo');
   const tab = await context.newPage();
-  await tab.goto('/u/2/');
+  await tab.goto(`/u/2${BAR_SETTINGS}`);
   await expectBarOf(tab, second);
   const list = await openAccounts(tab);
   await list.getByRole('button', { name: `Sign out ${second.email}`, exact: true }).click();
@@ -254,7 +256,7 @@ test('signing out another account deletes its queue and leaves the one showing a
   page,
   context,
 }) => {
-  const first = await signUp(page, 'Europe/Lisbon');
+  const first = await signUpAtBar(page, 'Europe/Lisbon');
   await expectBarOf(page, first);
   const reconnect = await disconnect(context, WRITES);
   await moveBar(page, 'Europe/Oslo');
@@ -276,7 +278,7 @@ test('a page still open takes no writes for an account that is signing out', asy
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   // What a sign-out in another tab sets first, before it ends the session.
   await page.evaluate((id) => {
@@ -293,7 +295,7 @@ test('a sign-out cut short before the session went is dropped, and has deleted n
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   const reconnect = await disconnect(context, WRITES);
@@ -313,7 +315,7 @@ test('a sign-out cut short before the session went is dropped, and has deleted n
 test('a sign-out cut short after the session went is finished before anything opens', async ({
   page,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   expect(await keptData(page)).toEqual(dataOf(account).sort());
@@ -335,7 +337,7 @@ test('a sign-out cut short after the session went is finished before anything op
 
 test('the sign-in page opens nobody’s data', async ({ page, isMobile }) => {
   test.skip(isMobile, 'What a page loads does not depend on the layout.');
-  await signUp(page);
+  await signUpAtBar(page);
   const opened: string[] = [];
   page.on('request', (request) => {
     if (/\/api\/shapes\/|\/lib\/(syncedC|c)ollections?\.ts/.test(request.url()))

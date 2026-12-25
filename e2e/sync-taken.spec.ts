@@ -1,6 +1,7 @@
 import { expect, type Page, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
+  BAR_SETTINGS,
   changeSettings,
   disconnect,
   expectAgreement,
@@ -12,7 +13,7 @@ import {
   moveBar,
   SYNC_TIMEOUT,
   signOutAccount,
-  signUp,
+  signUpAtBar,
   syncStatus,
   type TestAccount,
   WRITES,
@@ -56,13 +57,13 @@ async function reopenOffline(page: Page) {
   const pages = context.pages();
   const reopened = await context.newPage();
   await Promise.all(pages.map((each) => each.close()));
-  await reopened.goto('/');
+  await reopened.goto(BAR_SETTINGS);
   return { page: reopened, reconnect };
 }
 
 /** The bar is on the device. From here on nothing streams, and the server takes writes. */
 async function withoutStream(page: Page) {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectAgreement(page, account);
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   await expect.poll(() => takenCount(page, account)).toBe(0);
@@ -109,7 +110,7 @@ test('one that was never sent again does not undo a newer edit after a restart',
 
   const writes = watchWrites(context);
   await context.unroute('**/api/shapes/**');
-  await reopened.goto('/');
+  await reopened.goto(BAR_SETTINGS);
   await expectBarOf(reopened, account, 'Asia/Tokyo');
   await reopened.waitForTimeout(2000);
   expect(writes).toEqual([]);
@@ -121,7 +122,7 @@ test('one whose row streamed while a later change waited is shown after a restar
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 300 }]);
@@ -144,7 +145,7 @@ test('one whose row streamed while a later change waited is shown after a restar
 });
 
 test('one is kept under the next edit of its row made offline', async ({ page, context }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 300 }]);
@@ -168,7 +169,7 @@ test('one is kept under the next edit of its row made offline', async ({ page, c
 test('one of a tab without the outbox is shown after a restart too', async ({ page, context }) => {
   const account = await withoutStream(page);
   const second = await context.newPage();
-  await second.goto('/');
+  await second.goto(BAR_SETTINGS);
   await expectBarOf(second, account);
   await moveBar(second, 'Asia/Seoul');
   await expect.poll(() => takenCount(page, account)).toBe(1);
@@ -182,7 +183,7 @@ test('one is not sent again when its tab closes and another takes over', async (
 }) => {
   const account = await withoutStream(page);
   const second = await context.newPage();
-  await second.goto('/');
+  await second.goto(BAR_SETTINGS);
   await expectBarOf(second, account);
   const writes = watchWrites(context);
   await moveBar(page, 'Asia/Seoul');
@@ -233,7 +234,7 @@ test('a write cut off halfway is finished after a restart, not sent again from i
   page,
   context,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 300 }]);
@@ -266,7 +267,7 @@ test('a write cut off halfway is finished after a restart, not sent again from i
 
   await reconnect();
   const writes = watchWrites(context);
-  await reopened.goto('/');
+  await reopened.goto(BAR_SETTINGS);
   await expectServer(reopened, account, 'userSettings', { bedtime: '21:00' });
   await expect(syncStatus(reopened)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
   await expect(zoneShown(reopened, 'Asia/Tokyo')).toBeVisible({ timeout: SYNC_TIMEOUT });

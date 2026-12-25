@@ -32,8 +32,8 @@ export function WebUpdatePrompt() {
         <DialogTitle>{required ? 'Update required to sync' : 'App update available'}</DialogTitle>
         <DialogDescription>
           {required
-            ? 'This version of Dial can no longer sync with your server. Reload to update and resume syncing. You can keep working offline; your brews and queued changes stay on this device.'
-            : 'A new version of Dial is available. Reload to use it. Your brews and queued changes stay on this device.'}
+            ? 'This version of Dial can no longer sync with your server. Your changes stay on this device until you update.'
+            : 'Reload to use the new version of Dial. Your unsaved changes stay on this device.'}
         </DialogDescription>
         {error && (
           <p role="alert" className="text-destructive text-sm">

@@ -6,7 +6,8 @@
  * Theme tokens use light-dark(), so switching theme only means changing
  * `color-scheme` on <html>. Prefer these tokens over `dark:` variants.
  * The warm neutrals are the companion apps'; the accent is Burnished Crema, and
- * docs/branding.md has its measured contrast and the status colors still to come.
+ * docs/branding.md has the measured contrast of every color here, which `styles.test.ts` holds
+ * the two to.
  */
 :root {
   color-scheme: light dark;
@@ -33,6 +34,29 @@
   --brand: light-dark(#853d1e, #e5a172);
   --brand-foreground: light-dark(#fff9f0, #292b2d);
 
+  /*
+   * Status and data colors, each only for what it names, and never without a word or a shape
+   * (`Badge`, `TasteMark`).
+   */
+  --fresh-resting: light-dark(#556270, #9fb0c2);
+  --fresh-peak: light-dark(#2e6f4e, #7cd0a1);
+  --fresh-aging: light-dark(#8c5a08, #e6b85c);
+  --fresh-frozen: light-dark(#2c6487, #84c0e6);
+  --taste-balanced: light-dark(#2e6f4e, #7cd0a1);
+  --taste-sour: light-dark(#8c5a08, #e6b85c);
+  --taste-bitter: light-dark(#96333b, #e88b90);
+  --taste-both: light-dark(#6e438c, #c59be0);
+  --taste-watery: light-dark(#3a6289, #8bb8e0);
+  --taste-syrupy: light-dark(#7a4b2a, #d8a47b);
+  --caffeine-over: light-dark(#b03a2e, #f08a7e);
+
+  /*
+   * The chosen segment of a segmented control in dark mode (`segment-chosen`): lighter than any
+   * track it rests on, where the card and the page are darker, and lit along its top.
+   */
+  --segment: oklch(0.375 0.012 70);
+  --segment-highlight: light-dark(transparent, oklch(1 0 0 / 0.07));
+
   /* Frosted material for floating surfaces. */
   --glass: light-dark(oklch(0.99 0.005 85 / 0.66), oklch(0.29 0.012 70 / 0.6));
   /* For surfaces that carry text over busy content: sheets, menus and tooltips. */
@@ -58,7 +82,89 @@
 
   /* Gentle start, long soft finish, no overshoot. */
   --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+
+  /* The dock along the bottom floats above the gesture bar (or the keyboard). */
+  --dock-height: 4rem;
+  /* Rounded rectangle rather than a pill; controls inside are inset to stay concentric. */
+  --dock-radius: 1.375rem;
+  --dock-bottom: max(var(--dock-rest-bottom), calc(var(--keyboard) + 0.25rem));
+  /* Where the dock sits with the keyboard down. */
+  --dock-rest-bottom: calc(max(var(--safe-bottom), 0.5rem) + 0.25rem);
+  --dock-space: calc(var(--dock-height) + var(--dock-bottom) + 1.5rem);
+  /* The room a page leaves under its content, for the dock where that is at the bottom. */
+  --page-bottom: var(--dock-space);
+  /* The row of a page's fixed header, which its large title rests below. */
+  --header-height: 3.25rem;
+  /*
+   * The width of the toolbar at its right end, Settings and the account, and then where the header
+   * is at least 40rem wide. The sync indicator widens it, there by its words (`[data-page-header]`).
+   */
+  --header-tools: 6.25rem;
+  --header-tools-worded: 6.25rem;
+  /*
+   * The dock on its side stands at the left, centred, its tabs one above another. All of it stays
+   * on a phone held sideways, at a large font size too.
+   */
+  --side-dock-width: min(4.5rem, 19dvh);
+  --side-dock-tab: min(
+    4.25rem,
+    (100dvh - var(--safe-top) - var(--safe-bottom) - var(--side-dock-width) - 2.25rem) /
+    3
+  );
+  --side-dock-label: min(0.6875rem, var(--side-dock-width) * 0.18);
+  --side-dock-left: calc(var(--safe-left) + var(--side-dock-margin));
+  --side-dock-margin: 1rem;
+  /* Where the page column starts: beside a dock at the side, and at the edge otherwise. */
+  --dock-inline-space: 0px;
+  /*
+   * How much of the screen the detail pane beside the page covers (0 without one, and where it is
+   * a sheet). Fixed UI over the page leaves it free (`lib/splitView.ts`).
+   */
+  --detail-pane: 0px;
+  /*
+   * The side insets the page itself has to clear: none at the left beside a dock there, which
+   * starts after it, and none at the right beside the pane, which covers it (`lib/splitView.ts`).
+   */
+  --page-safe-left: var(--safe-left);
+  --page-safe-right: var(--safe-right);
 }
+
+/* Registered so script reads it in pixels (`lib/layout.ts`). */
+@property --dock-inline-space {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/*
+ * What `lib/layout.ts` decided from the page's size. Lay out by these rather than by a media query
+ * wherever script does too, so a fold changes everything in one step.
+ */
+:root[data-dock-side] {
+  --dock-inline-space: calc(
+    var(--side-dock-left) +
+    var(--side-dock-width) +
+    var(--side-dock-margin)
+  );
+  --page-safe-left: 0px;
+  --page-bottom: calc(max(var(--safe-bottom), var(--keyboard)) + 2rem);
+}
+:root[data-short] {
+  --dock-height: 3.5rem;
+  --dock-space: calc(var(--dock-height) + var(--dock-bottom) + 0.75rem);
+}
+/* A phone on its side: the page needs the width more than the dock needs air. */
+@media (height < 480px) {
+  :root[data-dock-side] {
+    --side-dock-margin: 0.5rem;
+  }
+}
+[data-page-header]:has([data-sync-indicator] button) {
+  --header-tools: 9.25rem;
+  --header-tools-worded: 25.75rem;
+}
+@custom-variant side (&:where([data-dock-side] *));
+@custom-variant short (&:where([data-short] *));
 
 @theme {
   --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
@@ -91,6 +197,17 @@
   --color-ring: var(--ring);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-fresh-resting: var(--fresh-resting);
+  --color-fresh-peak: var(--fresh-peak);
+  --color-fresh-aging: var(--fresh-aging);
+  --color-fresh-frozen: var(--fresh-frozen);
+  --color-taste-balanced: var(--taste-balanced);
+  --color-taste-sour: var(--taste-sour);
+  --color-taste-bitter: var(--taste-bitter);
+  --color-taste-both: var(--taste-both);
+  --color-taste-watery: var(--taste-watery);
+  --color-taste-syrupy: var(--taste-syrupy);
+  --color-caffeine-over: var(--caffeine-over);
 }
 
 @utility glass {
@@ -121,10 +238,45 @@
   }
 }
 
+/*
+ * The chosen segment's pill. Light mode lifts it off its track with a shadow; dark
+ * mode, where a shadow does not show, with a lighter fill.
+ */
+@utility segment-chosen {
+  @apply shadow-sm inset-shadow-[0_1px_0_var(--segment-highlight)];
+  background-color: light-dark(var(--card), var(--segment));
+}
+
+/*
+ * Catch's edge blurs: scrolling content blurs away beneath a page's floating header and dock
+ * without a visible bar edge.
+ */
+.page-top-blur,
+.page-bottom-blur {
+  background-color: var(--glass);
+  backdrop-filter: blur(24px) saturate(150%);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--background);
+    backdrop-filter: none;
+  }
+}
+
+.page-top-blur {
+  mask-image: linear-gradient(to bottom, black 0%, black 35%, transparent 100%);
+}
+
+.page-bottom-blur {
+  mask-image: linear-gradient(to top, black 0%, black 35%, transparent 100%);
+}
+
 @layer base {
   html {
-    /* A field scrolled into view clears the keyboard, and the status bar above. */
-    scroll-padding: calc(var(--safe-top) + 1rem) 0 calc(var(--keyboard) + 1rem);
+    /*
+     * What is focused or scrolled into view clears the page's header above, and the dock and the
+     * keyboard below.
+     */
+    scroll-padding: calc(var(--safe-top) + var(--header-height) + 0.5rem) 0 var(--page-bottom);
   }
 }
 
@@ -138,5 +290,126 @@
     animation-iteration-count: 1 !important;
     /* biome-ignore lint/complexity/noImportantStyles: Override Tailwind transition utilities. */
     transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * Page transitions (View Transitions API; lib/pageTransition.ts, as the siblings' do). Pages
+ * slide a short way in the direction of travel while cross-fading. Snapshots move instead of
+ * the page itself, so fixed and sticky UI keeps working. Catch's slide.
+ */
+
+/*
+ * The two pages fade on one timing: the browser adds them together, so their opacities sum to
+ * one and the screen never shows neither. Fading out first left a moment of nothing between them.
+ */
+html:active-view-transition-type(forward)::view-transition-old(root) {
+  animation:
+    500ms var(--ease-emphasized) both page-to-left,
+    260ms ease-out both page-fade-out;
+}
+html:active-view-transition-type(forward)::view-transition-new(root) {
+  animation:
+    500ms var(--ease-emphasized) both page-from-right,
+    260ms ease-out both page-fade-in;
+}
+html:active-view-transition-type(back)::view-transition-old(root) {
+  animation:
+    500ms var(--ease-emphasized) both page-to-right,
+    260ms ease-out both page-fade-out;
+}
+html:active-view-transition-type(back)::view-transition-new(root) {
+  animation:
+    500ms var(--ease-emphasized) both page-from-left,
+    260ms ease-out both page-fade-in;
+}
+/*
+ * A dock at the left stays put, so the moving page is clipped where the page column starts
+ * rather than passing under the dock's glass.
+ */
+html:active-view-transition-type(forward, back)::view-transition-image-pair(root) {
+  clip-path: inset(0 0 0 var(--dock-inline-space));
+}
+
+/*
+ * The docks animate themselves; show them live rather than cross-fading
+ * two copies, so they stay put while the page moves. They are named only while a transition
+ * runs: a view-transition-name makes an element a backdrop root, which would stop their glass
+ * from blurring the page behind it.
+ */
+html:active-view-transition [data-side-dock] {
+  view-transition-name: side-dock;
+}
+html:active-view-transition [data-dock] {
+  view-transition-name: dock;
+}
+::view-transition-group(side-dock),
+::view-transition-new(side-dock),
+/* biome-ignore lint/correctness/noUnknownTypeSelector: a view transition name */
+::view-transition-new(dock) {
+  animation: none;
+}
+/* Keep the live dock image above the moving keyboard instead of at its captured position. */
+/* biome-ignore lint/correctness/noUnknownTypeSelector: a view transition name */
+::view-transition-group(dock) {
+  animation: none;
+  /* Firefox needs a transform reference frame to paint the dock's live capture. */
+  transform: translate(0, 0);
+  top: auto;
+  left: 0;
+  bottom: var(--dock-bottom);
+}
+/* Hide the outgoing copy once the incoming live one is available. */
+::view-transition-old(side-dock),
+/* biome-ignore lint/correctness/noUnknownTypeSelector: a view transition name */
+::view-transition-old(dock) {
+  display: none;
+  animation: none;
+}
+/* Keep it visible while the router prepares the incoming page. */
+::view-transition-old(side-dock):only-child,
+/* biome-ignore lint/correctness/noUnknownTypeSelector: a view transition name */
+::view-transition-old(dock):only-child {
+  display: block;
+}
+
+/* Reduced motion turns every page transition into a short cross-fade. */
+@media (prefers-reduced-motion: reduce) {
+  html:active-view-transition-type(forward, back)::view-transition-old(root) {
+    animation: 150ms ease-out both page-fade-out;
+  }
+  html:active-view-transition-type(forward, back)::view-transition-new(root) {
+    animation: 150ms ease-out both page-fade-in;
+  }
+}
+
+@keyframes page-to-left {
+  to {
+    transform: translateX(-20%);
+  }
+}
+@keyframes page-from-right {
+  from {
+    transform: translateX(20%);
+  }
+}
+@keyframes page-to-right {
+  to {
+    transform: translateX(20%);
+  }
+}
+@keyframes page-from-left {
+  from {
+    transform: translateX(-20%);
+  }
+}
+@keyframes page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
   }
 }

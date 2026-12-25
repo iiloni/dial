@@ -1,5 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { act } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { StayError } from '@/lib/leavePage';
 import { updateSyncStatus } from '@/lib/syncStatus';
@@ -29,31 +28,71 @@ afterEach(() => {
 
 it('says nothing while changes reach the server', () => {
   render(<SyncIndicator />);
-  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(document.querySelector('[data-sync-indicator]')).toBeNull();
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
 
 it.each([
-  [{ pending: 1 }, 'Saving…'],
-  [{ offline: true }, 'Offline'],
-  [{ offline: true, pending: 2 }, 'Offline · 2 unsaved'],
-  [{ offline: true, sharedTab: true }, 'Offline · use the other tab'],
-  [{ signedOut: true, offline: true, pending: 1 }, 'Signed out · 1 unsaved'],
-  [{ incompatibility: 'client-too-old', pending: 3 }, 'Update the app to sync · 3 unsaved'],
-  [{ incompatibility: 'server-too-old' }, 'Update the server to sync'],
-] as const)('shows %j', (changes, label) => {
+  [{ offline: true }, 'Offline', 'Dial syncs again once it reaches your server.'],
+  [{ offline: true, pending: 2 }, 'Offline · 2 unsaved', '2 changes are kept on this device'],
+  [{ offline: true, sharedTab: true }, 'Offline · use the other tab', 'open in another tab'],
+  [{ signedOut: true, offline: true, pending: 1 }, 'Signed out · 1 unsaved', '1 change is kept'],
+  [
+    { incompatibility: 'client-too-old', pending: 3 },
+    'Update the app to sync · 3 unsaved',
+    'a newer version of Dial',
+  ],
+  [{ incompatibility: 'server-too-old' }, 'Update the server to sync', 'needs a newer server'],
+] as const)('says %j, and more when pressed', (changes, words, more) => {
   updateSyncStatus(changes);
   render(<SyncIndicator />);
-  expect(screen.getByRole('status')).toHaveTextContent(label);
+  expect(screen.getByRole('status').textContent).toBe(words);
+  fireEvent.click(screen.getByRole('button', { name: words }));
+  expect(screen.getByRole('dialog')).toHaveTextContent(more);
 });
+
+it('has a count beside the icon where the header has no room for words', () => {
+  updateSyncStatus({ offline: true, pending: 120 });
+  render(<SyncIndicator />);
+  expect(screen.getByText('99+')).toBeInTheDocument();
+});
+
+it('mentions saving only once it takes long, and never aloud', () => {
+  vi.useFakeTimers();
+  try {
+    updateSyncStatus({ pending: 1 });
+    render(<SyncIndicator />);
+    act(() => vi.advanceTimersByTime(900));
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    // Another write in between does not start the wait again.
+    act(() => updateSyncStatus({ pending: 2 }));
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    act(() => updateSyncStatus({ pending: 0 }));
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    act(() => updateSyncStatus({ pending: 1 }));
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+/** Opens what the indicator says of an ended session, and returns its button. */
+function openSignIn() {
+  fireEvent.click(screen.getByRole('button', { name: /^Signed out/ }));
+  return screen.getByRole('button', { name: 'Sign in again' });
+}
 
 it('signs in again once writes are stored, keeping the unsaved count readable', async () => {
   mocks.prepare.mockResolvedValue();
   act(() => updateSyncStatus({ signedOut: true, pending: 1 }));
   render(<SyncIndicator />);
-  expect(screen.getByRole('status')).toHaveTextContent('Signed out · 1 unsaved');
-  fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
+  fireEvent.click(openSignIn());
   await waitFor(() => expect(mocks.endExpiredSession).toHaveBeenCalledOnce());
   expect(mocks.prepare).toHaveBeenCalledOnce();
+  expect(screen.getByRole('status', { hidden: true })).toHaveTextContent('Signed out · 1 unsaved');
 });
 
 it.each([
@@ -63,7 +102,7 @@ it.each([
   mocks.prepare.mockRejectedValueOnce(reason);
   act(() => updateSyncStatus({ signedOut: true }));
   render(<SyncIndicator />);
-  const button = screen.getByRole('button', { name: 'Sign in again' });
+  const button = openSignIn();
   fireEvent.click(button);
   expect(await screen.findByRole('alert')).toHaveTextContent(text);
   expect(mocks.endExpiredSession).not.toHaveBeenCalled();
@@ -73,5 +112,7 @@ it.each([
 it('has no way to sign in while the session stands', () => {
   act(() => updateSyncStatus({ incompatibility: 'client-too-old' }));
   render(<SyncIndicator />);
+  fireEvent.click(screen.getByRole('button', { name: 'Update the app to sync' }));
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeInTheDocument();
 });

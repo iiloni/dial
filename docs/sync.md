@@ -142,7 +142,9 @@ lists named here.
    syncedUpdatedAt()`. Run `./scripts/dev.sh generate`. One branch at a time may do this.
 3. **The routes,** in `apps/server/src/routes/<name>.ts` behind `requireBar`, mounted in `app.ts`. Every query
    filters on `c.get('barId')`, and every write answers as [the data model](data-model.md#answers) says, with
-   `currentTxid(tx)` from its own transaction. Test each edit with `expectEditTouchesRow`.
+   `currentTxid(tx)` from its own transaction. Test each edit with `expectEditTouchesRow`. **Write to a synced
+   table only inside `db.transaction`**, a single statement, a background job and a clean-up too: what will work
+   around [the late wake-up](#known-limits) covers no other write.
 4. **The shape:** an entry in `SHAPES` (`apps/server/src/routes/shapes.ts`) under the collection's id, with
    every column a device needs, all the key columns (`bar_id` too, which devices drop) and `updated_at`. Give an
    account a row of it in `fill()` of `shapes.integration.test.ts`, which then checks that nobody else gets it.

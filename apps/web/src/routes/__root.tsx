@@ -4,6 +4,7 @@ import { RootError, RootNotFound } from '@/components/RouteMessages/RouteMessage
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useKeyboardTracking } from '@/lib/keyboard';
+import { useApplyTheme } from '@/lib/theme';
 
 export const Route = createRootRoute({
   component: Root,
@@ -15,6 +16,7 @@ export const Route = createRootRoute({
 const toastOffset = { top: 'calc(var(--safe-top) + 0.5rem)' };
 
 function Root() {
+  useApplyTheme();
   useKeyboardTracking();
   return (
     <MotionConfig reducedMotion="user">

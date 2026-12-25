@@ -39,19 +39,21 @@ export function SignOutAccountHost() {
       open={request !== null}
       title={request ? `Sign out ${accountLabel(request.account)}?` : 'Sign out?'}
       onClose={close}
+      footer={
+        <div className="flex justify-end gap-2 pb-1">
+          <Button variant="ghost" disabled={leaving} onClick={close}>
+            Cancel
+          </Button>
+          <Button variant="destructive" disabled={leaving} onClick={signOut}>
+            Sign out
+          </Button>
+        </div>
+      }
     >
-      <p className="mb-5 text-muted-foreground text-sm">
+      <p className="mb-2 text-muted-foreground text-sm">
         {(request && unsyncedWarning(request.pending)) ??
           'This removes its data from this device. Sign in again to sync it from the server.'}
       </p>
-      <div className="flex justify-end gap-2 pb-1">
-        <Button variant="ghost" disabled={leaving} onClick={close}>
-          Cancel
-        </Button>
-        <Button variant="destructive" disabled={leaving} onClick={signOut}>
-          Sign out
-        </Button>
-      </div>
     </ManagementSurface>
   );
 }

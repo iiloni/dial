@@ -36,7 +36,7 @@ describe('web update prompt', () => {
   it('offers a new build and reloads into it only when asked', () => {
     render(<WebUpdatePrompt />);
     expect(screen.getByRole('dialog', { name: 'App update available' })).toHaveTextContent(
-      'queued changes',
+      'Your unsaved changes stay on this device.',
     );
     expect(reloadForWebUpdate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Reload to update' }));

@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { UserInvites } from '@/components/UserInvites/UserInvites';
 import { UserManagement } from '@/components/UserManagement/UserManagement';
 import { authClient } from '@/lib/auth';
+import { DEFAULT_SETTINGS_PATH } from '@/lib/settings';
 
 export const Route = createFileRoute('/_app/settings/admin/users')({ component: Users });
 
@@ -10,10 +11,10 @@ function Users() {
   const navigate = useNavigate();
   const { data, refetch } = authClient.useSession();
   // The server has stopped treating this account as an admin: fetch the session again so the
-  // admin pages stop being offered, and leave for one this account can open.
+  // admin pages stop being listed, and leave for one this account can open.
   const accessDenied = useCallback(() => {
     void refetch();
-    void navigate({ to: '/', replace: true });
+    void navigate({ to: DEFAULT_SETTINGS_PATH, replace: true });
   }, [navigate, refetch]);
   return (
     <div className="flex flex-col gap-8">

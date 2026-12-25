@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { useRef, useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { Stepper } from '@/components/Stepper/Stepper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { BottomSheet } from './BottomSheet';
 
@@ -50,5 +51,43 @@ it('closes from its button', async () => {
   render(<Example />);
   fireEvent.click(screen.getByRole('button', { name: 'Open' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('closes for a press beside it, and not for one inside', async () => {
+  render(<Example />);
+  fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+  const sheet = await screen.findByRole('dialog', { name: 'Rename' });
+  // Radix listens from the next task on, so the press that opened a sheet does not close it.
+  await new Promise((resolve) => setTimeout(resolve));
+  fireEvent.pointerDown(screen.getByLabelText('Name'));
+  fireEvent.click(screen.getByLabelText('Name'));
+  expect(sheet).toBeInTheDocument();
+  const backdrop = document.querySelector('.bg-black\\/30') as HTMLElement;
+  fireEvent.pointerDown(backdrop);
+  fireEvent.click(backdrop);
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('leaves Escape to a number being typed, and closes on the next', async () => {
+  function WithNumber() {
+    const [open, setOpen] = useState(true);
+    const [dose, setDose] = useState(18);
+    return (
+      <TooltipProvider>
+        <BottomSheet open={open} onOpenChange={setOpen} title="Dose">
+          <Stepper label="Dose" step={0.1} value={dose} onChange={setDose} />
+        </BottomSheet>
+      </TooltipProvider>
+    );
+  }
+  render(<WithNumber />);
+  const field = await screen.findByRole('spinbutton', { name: 'Dose' });
+  field.focus();
+  fireEvent.change(field, { target: { value: '5' } });
+  fireEvent.keyDown(field, { key: 'Escape' });
+  expect(field).toHaveValue('18.0');
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  fireEvent.keyDown(field, { key: 'Escape' });
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });

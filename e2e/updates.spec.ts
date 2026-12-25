@@ -1,6 +1,15 @@
 import { API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
+import { DUO } from './devices';
 import { expect, type Page, test } from './fixtures';
-import { expectBarOf, keepWorkingOffline, moveBar, signUp, syncStatus, zoneShown } from './helpers';
+import {
+  expectBarOf,
+  keepWorkingOffline,
+  moveBar,
+  signUp,
+  signUpAtBar,
+  syncStatus,
+  zoneShown,
+} from './helpers';
 
 const current = '00000000-0000-4000-8000-000000000001';
 const newer = '00000000-0000-4000-8000-000000000002';
@@ -54,7 +63,7 @@ test('a web update is offered for a build that differs, and waits after Later', 
 test('an update the server requires says so, even with no newer build known, and work goes on without it', async ({
   page,
 }) => {
-  const account = await signUp(page);
+  const account = await signUpAtBar(page);
   await expectBarOf(page, account);
   const nextVersion = API_PROTOCOL_VERSION + 1;
   await page.route('**/api/compatibility', (route) =>
@@ -76,5 +85,11 @@ test('an update the server requires says so, even with no newer build known, and
   await expect(prompt).toHaveCount(0);
   await moveBar(page, 'Asia/Seoul');
   await expect(syncStatus(page)).toHaveText('Update the app to sync · 1 unsaved');
+  // A phone that folds is no reason to ask again.
+  for (const size of [DUO.folded, DUO.unfolded, DUO.unfoldedSideways, DUO.folded]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(400);
+    await expect(prompt).toHaveCount(0);
+  }
   await expect(zoneShown(page, 'Asia/Seoul')).toBeVisible();
 });

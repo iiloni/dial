@@ -237,11 +237,18 @@ async function check(browserType, { upstream, origin, join }) {
   const open = async () => {
     const page = await context.newPage();
     watch(page);
-    await page.goto('/');
+    await page.goto('/settings/bar');
     return page;
   };
   const HERE = 'America/New_York';
-  const shows = (page, zone) => page.getByText(`Time zone: ${zone}`, { exact: true }).waitFor();
+  // The first row is the bar's zone, and the device's own is below it.
+  const shows = (page, zone) =>
+    page
+      .locator('section', { hasText: /^Time zone/ })
+      .locator('p')
+      .first()
+      .filter({ hasText: new RegExp(`^${zone}$`) })
+      .waitFor();
   const useHere = async (page) => {
     await page.getByRole('button', { name: `Use ${HERE}` }).click();
     await shows(page, HERE);

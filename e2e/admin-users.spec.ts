@@ -4,6 +4,7 @@ import {
   adminHeaders,
   createAccount,
   freshEmail,
+  openSettings,
   origin,
   signIn,
   signUp,
@@ -35,7 +36,7 @@ test('admins change roles, reset passwords, delete accounts and make invite link
 }) => {
   const target = await createAccount(page.request);
   await signInAsAdmin(page);
-  await page.getByRole('link', { name: 'Users and invites' }).click();
+  await openSettings(page, 'Users');
   await expect(page).toHaveURL(/\/settings\/admin\/users$/);
   const users = page.getByRole('list', { name: 'Users' });
   await expect(users.getByRole('listitem', { name: 'admin@example.com' })).toContainText('You');
@@ -172,9 +173,14 @@ test('a pasted invite link signs up, and a broken or revoked one is refused', as
 test('regular accounts cannot open the user directory', async ({ page }) => {
   const { headers } = await signUp(page);
   await page.goto('/settings/admin/users');
-  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/, { timeout: APP_LOAD_TIMEOUT });
-  await expect(page.getByText('Connected to the server.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Users and invites' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/settings\/bar$/, { timeout: APP_LOAD_TIMEOUT });
+  await expect(page.getByRole('region', { name: 'Time zone' })).toBeVisible();
+  // Neither the list beside a page nor a phone's picker offers it.
+  const picker = page.getByRole('button', { name: /^Settings page/ });
+  if (await picker.isVisible()) await picker.click();
+  const pages = page.getByRole('navigation', { name: 'Settings pages' });
+  await expect(pages).toContainText('Appearance');
+  await expect(pages).not.toContainText('Users');
   await expect(page.getByRole('list', { name: 'Users' })).toHaveCount(0);
   for (const path of ['users', 'invites']) {
     const response = await page.request.get(`/api/admin/${path}`, {
