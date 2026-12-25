@@ -66,9 +66,11 @@ Paths are in `apps/web/src`. Start in `components/History/History.tsx` for the l
   since they pick by id.
 - **The list draws only the days near the screen**, with TanStack Virtual. It takes the scroll from the page surface (`usePageSurface`), because
   another page can hold the window's while the pager moves. It keeps the heights it measured for a return to the page, and through a
-  change of width it holds the day at the top, or that of the open brew, in place. Don't give a row a height of its own.
+  change of width it holds the day at the top, or that of the open brew, in place. Only the page that is active may set the window's
+  scroll. Don't give a row a height of its own.
 - **`useBrews` sorts, which takes long with thousands of brews.** A view that needs them all in any order reads `useAllBrews`, and one bag's come
   from `useBagBrews`.
+- **A taste that was skipped is asked for by the logger's sheet** (`askTaste`), so what follows an answer is in one place.
 - **A session leads back through deleted shots and shows none of them.** Each shot is compared with the one shown before it.
 
 ## Tests

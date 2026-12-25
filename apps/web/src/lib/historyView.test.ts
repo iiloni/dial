@@ -1,4 +1,4 @@
-import type { Bag, BrewLog, Coffee } from '@dial/shared';
+import type { Bag, BrewLog, Coffee, Grinder } from '@dial/shared';
 import { expect, it } from 'vitest';
 import { brewAgeText, brewFactsText, dayText } from './historyText';
 import { brewDays, filterBrews, historyOptions, NO_HISTORY_FILTERS } from './historyView';
@@ -82,6 +82,30 @@ it('offers what was brewed with, by the names of today, and tells two of a name 
     brewers: [{ value: 'machine', label: 'Machine' }],
     grinders: [{ value: 'niche', label: 'Niche' }],
   });
+});
+
+it('tells two bags roasted on one day and two grinders of one name apart', () => {
+  const bag = (id: string, values: Partial<Bag>) =>
+    ({ id, roastDate: '2026-12-01', openedDate: null, purchaseDate: null, ...values }) as Bag;
+  const rows = {
+    coffees: [],
+    bags: [
+      bag('bag-1', { openedDate: '2026-12-08' }),
+      bag('bag-2', { purchaseDate: '2026-12-05' }),
+    ],
+    brewers: [],
+    grinders: [
+      { id: 'niche', name: 'Mine', brand: 'Niche' },
+      { id: 'df64', name: 'Mine', brand: null },
+    ] as Grinder[],
+  };
+  const brews = [brew('a'), brew('b', { bagId: 'bag-2', grinderId: 'df64' })];
+  const { bags, grinders } = historyOptions(brews, rows, NO_HISTORY_FILTERS, '2026-12-20');
+  expect(bags.map(({ label }) => label)).toEqual([
+    'Kenya, roasted Dec 1, opened Dec 8',
+    'Kenya, roasted Dec 1, bought Dec 5',
+  ]);
+  expect(grinders.map(({ label }) => label)).toEqual(['Mine, Niche', 'Mine']);
 });
 
 it('offers the bags of many only under the coffees that were chosen', () => {

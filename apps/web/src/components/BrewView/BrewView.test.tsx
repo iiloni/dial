@@ -3,13 +3,14 @@ import { toast } from 'sonner';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { updateBag } from '@/lib/bags';
 import { updateBrewer } from '@/lib/brewers';
-import { deleteBrew } from '@/lib/brews';
+import { deleteBrew, updateBrew } from '@/lib/brews';
 import { updateCaffeineEntry } from '@/lib/caffeine';
 import { openedDetail } from '@/lib/detailView';
 import { addBurrZeroEvent } from '@/lib/grinders';
 import { bags } from '@/lib/synced/bags';
 import { brewLogs } from '@/lib/synced/brewLogs';
 import { caffeineEntries } from '@/lib/synced/caffeineEntries';
+import { closeTaste, tasteQuestion } from '@/lib/tasteQuestion';
 import { bagOf, emptyBar, gear, pull, showAtBar } from '@/test/barRows';
 import BrewView from './BrewView';
 
@@ -116,6 +117,32 @@ it('deletes at once, and Undo brings back the weight and the caffeine', async ()
   expect(bags.get(bagId)?.remainingWeightGrams).toBe(232);
   expect(brewLogs.get(id)?.deletedAt).toBeNull();
   expect(caffeineEntries.get(id)?.deletedAt).toBeNull();
+});
+
+it('says what more than one serving came to', async () => {
+  const { machine } = gear();
+  const id = pull(bagOf('Kenya'), machine);
+  updateCaffeineEntry(id, { servings: 2 });
+  await show(id);
+  expect(fact('Caffeine')).toBe('188 mg each, and you had 376 mg');
+});
+
+it('asks for a taste that was skipped', async () => {
+  const { machine } = gear();
+  const id = pull(bagOf('Kenya'), machine);
+  await show(id);
+  await act(async () => screen.getByRole('button', { name: 'How did it taste?' }).click());
+  expect(tasteQuestion.get()).toEqual({ id });
+  act(() => {
+    closeTaste();
+    updateBrew(id, {
+      tasteBucket: 'watery',
+      guidedRecommendation: null,
+      guidedAccepted: null,
+    });
+  });
+  expect(screen.getByText('Watery')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'How did it taste?' })).toBeNull();
 });
 
 it('opens the logger to brew it again or to edit it', async () => {

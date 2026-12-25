@@ -30,6 +30,7 @@ import { haptics } from '@/lib/haptics';
 import { clockText, dayText } from '@/lib/historyText';
 import { moneyText } from '@/lib/money';
 import { useAwaitingSync } from '@/lib/syncStatus';
+import { askTaste } from '@/lib/tasteQuestion';
 import { useBarZone, useToday } from '@/lib/useCellar';
 import { useOpenRow } from '@/lib/useOpenRow';
 import { useTemperature } from '@/lib/userSettings';
@@ -63,7 +64,16 @@ export default function BrewView({ id }: DetailViewProps) {
             {tasteBucket ? (
               TASTE_LABELS[tasteBucket]
             ) : (
-              <span className="text-muted-foreground">Not tasted</span>
+              <Button
+                variant="link"
+                className="h-11 px-0"
+                onClick={() => {
+                  haptics.toggle();
+                  askTaste(id);
+                }}
+              >
+                How did it taste?
+              </Button>
             )}
           </span>
           {rating !== null && <Rating rating={rating} />}
@@ -126,6 +136,7 @@ function ratioOf(brew: BrewLog) {
 function drankText(mg: number, entry: CaffeineEntry | undefined) {
   if (!entry || entry.servings === 1) return mgText(mg);
   if (entry.servings === 0) return `${mgText(mg)}, not for me`;
+  if (entry.servings > 1) return `${mgText(mg)} each, and you had ${mgText(mg * entry.servings)}`;
   return `${mgText(mg)}, of which you had ${mgText(mg * entry.servings)}`;
 }
 

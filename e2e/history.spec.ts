@@ -10,6 +10,7 @@ import {
   signUp,
   sql,
 } from './helpers';
+import { testEverySize } from './sizes';
 
 // History as someone looks back through it. The words of a session and the filters are in the tests of
 // their parts, and what a delete makes of every row in `brews-sync.spec.ts`.
@@ -20,6 +21,22 @@ const rows = (page: Page) => days(page).getByRole('button');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const toast = (page: Page, text: string) =>
   page.locator('[data-sonner-toast]').filter({ hasText: text });
+
+/** Not a fixed date, which the app would show with its year from January on. */
+const daysAgo = (days: number) => {
+  const date = new Date(Date.now() - days * 86_400_000);
+  return date.toISOString().slice(0, 10);
+};
+const ROASTED = daysAgo(20);
+/** As a filter names the bag of a coffee. */
+const bagName = (page: Page, coffee: string) =>
+  page.evaluate(
+    async ([coffee, roasted, today]) => {
+      const { dateText } = await import(/* @vite-ignore */ '/src/lib/cellarText.ts');
+      return `${coffee}, roasted ${dateText(roasted, today)}`;
+    },
+    [coffee, ROASTED, daysAgo(0)],
+  );
 
 type Shot = {
   coffee: string;
@@ -38,50 +55,53 @@ async function openHistory(page: Page, shots: Shot[]) {
   await expect(page.getByRole('heading', { name: 'No brews yet' })).toBeVisible({
     timeout: APP_LOAD_TIMEOUT,
   });
-  const ids = await page.evaluate(async (shots) => {
-    const { addCoffee } = await import(/* @vite-ignore */ '/src/lib/coffees.ts');
-    const { addBag } = await import(/* @vite-ignore */ '/src/lib/bags.ts');
-    const { addBrewer } = await import(/* @vite-ignore */ '/src/lib/brewers.ts');
-    const { addGrinder } = await import(/* @vite-ignore */ '/src/lib/grinders.ts');
-    const { logBrew } = await import(/* @vite-ignore */ '/src/lib/brews.ts');
-    const scale = { scaleMin: 0, scaleMax: 10, scaleStep: 0.1 };
-    const grinderId: string = addGrinder({ name: 'Niche', ...scale });
-    const brewerId: string = addBrewer({ name: 'Machine', archetype: 'espresso' });
-    const bags = new Map<string, { coffeeId: string; bagId: string }>();
-    const brews: string[] = [];
-    for (const { coffee, ago, grind = 4.3, time = 28, taste, chained } of shots) {
-      let bag = bags.get(coffee);
-      if (!bag) {
-        const coffeeId: string = addCoffee({ name: coffee, roaster: 'Harbor' });
-        const bagId: string = addBag({
-          coffeeId,
-          initialWeightGrams: 250,
-          currency: 'EUR',
-          priceCents: 1650,
-          roastDate: '2026-12-01',
-          openedDate: '2026-12-10',
-        });
-        bag = { coffeeId, bagId };
-        bags.set(coffee, bag);
+  const ids = await page.evaluate(
+    async ({ shots, roastDate, openedDate }) => {
+      const { addCoffee } = await import(/* @vite-ignore */ '/src/lib/coffees.ts');
+      const { addBag } = await import(/* @vite-ignore */ '/src/lib/bags.ts');
+      const { addBrewer } = await import(/* @vite-ignore */ '/src/lib/brewers.ts');
+      const { addGrinder } = await import(/* @vite-ignore */ '/src/lib/grinders.ts');
+      const { logBrew } = await import(/* @vite-ignore */ '/src/lib/brews.ts');
+      const scale = { scaleMin: 0, scaleMax: 10, scaleStep: 0.1 };
+      const grinderId: string = addGrinder({ name: 'Niche', ...scale });
+      const brewerId: string = addBrewer({ name: 'Machine', archetype: 'espresso' });
+      const bags = new Map<string, { coffeeId: string; bagId: string }>();
+      const brews: string[] = [];
+      for (const { coffee, ago, grind = 4.3, time = 28, taste, chained } of shots) {
+        let bag = bags.get(coffee);
+        if (!bag) {
+          const coffeeId: string = addCoffee({ name: coffee, roaster: 'Harbor' });
+          const bagId: string = addBag({
+            coffeeId,
+            initialWeightGrams: 250,
+            currency: 'EUR',
+            priceCents: 1650,
+            roastDate,
+            openedDate,
+          });
+          bag = { coffeeId, bagId };
+          bags.set(coffee, bag);
+        }
+        brews.push(
+          logBrew({
+            bagId: bag.bagId,
+            brewerId,
+            grinderId,
+            grindSetting: grind,
+            brewTimeSeconds: time,
+            tasteBucket: taste ?? null,
+            previousBrewId: chained ? brews.at(-1) : null,
+            brewedAt: new Date(Date.now() - ago * 3_600_000).toISOString(),
+            drinkStyle: 'straight_espresso',
+            doseGrams: 18,
+            yieldGrams: 36,
+          }),
+        );
       }
-      brews.push(
-        logBrew({
-          bagId: bag.bagId,
-          brewerId,
-          grinderId,
-          grindSetting: grind,
-          brewTimeSeconds: time,
-          tasteBucket: taste ?? null,
-          previousBrewId: chained ? brews.at(-1) : null,
-          brewedAt: new Date(Date.now() - ago * 3_600_000).toISOString(),
-          drinkStyle: 'straight_espresso',
-          doseGrams: 18,
-          yieldGrams: 36,
-        }),
-      );
-    }
-    return { grinderId, brewerId, brews, bags: Object.fromEntries(bags) };
-  }, shots);
+      return { grinderId, brewerId, brews, bags: Object.fromEntries(bags) };
+    },
+    { shots, roastDate: ROASTED, openedDate: daysAgo(10) },
+  );
   await expect(rows(page)).toHaveCount(shots.length);
   return { account, ...ids };
 }
@@ -210,8 +230,30 @@ test('filters narrow the list, stay on the device, and a bag opens its own', asy
   await page.goto(`/cellar?bag=${bags.Kenya?.bagId}`);
   await button(page, 'All 2 brews in History').click({ timeout: APP_LOAD_TIMEOUT });
   await expect(page).toHaveURL(/\/insights\?view=history$/);
-  await expect(page.getByText(/^2 brews · Kenya, roasted Dec 1$/)).toBeVisible();
+  const bag = await bagName(page, 'Kenya');
+  await expect(page.getByText(`2 brews · ${bag}`, { exact: true })).toBeVisible();
   await expect(rows(page)).toHaveCount(2);
+});
+
+test('an open brew is given the taste that was skipped, and is edited in place', async ({
+  page,
+}) => {
+  await openHistory(page, [{ coffee: 'Kenya', ago: 2 }]);
+  await rows(page).first().click();
+  await button(page, 'How did it taste?').click();
+  const question = page.getByRole('dialog', { name: 'How did it taste?' });
+  await settled(question);
+  await question.getByRole('button', { name: 'Balanced' }).click();
+  await question.getByRole('button', { name: 'Done' }).click();
+  await expect(question).toBeHidden();
+  await expect(button(page, 'How did it taste?')).toBeHidden();
+  await expect(page.getByLabel('The brew').getByText('Balanced')).toBeVisible();
+
+  await button(page, 'Edit').click();
+  await expect(page).toHaveURL(/\/brew\?edit=/);
+  await page.getByRole('spinbutton', { name: 'Yield' }).fill('37');
+  await button(page, 'Save').click();
+  await expect(page.getByLabel('The brew')).toContainText('18 g → 37 g');
 });
 
 /** Copies the only brew of an account back through the years, five for each day. */
@@ -260,6 +302,35 @@ test('a list of thousands draws what is in view, and folding keeps the place', a
     expect(Math.abs((await inSight()) - day)).toBeLessThanOrEqual(1);
   }
 
+  // Beside a list, the pane narrows it step by step. The brew that opened it stays in sight.
+  await page.setViewportSize(DESKTOP);
+  await page.waitForTimeout(500);
+  const beside = await inSight();
+  await days(page)
+    .locator(`[data-index="${beside + 1}"]`)
+    .getByRole('button')
+    .first()
+    .click();
+  const open = days(page).locator('[aria-current="true"]');
+  await expect(open).toBeInViewport();
+  await page.waitForTimeout(1000);
+  await expect(open).toBeInViewport();
+  expect(Math.abs((await inSight()) - beside)).toBeLessThanOrEqual(1);
+  // Another page meanwhile keeps a scroll of its own.
+  await page.getByRole('link', { name: 'Cellar', exact: true }).click();
+  await page.getByRole('article', { name: 'Kenya' }).waitFor();
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.getByRole('link', { name: 'Insights', exact: true }).click();
+  await expect(open).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(open).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(Math.abs((await inSight()) - beside)).toBeLessThanOrEqual(1);
+  await page.setViewportSize(DUO.folded);
+  await page.waitForTimeout(500);
+  expect(Math.abs((await inSight()) - day)).toBeLessThanOrEqual(2);
+
   // Another page and back is the same place, and the list of a bag starts at its top.
   await page.getByRole('link', { name: 'Cellar', exact: true }).click();
   await page.getByRole('article', { name: 'Kenya' }).waitFor();
@@ -269,6 +340,33 @@ test('a list of thousands draws what is in view, and folding keeps the place', a
   await rows(page).nth(8).click();
   await button(page, 'Open its bag').click();
   await button(page, 'All 3,001 brews in History').click();
-  await expect(page.getByText('3,001 brews · Kenya, roasted Dec 1')).toBeVisible();
+  const bag = await bagName(page, 'Kenya');
+  await expect(page.getByText(`3,001 brews · ${bag}`)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+testEverySize('History, a brew and its filters are', {
+  open: async (page) => {
+    await openHistory(page, [
+      { coffee: 'Kenya', ago: 5, grind: 4.5, time: 22, taste: 'sour' },
+      { coffee: 'Kenya', ago: 4, grind: 4.3, time: 25, taste: 'balanced', chained: true },
+    ]);
+  },
+  check: async (page) => {
+    await expect(rows(page).first()).toBeInViewport({ ratio: 1 });
+    await button(page, 'Filter').click();
+    const sheet = page.getByRole('dialog', { name: 'Filter' });
+    await settled(sheet);
+    await expect(sheet.getByRole('button', { name: 'Show 2 brews' })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+
+    await rows(page).first().click();
+    await expect(button(page, 'Pull again')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Edit')).toBeInViewport({ ratio: 1 });
+    await button(page, 'Delete brew').scrollIntoViewIfNeeded();
+    await expect(button(page, 'Delete brew')).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(button(page, 'Pull again')).toBeHidden();
+  },
 });

@@ -125,13 +125,21 @@ export function historyOptions(
   const brewers = byId(rows.brewers);
   const grinders = byId(rows.grinders);
 
-  const bagLabel = (id: string, brew: BrewLog) => {
+  /** The first date it has says which bag it is, and the next one which of two with the same. */
+  const bagOption = (id: string, brew: BrewLog) => {
     const bag = bags.get(id);
     const name = coffees.get(brew.coffeeId)?.name ?? brew.snapshotCoffeeName;
-    const date = bag?.roastDate
-      ? `roasted ${dateText(bag.roastDate, today)}`
-      : bag?.openedDate && `opened ${dateText(bag.openedDate, today)}`;
-    return date ? `${name}, ${date}` : name;
+    const dates = [
+      bag?.roastDate && `roasted ${dateText(bag.roastDate, today)}`,
+      bag?.openedDate && `opened ${dateText(bag.openedDate, today)}`,
+      bag?.purchaseDate && `bought ${dateText(bag.purchaseDate, today)}`,
+    ].filter((date) => !!date);
+    const [first, ...others] = dates;
+    return {
+      value: id,
+      label: first ? `${name}, ${first}` : name,
+      more: others.join(', ') || null,
+    };
   };
   const offered = [...firsts.bags].filter(
     ([id, { coffeeId }]) =>
@@ -150,14 +158,17 @@ export function historyOptions(
         };
       }),
     ),
-    bags: offered.map(([value, brew]) => ({ value, label: bagLabel(value, brew) })),
+    bags: told(offered.map(([id, brew]) => bagOption(id, brew))),
     brewers: [...firsts.brewers].map(([value, brew]) => ({
       value,
       label: brewers.get(value)?.name ?? brew.snapshotBrewerName,
     })),
-    grinders: [...firsts.grinders].map(([value, brew]) => ({
-      value,
-      label: grinders.get(value)?.name ?? brew.snapshotGrinderName ?? 'Grinder',
-    })),
+    grinders: told(
+      [...firsts.grinders].map(([value, brew]) => ({
+        value,
+        label: grinders.get(value)?.name ?? brew.snapshotGrinderName ?? 'Grinder',
+        more: grinders.get(value)?.brand ?? null,
+      })),
+    ),
   };
 }
