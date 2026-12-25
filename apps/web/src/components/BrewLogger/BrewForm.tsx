@@ -147,7 +147,7 @@ function More({ children }: { children: ReactNode }) {
         variant="ghost"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        className="h-12 self-start rounded-xl text-brand"
+        className="self-start rounded-xl text-brand"
         onClick={() => {
           haptics.selection();
           setOpen(!open);

@@ -133,7 +133,7 @@ function CardBody({
         )}
         <span className="flex w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           {isEmpty ? (
-            <span className="font-display font-semibold text-4xl leading-tight tracking-[-0.02em]">
+            <span className="font-display font-semibold text-3xl leading-tight tracking-[-0.02em]">
               Empty
             </span>
           ) : (
@@ -150,11 +150,11 @@ function CardBody({
       </button>
       <div className="flex min-w-0 flex-col divide-y border-t @lg:border-t-0 @lg:border-l">
         {isEmpty && (
-          <div className="flex min-h-16 items-center gap-3 py-2 pr-3 pl-4">
+          <div className="flex min-h-14 items-center gap-3 py-2 pr-3 pl-4">
             <span className="min-w-0 flex-1 text-muted-foreground text-sm">
               Nothing left on the counter.
             </span>
-            <Button className="h-12 rounded-xl" onClick={() => finishBag(bag.id)}>
+            <Button className="rounded-xl" onClick={() => finishBag(bag.id)}>
               Finish bag
             </Button>
           </div>
@@ -182,7 +182,7 @@ function CardBody({
             }}
             className={cn(
               PRESS,
-              'flex min-h-12 items-center gap-2 px-4 font-medium text-brand text-sm',
+              'flex min-h-11 items-center gap-2 px-4 font-medium text-brand text-sm',
             )}
           >
             <Plus className="size-4" aria-hidden />

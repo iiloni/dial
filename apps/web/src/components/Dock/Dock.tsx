@@ -644,10 +644,11 @@ function ActionButton({
               aria-hidden
               className={cn(
                 shown === 'timer' && 'tabular-nums',
-                vertical &&
-                  (shown === 'timer'
-                    ? 'text-[0.8125rem] leading-none'
-                    : 'text-[length:var(--side-dock-label)] leading-none'),
+                !vertical
+                  ? 'text-[length:var(--dock-label)]'
+                  : shown === 'timer'
+                    ? 'text-[length:var(--side-dock-time)] leading-none'
+                    : 'text-[length:var(--side-dock-label)] leading-none',
               )}
             >
               {word}

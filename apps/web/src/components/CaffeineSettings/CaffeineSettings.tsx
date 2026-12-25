@@ -100,7 +100,7 @@ function Bedtime({ value }: { value: string }) {
         value={shown}
         // Empty while it is cleared or half typed. There is always a bedtime, so that is not kept.
         onChange={(event) => event.target.value && change(event.target.value)}
-        className="h-12 w-44 shrink-0 rounded-2xl bg-card text-center font-semibold text-lg tabular-nums md:text-lg"
+        className="w-44 shrink-0 rounded-2xl text-center font-semibold tabular-nums md:text-base"
       />
     </SettingsRow>
   );

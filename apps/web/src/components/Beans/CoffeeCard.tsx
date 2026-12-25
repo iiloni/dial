@@ -88,7 +88,7 @@ export function CoffeeCard({
             type="button"
             aria-label={`New bag of ${coffee.name}`}
             onClick={() => openCellarSheet({ kind: 'newBag', coffeeId: coffee.id })}
-            className={cn(row, 'min-h-12 font-medium text-brand text-sm')}
+            className={cn(row, 'min-h-11 font-medium text-brand text-sm')}
           >
             <Plus className="size-4" aria-hidden />
             New bag
@@ -102,7 +102,7 @@ export function CoffeeCard({
               haptics.selection();
               setUnfolded(!unfolded);
             }}
-            className={cn(row, 'min-h-12 text-muted-foreground text-sm tabular-nums')}
+            className={cn(row, 'min-h-11 text-muted-foreground text-sm tabular-nums')}
           >
             {plural(finished.length, 'finished', 'finished')}
             <ChevronDown

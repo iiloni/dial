@@ -69,7 +69,7 @@ export function StepCard({
           <Button
             type="button"
             variant="secondary"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             onClick={() => {
               haptics.toggle();
               answer(false);
@@ -79,7 +79,7 @@ export function StepCard({
           </Button>
           <Button
             type="button"
-            className="h-12 rounded-xl tabular-nums"
+            className="rounded-xl tabular-nums"
             onClick={() => {
               haptics.selection();
               answer(true);
@@ -185,7 +185,7 @@ export function LockedRow({
           haptics.selection();
           setOpen(!open);
         }}
-        className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60"
+        className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60"
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="leading-tight">{label}</span>
@@ -204,7 +204,7 @@ export function LockedRow({
           <Button
             type="button"
             variant="secondary"
-            className="h-12 self-start rounded-xl px-5"
+            className="self-start rounded-xl px-5"
             onClick={() => {
               haptics.selection();
               onUnlock();

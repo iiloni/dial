@@ -45,13 +45,13 @@ export function ConfirmDialog({
         {/* The safe choice first, where the focus starts. */}
         <div className="grid auto-cols-fr grid-flow-col gap-2 pt-2">
           <DialogClose asChild>
-            <Button variant="secondary" className="h-12 rounded-xl">
+            <Button variant="secondary" className="rounded-xl">
               {cancel}
             </Button>
           </DialogClose>
           <Button
             variant={destructive ? 'destructive' : 'default'}
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             onClick={() => {
               if (destructive) haptics.warning();
               else haptics.toggle();

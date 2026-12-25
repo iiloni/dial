@@ -82,7 +82,7 @@ export function SyncIndicator() {
             {pending > 0 && (
               <span
                 aria-hidden
-                className="absolute top-0.5 right-0 flex h-4 min-w-4 @min-[40rem]:hidden items-center justify-center rounded-full bg-foreground px-1 font-semibold text-[0.625rem] text-background tabular-nums"
+                className="absolute top-0.5 right-0 flex min-h-4 min-w-4 @min-[40rem]:hidden items-center justify-center rounded-full bg-foreground px-1 font-semibold text-[0.625rem] text-background tabular-nums leading-none"
               >
                 {pending > 99 ? '99+' : pending}
               </span>

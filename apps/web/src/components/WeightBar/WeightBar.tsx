@@ -36,7 +36,7 @@ export function BagWeight({ facts, large = false }: { facts: BagFacts; large?: b
   const { bag, frozen } = facts;
   const { remainingWeightGrams: counter } = bag;
   const allFrozen = counter === 0 && frozen > 0;
-  const main = large ? 'font-display text-4xl tracking-[-0.02em]' : 'text-lg';
+  const main = large ? 'font-display text-3xl tracking-[-0.02em]' : 'text-lg';
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-1.5 tabular-nums leading-tight">
       {!allFrozen && <span className={cn('font-semibold', main)}>{gramsText(counter)}</span>}

@@ -351,12 +351,12 @@ function RestoreSurface({
       onClose={onClose}
       footer={
         <div className="grid auto-cols-fr grid-flow-col gap-2">
-          <Button variant="secondary" className="h-12 rounded-xl" onClick={onClose}>
+          <Button variant="secondary" className="rounded-xl" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="destructive"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             onClick={() => {
               if (!backup) return;
               haptics.warning();

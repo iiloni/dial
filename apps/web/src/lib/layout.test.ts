@@ -47,6 +47,15 @@ describe('layoutFor', () => {
     });
     expect(layoutFor(DESKTOP, 0, 24).split).toBe(true);
   });
+
+  it('asks for less more where Android enlarges the text alone', () => {
+    // 1.3 times is common, and leaves an unfolded Z Fold its two panes.
+    expect(layoutFor(FOLD.unfolded, 60, 16, 1.3)).toEqual({ split: true, side: false, short: false });
+    expect(layoutFor(FOLD.folded, 60, 16, 1.3).short).toBe(false);
+    expect(layoutFor(FOLD.unfolded, 60, 16, 2)).toEqual({ split: false, side: false, short: true });
+    // The dock goes by a breakpoint of the styles, which text zoom does not move.
+    expect(layoutFor(FOLD.unfoldedSideways, 0, 16, 2).side).toBe(true);
+  });
 });
 
 describe('sizeWithoutKeyboard', () => {
@@ -112,7 +121,7 @@ describe('the layout in use', () => {
     document.documentElement.style.fontSize = '26px';
     resized();
     vi.advanceTimersByTime(200);
-    expect(pageMeasure.get()).toEqual({ width: DUO.unfolded.width, rem: 26 });
+    expect(pageMeasure.get()).toEqual({ width: DUO.unfolded.width, rem: 26, zoom: 1 });
     expect(layoutMode.get().split).toBe(false);
     document.documentElement.style.fontSize = '';
     unmount();

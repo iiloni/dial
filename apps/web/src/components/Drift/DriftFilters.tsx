@@ -141,7 +141,7 @@ export function DriftBags({
                 haptics.selection();
                 choose(subject, { bagId: isPicked ? null : bag.id });
               }}
-              className="flex min-h-13 min-w-0 flex-1 flex-col justify-center py-2 pl-4 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
+              className="flex min-h-11 min-w-0 flex-1 flex-col justify-center py-2 pl-4 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
             >
               <span className={cn('text-sm', isHidden ? 'text-muted-foreground' : 'font-medium')}>
                 {name}
@@ -167,7 +167,7 @@ export function DriftBags({
         <button
           type="button"
           onClick={() => setShowsAll(true)}
-          className="min-h-12 w-full px-4 text-left font-medium text-brand text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
+          className="min-h-11 w-full px-4 text-left font-medium text-brand text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
         >
           {plural(bags.length - listed.length, 'more bag', 'more bags')}
         </button>

@@ -85,7 +85,7 @@ function FrozenBag({ bag: { facts, rows } }: { bag: BarBag }) {
         {portion && (
           <Button
             variant="secondary"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             aria-label={`Thaw ${coffee.name}`}
             onClick={() => openCellarSheet({ kind: 'thaw', id: portion.id })}
           >
@@ -96,7 +96,7 @@ function FrozenBag({ bag: { facts, rows } }: { bag: BarBag }) {
         {row && (
           <Button
             variant="secondary"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             aria-label={`Brew from frozen: ${coffee.name} with ${row.brewer.name}`}
             onClick={() => {
               haptics.toggle();

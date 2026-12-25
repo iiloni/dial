@@ -153,7 +153,7 @@ function FooterButton({
   return (
     <Button
       variant={variant}
-      className="h-14 min-w-0 flex-auto rounded-2xl px-4 text-base"
+      className="min-w-0 flex-auto rounded-xl px-4"
       onClick={onPress}
     >
       {children}

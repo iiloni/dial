@@ -277,7 +277,7 @@ export function BrewFields({
             placeholder="9 bar, declining"
             value={values.pressureNote ?? ''}
             onChange={(event) => onChange({ pressureNote: event.target.value })}
-            className="h-14 rounded-2xl px-4"
+            className="rounded-xl"
           />
         )}
       </Field>
@@ -354,7 +354,7 @@ function NamedValues({
 }) {
   const change = (index: number, changes: Partial<Param>) =>
     onChange(params.map((param, at) => (at === index ? { ...param, ...changes } : param)));
-  const text = 'h-12 rounded-xl';
+  const text = 'rounded-xl';
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-2 pl-1 font-medium">Your own values</legend>
@@ -392,7 +392,7 @@ function NamedValues({
         <Button
           type="button"
           variant="secondary"
-          className="h-12 self-start rounded-xl"
+          className="self-start rounded-xl"
           onClick={() => onChange([...params, { name: '', value: '' }])}
         >
           <Plus aria-hidden />

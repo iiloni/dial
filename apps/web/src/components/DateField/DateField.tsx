@@ -53,7 +53,7 @@ export function DateField({
               haptics.selection();
               setOpen(!open);
             }}
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-2xl px-4 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
+            className="-my-px flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-2xl px-4 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
           >
             <Calendar className="size-5 shrink-0 text-muted-foreground" aria-hidden />
             <span id={`${id}-value`} className="flex min-w-0 flex-wrap gap-x-2 tabular-nums">

@@ -31,7 +31,7 @@ export function FilterSheet({
         <div className="grid auto-cols-fr grid-flow-col gap-2">
           <Button
             variant="secondary"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             disabled={!onClear}
             onClick={() => {
               haptics.selection();
@@ -40,7 +40,7 @@ export function FilterSheet({
           >
             Clear
           </Button>
-          <Button className="h-12 rounded-xl" onClick={() => onOpenChange(false)}>
+          <Button className="rounded-xl" onClick={() => onOpenChange(false)}>
             {showing}
           </Button>
         </div>

@@ -14,7 +14,7 @@ export type Plot = { left: number; right: number; top: number; bottom: number };
 /** Before it is measured, and in tests, which measure nothing. */
 const USUAL_WIDTH = 320;
 
-/** The text of axes and marks, which grows with the system's font: size it in `rem`. */
+/** The text of axes and marks, which grows with the system's font: give it room by `pageMeasure` (`lib/layout.ts`). */
 export const CHART_TEXT = 'fill-muted-foreground text-[0.6875rem] tabular-nums';
 
 export function ChartFrame({

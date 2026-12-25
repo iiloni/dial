@@ -49,7 +49,7 @@ function Latest({ brews, filters, ofBag }: LatestBrewsProps) {
           haptics.selection();
           showHistory(filters);
         }}
-        className="min-h-12 w-full px-4 text-left font-medium text-brand text-sm outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
+        className="min-h-11 w-full px-4 text-left font-medium text-brand text-sm outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
       >
         {brews.length === 1 ? 'Open in History' : `All ${plural(brews.length, 'brew')} in History`}
       </button>

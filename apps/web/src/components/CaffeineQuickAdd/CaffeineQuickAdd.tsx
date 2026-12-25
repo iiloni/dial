@@ -272,7 +272,7 @@ function AddDrinkForm({
         <Button
           type="submit"
           form={form}
-          className="h-14 w-full rounded-2xl text-base tabular-nums"
+          className="w-full rounded-xl tabular-nums"
         >
           {amountError(drink) ? 'Add' : `Add ${mgText((drink.caffeineMg ?? 0) * draft.servings)}`}
         </Button>

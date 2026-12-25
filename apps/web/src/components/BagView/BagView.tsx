@@ -187,7 +187,7 @@ function Action({
   return (
     <Button
       variant={main ? 'default' : 'secondary'}
-      className="h-12 min-w-0 rounded-xl px-3"
+      className="min-w-0 rounded-xl px-3"
       onClick={onPress}
     >
       <Icon aria-hidden />

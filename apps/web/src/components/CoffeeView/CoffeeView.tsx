@@ -59,14 +59,14 @@ export default function CoffeeView({ id }: DetailViewProps) {
           <p className="text-sm">
             Archived: it is hidden from the Cellar and from new bags. Its bags stay in use.
           </p>
-          <Button className="h-12 rounded-xl" onClick={() => archiveCoffee(id, false)}>
+          <Button className="rounded-xl" onClick={() => archiveCoffee(id, false)}>
             <ArchiveRestore aria-hidden />
             Bring it back
           </Button>
         </div>
       ) : (
         <Button
-          className="h-12 rounded-xl"
+          className="rounded-xl"
           onClick={() => openCellarSheet({ kind: 'newBag', coffeeId: id })}
         >
           <Plus aria-hidden />

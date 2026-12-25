@@ -11,9 +11,8 @@ import {
 import { bedtimeText, dayTimeText, hourText, mgText } from '@/lib/caffeineText';
 import { hourRows, hourTicks, nearestPoint } from '@/lib/caffeineView';
 import { linearScale, linePath, niceTicks } from '@/lib/chartScale';
-import { useLayoutMode } from '@/lib/layout';
+import { pageMeasure, useLayoutMode } from '@/lib/layout';
 import { OWN_ESCAPE } from '@/lib/ownEscape';
-import { remInPixels } from '@/lib/rem';
 
 const ROW_NAMES = { hour: '', now: 'Now, ', bedtime: 'Bedtime, ' };
 const number = new Intl.NumberFormat();
@@ -43,13 +42,16 @@ export function CaffeineCurve({
   const { points, now, bedtime } = curve;
   const start = points[0]?.at ?? now.at;
   const end = points.at(-1)?.at ?? now.at;
-  const rem = remInPixels(1);
-  const line = rem * 0.95;
-  const height = rem * (short ? 9 : 12);
+  const { rem, zoom } = pageMeasure.use();
+  /** One `rem` of text: a phone's larger font enlarges that alone. */
+  const text = rem * zoom;
+  const line = text * 0.95;
+  // Larger labels do not take their room from the curve.
+  const height = rem * (short ? 9 : 12) + (text - rem) * 3;
   const values = niceTicks(0, Math.max(cutoffMg, ...points.map(({ mg }) => mg)), short ? 2 : 3);
   const labels = values.map((mg) => number.format(mg));
   // A character of the axis is a bit over half as wide as it is tall.
-  const charWidth = rem * 0.6875 * 0.58;
+  const charWidth = text * 0.6875 * 0.58;
   const plotIn = (width: number): Plot => ({
     left: Math.max(...labels.map(({ length }) => length)) * charWidth + 8,
     right: width - 1,

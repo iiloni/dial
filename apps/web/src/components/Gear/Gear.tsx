@@ -102,7 +102,7 @@ function GearList<T extends { id: string; name: string }>({
         icon={icon}
         title={`No ${kind}s yet`}
         action={
-          <Button className="h-12 rounded-xl px-5" onClick={onNew}>
+          <Button className="rounded-xl px-5" onClick={onNew}>
             <Plus aria-hidden />
             {label}
           </Button>
@@ -129,7 +129,7 @@ function GearList<T extends { id: string; name: string }>({
             haptics.selection();
             setUnfolded(!unfolded);
           }}
-          className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-muted-foreground text-sm tabular-nums outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
+          className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-muted-foreground text-sm tabular-nums outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
         >
           {plural(archived.length, 'archived', 'archived')}
           <ChevronDown

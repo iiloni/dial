@@ -124,7 +124,7 @@ export function EditBrew({ id }: { id: string }) {
           <Button
             type="button"
             variant="ghost"
-            className="h-12 self-center rounded-xl px-5 text-muted-foreground"
+            className="self-center rounded-xl px-5 text-muted-foreground"
             onClick={() => {
               finishTyping();
               offerUnsaved(takeUnsaved('edit'), 'Changes discarded', openLogger);
@@ -185,7 +185,7 @@ function WhenAndWhat({
               required
               value={time}
               onChange={(event) => event.target.value && setTime(event.target.value)}
-              className="h-12 rounded-2xl px-4 tabular-nums"
+              className="rounded-xl px-4 tabular-nums"
             />
           )}
         </Field>

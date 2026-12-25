@@ -152,8 +152,9 @@ export function BrewTimer({
         <div
           role="timer"
           aria-label={totalLabel}
-          // A size of its own, so a new digit lays out nothing around it.
-          className="h-[1.1em] w-full text-center font-semibold text-[length:min(5.5rem,25cqw)] tabular-nums leading-[1.1] tracking-tight [contain:size_layout_style] short:text-[length:min(4.5rem,25cqw)]"
+          // A size of its own, so a new digit lays out nothing around it. They fill the width
+          // already, so a phone's larger font leaves them as they are.
+          className="h-[1lh] w-full text-center font-semibold text-[length:calc(min(5.5rem,25cqw)/var(--text-zoom))] tabular-nums leading-[1.1] tracking-tight [contain:size_layout_style] short:text-[length:calc(min(4.5rem,25cqw)/var(--text-zoom))]"
         >
           <TimerDigits timer={timer} className="data-hours:text-[0.8em]" />
         </div>
@@ -200,7 +201,7 @@ function TimerButton({
     <button
       type="button"
       className={cn(
-        'h-[4.5rem] min-w-0 flex-1 touch-none select-none rounded-3xl px-2 font-semibold text-lg outline-none transition-colors [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background short:h-16',
+        'h-16 min-w-0 flex-1 touch-none select-none rounded-3xl px-2 font-semibold text-lg outline-none transition-colors [-webkit-touch-callout:none] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         main
           ? 'bg-brand text-brand-foreground active:bg-brand/85'
           : 'border bg-card active:bg-accent',
