@@ -1,4 +1,5 @@
 import { accountSessionsResponseSchema, versionInfoSchema } from '@dial/shared';
+import { uuidv7 } from 'uuidv7';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   startTestServer,
@@ -109,8 +110,21 @@ describe.skipIf(!testPostgres)('own account against Postgres', { timeout: 30_000
   it('deletes an account and everything in it, and nobody else’s', async () => {
     const [ada, bob] = [await server.account('UTC'), await server.account('UTC')];
     const phone = await signIn(ada);
-    for (const as of [ada, bob])
+    for (const as of [ada, bob]) {
       await server.request('user-settings', { method: 'PATCH', body: { sound: false }, as });
+      const [grinderId, coffeeId, bagId] = [uuidv7(), uuidv7(), uuidv7()];
+      const scale = { scaleMin: 0, scaleMax: 40, scaleStep: 1 };
+      const at = '2026-11-01T08:00:00.000Z';
+      for (const [path, body] of [
+        ['grinders', { id: grinderId, name: 'Encore', ...scale }],
+        ['burr-zero-events', { id: uuidv7(), grinderId, eventType: 'adjust_zero', occurredAt: at }],
+        ['brewers', { id: uuidv7(), name: 'V60', archetype: 'pour_over' }],
+        ['coffees', { id: coffeeId, name: 'Kenya' }],
+        ['bags', { id: bagId, coffeeId, initialWeightGrams: 250, currency: 'EUR' }],
+        ['freeze-intervals', { id: uuidv7(), bagId, frozenAt: at, weightGrams: 100 }],
+      ] as const)
+        expect((await server.request(path, { body, as })).status, path).toBe(201);
+    }
     const email = await emailOf(ada);
     expect((await remove(ada, PASSWORD)).status).toBe(200);
     for (const [table, column] of [
@@ -123,6 +137,18 @@ describe.skipIf(!testPostgres)('own account against Postgres', { timeout: 30_000
       const rows = (id: string) => sql`SELECT * FROM ${sql(table)} WHERE ${sql(column)}=${id}`;
       expect(await rows(ada.id), table).toHaveLength(0);
       expect((await rows(bob.id)).length, table).toBeGreaterThan(0);
+    }
+    for (const table of [
+      'grinders',
+      'burr_zero_events',
+      'brewers',
+      'coffees',
+      'bags',
+      'freeze_intervals',
+    ]) {
+      const rows = (barId: string) => sql`SELECT id FROM ${sql(table)} WHERE bar_id=${barId}`;
+      expect(await rows(ada.barId), table).toHaveLength(0);
+      expect(await rows(bob.barId), table).toHaveLength(1);
     }
     expect(await sql`SELECT id FROM bars WHERE id=${ada.barId}`).toHaveLength(0);
     expect(await sql`SELECT id FROM bars WHERE id=${bob.barId}`).toHaveLength(1);

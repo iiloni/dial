@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { roundTo } from './engine/rounding';
+import { currencySchema, decimalSchema, updateSchemaOf } from './fields';
 import { type Mode, modeSchema, tempUnitSchema } from './lists';
 import { timestampSchema } from './sync';
 import { shortTextSchema } from './text';
@@ -43,13 +43,9 @@ const fields = {
   /** For display only: temperatures are stored in °C. */
   tempUnit: tempUnitSchema,
   /** What a new bag starts with, as an ISO 4217 code. */
-  currency: z.string().regex(/^[A-Z]{3}$/, 'Use a currency code such as USD'),
+  currency: currencySchema,
   caffeineDailyLimitMg: z.number().int().min(0).max(2000),
-  caffeineHalfLifeHours: z
-    .number()
-    .overwrite((hours) => roundTo(hours, 1))
-    .min(1)
-    .max(24),
+  caffeineHalfLifeHours: decimalSchema(1, 24, 1),
   /** `HH:MM`, read in the bar's zone. */
   bedtime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 22:30'),
   bedtimeCutoffMg: z.number().int().min(0).max(1000),
@@ -101,9 +97,5 @@ export type UserSettings = z.infer<typeof userSettingsSchema>;
  * Only the fields that changed: the last write wins per field. The server knows whose they are,
  * and makes the row on the first write.
  */
-export const updateUserSettingsSchema = z
-  .object(fields)
-  .partial()
-  .strict()
-  .refine((changes) => Object.keys(changes).length > 0, 'Nothing to change');
+export const updateUserSettingsSchema = updateSchemaOf(fields);
 export type UpdateUserSettings = z.infer<typeof updateUserSettingsSchema>;

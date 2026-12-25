@@ -178,7 +178,7 @@ All are *Client*. Theme, haptics, filters and the open tab belong to the device 
 - `zeroOffsetDelta` is **how much higher the same grind reads after the adjustment**: if what was 10 now
   reads 11.5, it is `1.5`. Null records that the zero moved without saying by how much, and shifts
   nothing.
-- A field of the other type answers 400, and a check constraint enforces it.
+- A value in a field of the other type answers 400, and a check constraint enforces it.
 - Deleting an event removes the row. No event ever changes a brew: readings are translated when read
   ([stitching](algorithms.md#burr-baselines-and-zero-offsets)).
 - An event under a grinder that is gone answers 404.
@@ -240,7 +240,7 @@ out of the freezer, and any number of **frozen portions** ([below](#frozen-porti
 | `initialWeightGrams` | Client | 1 to 50000, 1 decimal | Required; the form starts at 250 |
 | `remainingWeightGrams` | Client or server | 0 to 50000, 1 decimal. **Only what is on the counter** | `initialWeightGrams` |
 | `priceCents` | Client | Optional, whole, 0 to 100000000, in the currency's minor unit | null |
-| `currency` | Client | ISO 4217 code | The user's setting |
+| `currency` | Client | ISO 4217 code | Required; the form starts at the user's setting |
 | `status` | Server | `resting`, `active`, `frozen` or `finished` | See below |
 | `finishedAt` | Server | Set by `finished: true`, cleared by `finished: false` | null |
 | `notes` | Client | Optional, up to 5000, plain text | null |
@@ -299,12 +299,16 @@ its `remainingWeightGrams` and `status`. All weights are rounded to 1 decimal.
 | --- | --- | --- |
 | Freeze | POST `{ id, bagId, frozenAt, weightGrams?, note? }` | Takes `weightGrams`, or everything when it is left out, but never more than the counter holds. The counter goes down by it and the portion holds it. With nothing on the counter it makes no row and answers `{ txid: null }`. |
 | Thaw all | PATCH `{ frozenAt, thawedAt }` with an instant, on an open portion | `thawShare` = `weightGrams / (weightGrams + counter)`, or 1 when both are 0. Then the counter goes up by `weightGrams`. |
-| Thaw some | POST `{ id, splitFrom, thawedAt, weightGrams }` | Splits an open portion. The new row takes `weightGrams`, but never more than the portion holds, with its `bagId`, `frozenAt` and `note`, and is thawed as above. The first portion goes down by it, stays open, and is also changed. When the first portion is thawed or gone there is nothing to split: `{ txid: null }`. |
+| Thaw some | POST `{ id, splitFrom, thawedAt, weightGrams }` | Splits an open portion. The new row takes `weightGrams`, but never more than the portion holds, with its `bagId`, `frozenAt` and `note`, and is thawed as above. The first portion goes down by it, stays open, and is also changed. When the first portion is thawed, empty or gone there is nothing to split: `{ txid: null }`. A `thawedAt` before its `frozenAt` is stored as that. |
 | Undo a thaw | PATCH `{ frozenAt, thawedAt: null }`, on a thawed portion | `weightGrams` becomes the smaller of itself and the counter, which goes down by it. `thawShare` is null again. |
 | Undo a freeze | DELETE | An open portion's `weightGrams` goes back on the counter. A thawed one moves no weight. The row is removed, and `freezeIntervalId` becomes null on the brews that named it, which are also changed. |
 
 A device that thaws a portion which another has already thawed only corrects its `thawedAt`: the beans are
-on the counter once.
+on the counter once. A requested `weightGrams` is at least 0.1. An edit of the `note` alone moves nothing and still
+touches the bag.
+
+The functions in `packages/shared/src/weights.ts` do this arithmetic for the device and the server, and brews take
+their weight with them too.
 
 ## Brew
 
