@@ -7,6 +7,7 @@ import { DetailRows } from '@/components/DetailRows/DetailRows';
 import { DetailView } from '@/components/DetailView/DetailView';
 import { ArchivedCard, DefaultMark, PutAway } from '@/components/GearActions/GearActions';
 import { IconButton } from '@/components/IconButton/IconButton';
+import { LatestBrews } from '@/components/LatestBrews/LatestBrews';
 import { ScaleEnds } from '@/components/ScaleEnds/ScaleEnds';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { useBrewsWith } from '@/lib/brews';
@@ -80,6 +81,7 @@ export default function GrinderView({ id }: DetailViewProps) {
         ]}
       />
       {isStreamlined && <BurrLog grinder={grinder} />}
+      <LatestBrews brews={brews} filters={{ grinders: [id] }} />
       <PutAway
         kind="grinder"
         id={id}

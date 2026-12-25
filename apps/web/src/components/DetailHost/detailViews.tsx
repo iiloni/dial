@@ -6,10 +6,7 @@ import type { DetailKind } from '@/lib/detailView';
 
 export type DetailViewProps = { id: string };
 
-/**
- * What each kind of address opens. A kind gets its view with the feature it belongs to, as
- * `lazy(() => import('@/components/BagView/BagView'))` in place of its `missing(…)`.
- */
+/** What each kind of address opens. */
 export const DETAIL_VIEWS: Record<DetailKind, ComponentType<DetailViewProps>> = {
   bag: lazy(() => import('@/components/BagView/BagView')),
   coffee: lazy(() => import('@/components/CoffeeView/CoffeeView')),
@@ -41,10 +38,4 @@ export function MissingDetail({ kind }: { kind: DetailKind }) {
       </div>
     </DetailView>
   );
-}
-
-function missing(kind: DetailKind) {
-  return function Missing() {
-    return <MissingDetail kind={kind} />;
-  };
 }

@@ -86,7 +86,7 @@ Start in `components/Gear/Gear.tsx` for the lists, and `components/GearSheets/Ge
 | `lib/gearView.ts` | The order of the lists, and which one is the default where there is another to pick |
 | `lib/gearActions.ts` | What one tap does, with its toast and Undo: add, archive, make the default, log, take out of the log. `removeGear` never deletes what has brews |
 | `lib/logPreview.ts` | What an entry that is not saved yet does: how the last brew it moves then reads, and which brews a swap takes. It uses the engine's `burrHistory` |
-| `lib/brews.ts` | `useBrewsWith('grinderId', id)`: the brews made with a grinder or a brewer |
+| `lib/brews.ts` | `useBrewsWith('grinderId', id)`: the brews made with a grinder or a brewer, or of a bag. `components/LatestBrews` shows the last of them in each view |
 | `components/GrinderForm`, `components/BrewerForm` | The forms, each with its `…Draft.ts`. `commonBrewers.ts` has the brewers to start from |
 | `components/BurrLog` | The log in a grinder's view, and `LogSheet`, one form for both types and for correcting an entry |
 | `components/GrinderView`, `components/BrewerView`, `components/GearActions` | The open views, and what they share |

@@ -38,7 +38,7 @@ Paths are in `apps/web/src/lib`.
 
 | File | Has |
 | --- | --- |
-| `brews.ts` | `useBrews`, `useAllBrews`, `useBagBrews`, `useBrew`, `logBrew`, `updateBrew`, `deleteBrew` and `restoreBrew` |
+| `brews.ts` | `useBrews`, `useAllBrews`, `useBrewsWith`, `useBrew`, `logBrew`, `updateBrew`, `deleteBrew` and `restoreBrew` |
 | `caffeine.ts` | `useCaffeineEntries`, `useCaffeineEntry` for the entry of a brew, and what adds, changes, deletes and restores a drink. `updateCaffeineEntry` sets the servings of a brew |
 | `brewRefs.ts` | The device's half of the server's `brewRefs.ts`, and `hasBrews`, which tells a screen when to offer Archive instead of Delete. Used by the deletes in `bags.ts`, `brewers.ts` and `grinders.ts` |
 | `synced/brewLogs.ts`, `synced/caffeineEntries.ts` | The collections |
@@ -54,7 +54,8 @@ Paths are in `apps/web/src`. Start in `components/History/History.tsx` for the l
 | --- | --- |
 | `lib/historyView.ts`, `lib/historyFilters.ts` | The filters, the brews by day and what can be filtered by. The filters stay on the device for each account |
 | `components/History` | The page: `HistoryList` draws the days, `HistoryFilterSheet` the filters |
-| `components/BrewRow`, `components/Rating` | A brew in a list, for History and `BagView` |
+| `components/BrewRow`, `components/Rating` | A brew in a list |
+| `components/LatestBrews` | The last three brews of a bag, a grinder or a brewer, with the way to all of them in History |
 | `components/BrewView` | The open brew, with `BrewSession` for the shots around it |
 | `lib/sessionText.ts` | What changed from one shot to the next in words, from the engine's `grindChange` |
 | `lib/historyText.ts` | A brew's day, time, age, cost and caffeine in words |
@@ -68,10 +69,10 @@ Paths are in `apps/web/src`. Start in `components/History/History.tsx` for the l
   another page can hold the window's while the pager moves. It keeps the heights it measured for a return to the page, and through a
   change of width it holds the day at the top, or that of the open brew, in place. Only the page that is active may set the window's
   scroll. Don't give a row a height of its own.
-- **`useBrews` sorts, which takes long with thousands of brews.** A view that needs them all in any order reads `useAllBrews`, and one bag's come
-  from `useBagBrews`.
+- **`useBrews` sorts, which takes long with thousands of brews.** A view that needs them all in any order reads `useAllBrews`, and those of one bag,
+  grinder or brewer come from `useBrewsWith`.
 - **A taste that was skipped is asked for by the logger's sheet** (`askTaste`), so what follows an answer is in one place.
-- A brew opens from History, its bag, the Bar's last recipe, a session, and the sheet of what was drunk of it (`DrinkSheet`).
+- A brew opens from History, its bag, grinder and brewer, the Bar's last recipe, a session, and the sheet of what was drunk of it (`DrinkSheet`).
 - **A session leads back through deleted shots and shows none of them.** Each shot is compared with the one shown before it.
 
 ## Tests

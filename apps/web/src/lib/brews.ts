@@ -44,25 +44,6 @@ export function useBrews() {
   return { brews: data, isLoading };
 }
 
-/**
- * The brews made with a grinder or a brewer, newest first, without the deleted ones. While
- * `isAwaited`, there may be more: having none is not known yet.
- */
-export function useBrewsWith(what: 'grinderId' | 'brewerId', id: string) {
-  const { data, isLoading } = useLiveQuery(
-    (q) =>
-      q
-        .from({ brew: brewLogs })
-        .where(({ brew }) => eq(brew[what], id))
-        .orderBy(({ brew }) => brew.brewedAt, 'desc')
-        .orderBy(({ brew }) => brew.id, 'desc'),
-    [what, id],
-  );
-  const isAwaited = useAwaitingSync(isLoading, 0);
-  const brews = useMemo(() => data.filter(({ deletedAt }) => deletedAt === null), [data]);
-  return { brews, isAwaited };
-}
-
 const NONE: BrewLog[] = [];
 
 /**
@@ -74,14 +55,18 @@ export function useAllBrews() {
   return { brews: data ?? NONE, isLoading };
 }
 
-/** A bag's brews that are not deleted, newest first. */
-export function useBagBrews(bagId: string) {
-  const { brews, isLoading } = useAllBrews();
-  const ofBag = useMemo(
-    () => newestFirst(brews.filter((brew) => brew.bagId === bagId && brew.deletedAt === null)),
-    [brews, bagId],
+/**
+ * The brews of a bag, or made with a grinder or a brewer, newest first, without the deleted ones.
+ * While `isAwaited`, there may be more: having none is not known yet.
+ */
+export function useBrewsWith(what: 'bagId' | 'grinderId' | 'brewerId', id: string) {
+  const { brews: all, isLoading } = useAllBrews();
+  const isAwaited = useAwaitingSync(isLoading, 0);
+  const brews = useMemo(
+    () => newestFirst(all.filter((brew) => brew[what] === id && brew.deletedAt === null)),
+    [all, what, id],
   );
-  return { brews: ofBag, isLoading };
+  return { brews, isAwaited };
 }
 
 /** One brew, deleted or not. Undefined when there is none, or none yet while it is loading. */
