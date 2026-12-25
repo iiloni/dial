@@ -68,6 +68,7 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | A row in a list | `ListRow`; in Settings, `SettingsRow` in a `SettingsSection`, `roomy` when its control needs a line of its own on a phone |
 | A form in a sheet | `Field` around each input, `useDraft` for what is typed, `FormError`, and `FormActions` in `footer` (`FormParts`) |
 | A number | `Stepper`, `large` in the brew logger |
+| A sheet whose form starts afresh each time | `EachOpening` around it, and `useOnce` (`lib/useOnce.ts`) for what finishes it |
 | How many servings | `ServingsStepper` |
 | A date | `DateField` |
 | Something on or off in a form | `SwitchField` |

@@ -1,4 +1,4 @@
-import { type Instant, instantMs, localDate, localDay } from '@dial/shared/engine/days';
+import { dayNumber, type Instant, instantMs, localDate, localDay } from '@dial/shared/engine/days';
 import { roundTo } from '@dial/shared/engine/rounding';
 
 /** The words and numbers of caffeine, the same on the Bar and in Insights. */
@@ -29,9 +29,13 @@ export const timeText = (at: Instant, zone: string) =>
 export const hourText = (at: Instant, zone: string) =>
   formatIn(zone, { hour: 'numeric' }).format(instantMs(at));
 
-/** A time of today, or of a later day, which is said: "12:00 AM tomorrow". */
-export const dayTimeText = (at: Instant, zone: string, today: string) =>
-  `${timeText(at, zone)}${localDate(at, zone) > today ? ' tomorrow' : ''}`;
+/** A time of today, or of a later day, which is said: "12:00 AM tomorrow", "12:30 AM Friday". */
+export function dayTimeText(at: Instant, zone: string, today: string) {
+  const days = dayNumber(localDate(at, zone)) - dayNumber(today);
+  if (days <= 0) return timeText(at, zone);
+  const day = days === 1 ? 'tomorrow' : formatIn(zone, { weekday: 'long' }).format(instantMs(at));
+  return `${timeText(at, zone)} ${day}`;
+}
 
 /** Until this hour a night still counts as the evening before. */
 const NIGHT_ENDS = 4 / 24;

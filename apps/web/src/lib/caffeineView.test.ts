@@ -166,6 +166,9 @@ describe('times', () => {
     expect(said('2026-12-17T03:30:00.000Z')).toBe('10:30 PM');
     expect(said('2026-12-17T05:30:00.000Z')).toBe('12:30 AM');
     expect(said('2026-12-18T03:30:00.000Z')).toBe('10:30 PM tomorrow');
+    expect(plain(dayTimeText('2026-12-18T05:30:00.000Z', NEW_YORK, '2026-12-16'))).toBe(
+      '12:30 AM Friday',
+    );
     expect(plain(dayTimeText('2026-12-17T05:30:00.000Z', NEW_YORK, '2026-12-16'))).toBe(
       '12:30 AM tomorrow',
     );

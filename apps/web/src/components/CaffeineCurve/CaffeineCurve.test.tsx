@@ -49,6 +49,22 @@ it('keeps the labels of now and bedtime apart late in the evening', () => {
   expect(Number(now?.getAttribute('x'))).toBeLessThan(number('bedtime', 'x1'));
 });
 
+it('keeps the name of the cutoff clear of the line going up at a drink', () => {
+  const early = [{ consumedAt: at('06:30'), caffeineMg: 188, servings: 1, deletedAt: null }];
+  const { container, part } = show(at('15:00'), early);
+  const points = [...(part('past').getAttribute('d') ?? '').matchAll(/[ML]([\d.]+) ([\d.]+)/g)];
+  const xs = points.map(([, x]) => Number(x));
+  // Two points at one place: before the drink and after it.
+  const rise = xs.find((x, index) => index > 0 && x === xs[index - 1]) ?? Number.NaN;
+  const label = [...container.querySelectorAll('svg text')].find(({ textContent }) =>
+    textContent?.startsWith('Cutoff'),
+  );
+  const from = Number(label?.getAttribute('x'));
+  const width = 12 * 16 * 0.6875 * 0.58;
+  expect(rise).toBeGreaterThan(50);
+  expect(rise < from || rise > from + width).toBe(true);
+});
+
 it('reads any time under the mouse, and a tap, but not a finger that scrolls', () => {
   const { container } = show();
   const readout = container.querySelector('[data-part=readout]') as HTMLElement;

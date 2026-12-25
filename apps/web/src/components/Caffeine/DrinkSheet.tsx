@@ -1,13 +1,16 @@
 import type { CaffeineEntry } from '@dial/shared';
 import { Trash2 } from 'lucide-react';
-import { type FormEvent, useEffect, useId, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import {
+  DRINK_DRAFT,
   NameAndAmount,
   nameError,
   ServingsAndTime,
+  useIsAhead,
   useShowError,
 } from '@/components/DrinkFields/DrinkFields';
+import { EachOpening } from '@/components/EachOpening/EachOpening';
 import { Field } from '@/components/Field/Field';
 import { FormActions } from '@/components/FormParts/FormParts';
 import { ServingsStepper } from '@/components/ServingsStepper/ServingsStepper';
@@ -17,7 +20,8 @@ import { mgText, timeText } from '@/lib/caffeineText';
 import { instantOf, type LocalTime, localTime } from '@/lib/caffeineView';
 import { haptics } from '@/lib/haptics';
 import { useBarZone, useToday } from '@/lib/useCellar';
-import { holdUpdateReload } from '@/lib/useUpdateReloadBlocked';
+import { useDraft } from '@/lib/useDraft';
+import { useOnce } from '@/lib/useOnce';
 
 type Draft = {
   label: string;
@@ -33,74 +37,84 @@ const draftOf = ({ label, caffeineMg, servings }: CaffeineEntry): Draft => ({
   when: null,
 });
 
+/** Which drink is open, as it was then, so that only what is changed here is sent. */
+export type OpenDrink = { before: CaffeineEntry; draft?: Draft };
+
+type DrinkSheetProps = {
+  onClose: () => void;
+  /** Undo, after the form was closed with changes in it. */
+  onReopen: (drink: OpenDrink) => void;
+};
+
 /**
  * Changes something that was drunk. Of a brew that is only how much of it: the rest is the brew's
  * own. A drink from outside can also be deleted.
  */
-export function DrinkSheet({
-  entry,
+export function DrinkSheet({ drink, ...props }: DrinkSheetProps & { drink: OpenDrink | null }) {
+  return (
+    <EachOpening sheet={drink}>
+      {(opened, open) => <DrinkForm {...props} open={open} drink={opened} />}
+    </EachOpening>
+  );
+}
+
+function DrinkForm({
+  open,
+  drink: { before, draft: restored },
   onClose,
-}: {
-  entry: CaffeineEntry | null;
-  onClose: () => void;
-}) {
+  onReopen,
+}: DrinkSheetProps & { open: boolean; drink: OpenDrink }) {
   const form = useId();
   const zone = useBarZone();
   const today = useToday();
-  const [openedId, setOpenedId] = useState<string | null>(null);
-  // As it was when it was opened, so that only what is changed here is sent. It also stays drawn
-  // while the sheet closes.
-  const [before, setBefore] = useState(entry);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [tried, setTried] = useState(false);
-  if ((entry?.id ?? null) !== openedId) {
-    setOpenedId(entry?.id ?? null);
-    if (entry) {
-      setBefore(entry);
-      setDraft(draftOf(entry));
-      setTried(false);
-    }
-  }
-  const isDraft =
-    entry !== null && before !== null && JSON.stringify(draft) !== JSON.stringify(draftOf(before));
-  useEffect(() => (isDraft ? holdUpdateReload() : undefined), [isDraft]);
-  useShowError(form, tried);
-  if (!before || !draft) return null;
-
-  const change = (changes: Partial<Draft>) => setDraft({ ...draft, ...changes });
+  const { draft, change, finish, discard } = useDraft(draftOf(before), restored, DRINK_DRAFT);
+  const [refusals, setRefusals] = useState(0);
+  const leave = useOnce(onClose);
+  useShowError(form, refusals);
   const isBrew = before.source === 'brew';
   const at = draft.when && instantOf(draft.when, zone);
-  const isAhead = at !== null && at > Date.now();
+  const isAhead = useIsAhead(at);
+
+  function close() {
+    leave(() =>
+      discard(`Discarded the changes to ${before.label}`, (kept) =>
+        onReopen({ before, draft: kept }),
+      ),
+    );
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!before || !draft) return;
     const { label, caffeineMg, servings } = draft;
-    if (!isBrew && (isAhead || nameError(draft) || caffeineMg === null)) {
+    const isRefused =
+      (at !== null && at > Date.now()) || nameError(draft) !== undefined || caffeineMg === null;
+    if (!isBrew && isRefused) {
       haptics.warning();
-      setTried(true);
+      setRefusals(refusals + 1);
       return;
     }
-    onClose();
-    changeDrink(
-      before,
-      isBrew
-        ? { servings }
-        : {
-            label: label.trim(),
-            caffeineMg: caffeineMg ?? undefined,
-            servings,
-            consumedAt: at === null ? undefined : new Date(at).toISOString(),
-          },
-    );
+    leave(() => {
+      finish();
+      changeDrink(
+        before,
+        isBrew
+          ? { servings }
+          : {
+              label: label.trim(),
+              caffeineMg: caffeineMg ?? undefined,
+              servings,
+              consumedAt: at === null ? undefined : new Date(at).toISOString(),
+            },
+      );
+    });
   }
 
   return (
     <BottomSheet
-      open={entry !== null}
-      onOpenChange={(open) => !open && onClose()}
+      open={open}
+      onOpenChange={(next) => !next && close()}
       title={isBrew ? before.label : 'Edit drink'}
-      footer={<FormActions form={form} label="Save" onCancel={onClose} />}
+      footer={<FormActions form={form} label="Save" onCancel={close} />}
     >
       <form id={form} noValidate onSubmit={submit} className="flex flex-col gap-5 pb-1">
         {isBrew ? (
@@ -125,7 +139,7 @@ export function DrinkSheet({
           </>
         ) : (
           <>
-            <NameAndAmount value={draft} onChange={change} tried={tried} />
+            <NameAndAmount value={draft} onChange={change} tried={refusals > 0} />
             <ServingsAndTime
               servings={draft.servings}
               onServings={(servings) => change({ servings })}
@@ -138,10 +152,12 @@ export function DrinkSheet({
               type="button"
               variant="ghost"
               className="self-start text-destructive"
-              onClick={() => {
-                onClose();
-                removeDrink(before);
-              }}
+              onClick={() =>
+                leave(() => {
+                  finish();
+                  removeDrink(before);
+                })
+              }
             >
               <Trash2 aria-hidden />
               Delete drink

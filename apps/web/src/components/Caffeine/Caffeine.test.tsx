@@ -3,7 +3,12 @@ import { Profiler } from 'react';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { addCaffeineEntry, updateCaffeineEntry } from '@/lib/caffeine';
+import {
+  addCaffeineEntry,
+  deleteCaffeineEntry,
+  restoreCaffeineEntry,
+  updateCaffeineEntry,
+} from '@/lib/caffeine';
 import { write } from '@/lib/collections';
 import { bars } from '@/lib/synced/bars';
 import { caffeineEntries } from '@/lib/synced/caffeineEntries';
@@ -335,6 +340,49 @@ describe('adding', () => {
     ]);
   });
 
+  it('adds one for a double tap', () => {
+    show();
+    fireEvent.click(button(/^More/));
+    const add = button('Add 126 mg');
+    fireEvent.click(add);
+    fireEvent.click(add);
+    expect(caffeineEntries.size).toBe(1);
+  });
+
+  it('takes a time it refused once it has come', () => {
+    show();
+    fireEvent.click(button(/^More/));
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '15:01' } });
+    fireEvent.click(button('Add 126 mg'));
+    expect(screen.getByRole('alert')).toBeVisible();
+    wait(61_000);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(button('Add 126 mg'));
+    expect(caffeineEntries.size).toBe(1);
+  });
+
+  it('shows what is wrong each time it is refused', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    show();
+    fireEvent.click(button('Custom'));
+    fireEvent.click(button('Add'));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mate' } });
+    fireEvent.click(button('Add'));
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+
+  it('gets a half filled in drink back with Undo', () => {
+    show();
+    fireEvent.click(button('Custom'));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mate' } });
+    fireEvent.click(button('Close'));
+    expect(said()).toBe('Discarded the new drink');
+    wait(2000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    undo();
+    expect(screen.getByLabelText('Name')).toHaveValue('Mate');
+  });
+
   it('offers only Custom to a user who removed every preset', () => {
     updateUserSettings({ caffeinePresets: [] });
     show();
@@ -389,6 +437,31 @@ describe('the drinks', () => {
     fireEvent.click(button(/^Tea/));
     save();
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('gets changes that were not saved back with Undo', () => {
+    drink(50);
+    show();
+    fireEvent.click(button(/^Tea/));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mate' } });
+    fireEvent.click(button('Cancel'));
+    expect(said()).toBe('Discarded the changes to Tea');
+    undo();
+    expect(screen.getByLabelText('Name')).toHaveValue('Mate');
+    save();
+    expect([...caffeineEntries.values()]).toMatchObject([{ label: 'Mate', caffeineMg: 50 }]);
+  });
+
+  it('stays closed when another device deletes the open one and brings it back', () => {
+    const id = drink(50);
+    show();
+    fireEvent.click(button(/^Tea/));
+    act(() => deleteCaffeineEntry(id));
+    wait(2000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => restoreCaffeineEntry(id));
+    expect(text()).toContain('50 mg of 400 mg today');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('deletes one, with Undo', () => {

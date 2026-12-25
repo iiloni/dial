@@ -1,8 +1,9 @@
+import type { CaffeineEntry } from '@dial/shared';
 import { localDate } from '@dial/shared/engine/days';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   AddDrinkSheet,
-  type DrinkChoice,
+  type AddDrinkStart,
   QuickAddButtons,
 } from '@/components/CaffeineQuickAdd/CaffeineQuickAdd';
 import { useCaffeineEntries } from '@/lib/caffeine';
@@ -10,7 +11,7 @@ import { useCaffeineToday } from '@/lib/useCaffeineToday';
 import { useBarZone, useToday } from '@/lib/useCellar';
 import { CaffeineOutlook } from './CaffeineOutlook';
 import { CaffeineToday } from './CaffeineToday';
-import { DrinkSheet } from './DrinkSheet';
+import { DrinkSheet, type OpenDrink } from './DrinkSheet';
 import { DrinkTimeline } from './DrinkTimeline';
 
 /**
@@ -22,14 +23,15 @@ export function Caffeine() {
   const { limitMg, isAwaited, ...day } = useCaffeineToday();
   const zone = useBarZone();
   const today = useToday();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [adding, setAdding] = useState<DrinkChoice | null>(null);
-  // What the form starts from stays while the sheet closes.
-  const [start, setStart] = useState<DrinkChoice>('custom');
+  const [open, setOpen] = useState<OpenDrink | null>(null);
+  const [adding, setAdding] = useState<AddDrinkStart | null>(null);
+  const openDrink = useCallback((before: CaffeineEntry) => setOpen({ before }), []);
+  const isHere = (id: string) => entries.some((each) => each.id === id && each.deletedAt === null);
+  // Deleted on another device. Undo there must not open it here again.
+  if (open && !isHere(open.before.id)) setOpen(null);
 
   if (isAwaited) return null;
   const newest = entries.find(({ deletedAt }) => deletedAt === null);
-  const open = entries.find(({ id, deletedAt }) => id === openId && deletedAt === null) ?? null;
   return (
     <div className="@container pb-2">
       <div className="grid @min-[36rem]:grid-cols-2 items-start gap-x-5 gap-y-6">
@@ -43,18 +45,13 @@ export function Caffeine() {
         </div>
         <div className="flex min-w-0 flex-col gap-5">
           <section aria-label="Add a drink">
-            <QuickAddButtons
-              onDetails={(choice) => {
-                setStart(choice);
-                setAdding(choice);
-              }}
-            />
+            <QuickAddButtons onDetails={(choice) => setAdding({ choice })} />
           </section>
-          <DrinkTimeline entries={entries} zone={zone} today={today} onOpen={setOpenId} />
+          <DrinkTimeline entries={entries} zone={zone} today={today} onOpen={openDrink} />
         </div>
       </div>
-      <AddDrinkSheet open={adding !== null} start={start} onClose={() => setAdding(null)} />
-      <DrinkSheet entry={open} onClose={() => setOpenId(null)} />
+      <AddDrinkSheet start={adding} onReopen={setAdding} onClose={() => setAdding(null)} />
+      <DrinkSheet drink={open} onReopen={setOpen} onClose={() => setOpen(null)} />
     </div>
   );
 }

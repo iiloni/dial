@@ -1,10 +1,13 @@
 import { type RefObject, useEffect } from 'react';
+import { toast } from 'sonner';
 import { DateField } from '@/components/DateField/DateField';
 import { Field } from '@/components/Field/Field';
 import { ServingsStepper } from '@/components/ServingsStepper/ServingsStepper';
 import { Stepper } from '@/components/Stepper/Stepper';
 import { Input } from '@/components/ui/input';
 import type { LocalTime } from '@/lib/caffeineView';
+import { discardedToast } from '@/lib/useDraft';
+import { useMinuteWhile } from '@/lib/useMinute';
 
 /** The fields of a drink from outside, for adding one and for changing one. */
 
@@ -14,15 +17,29 @@ export const nameError = ({ label }: NamedAmount) => (label.trim() ? undefined :
 export const amountError = ({ caffeineMg }: NamedAmount) =>
   caffeineMg === null ? 'Say how much caffeine it has.' : undefined;
 
-/** Brings what is wrong into sight once a form was tried: a short screen shows only some of it. */
-export function useShowError(form: string, tried: boolean) {
+/** Which discarded forms Undo brings back here: see `useDraft`. */
+export const DRINK_DRAFT = 'drink';
+
+/** Undo opens the form where it was, so it goes with the page. */
+export const useForgetDrinkDraft = () =>
+  useEffect(() => () => void toast.dismiss(discardedToast(DRINK_DRAFT)), []);
+
+/** Whether that time is still to come, until it has. */
+export function useIsAhead(at: number | null) {
+  const isAhead = at !== null && at > Date.now();
+  useMinuteWhile(isAhead);
+  return isAhead;
+}
+
+/** Brings what is wrong into sight each time a form is refused: a short screen shows only some of it. */
+export function useShowError(form: string, refusals: number) {
   useEffect(() => {
-    if (tried)
+    if (refusals > 0)
       document
         .getElementById(form)
         ?.querySelector('[role=alert]')
         ?.scrollIntoView({ block: 'center' });
-  }, [form, tried]);
+  }, [form, refusals]);
 }
 
 export function NameAndAmount({

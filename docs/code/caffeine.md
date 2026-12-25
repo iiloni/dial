@@ -23,6 +23,12 @@ Paths are in `apps/web/src`. Start in `components/Caffeine/Caffeine.tsx`.
 - Days, bedtime and typed times are in the bar's zone. `instantOf` turns a typed time into an instant through the engine's `instantAt`,
   which also decides for the hours a clock change skips or repeats.
 
+## The sheets
+
+`EachOpening` mounts a form anew for each opening, so the forms hold plain state. What opens a sheet is an object: the choice or the
+drink, and the draft when Undo brings a discarded one back. `AddDrinkSheet` is given that object by the tab, and by `CaffeineQuickAdd`,
+which keeps its own.
+
 ## Charts
 
 `components/Chart` has the frame, both axes and the table for screen readers, and `lib/chartScale.ts` the scale, the ticks and the path

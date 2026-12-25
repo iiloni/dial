@@ -5,12 +5,16 @@ import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import { ChoicePills } from '@/components/ChoicePills/ChoicePills';
 import {
   amountError,
+  DRINK_DRAFT,
   NameAndAmount,
   type NamedAmount,
   nameError,
   ServingsAndTime,
+  useForgetDrinkDraft,
+  useIsAhead,
   useShowError,
 } from '@/components/DrinkFields/DrinkFields';
+import { EachOpening } from '@/components/EachOpening/EachOpening';
 import { Button } from '@/components/ui/button';
 import { addDrink, drinkPreset } from '@/lib/caffeineActions';
 import { useCaffeinePresets } from '@/lib/caffeinePresets';
@@ -18,8 +22,9 @@ import { mgText } from '@/lib/caffeineText';
 import { instantOf, type LocalTime, localTime } from '@/lib/caffeineView';
 import { haptics } from '@/lib/haptics';
 import { useBarZone, useToday } from '@/lib/useCellar';
+import { useDraft } from '@/lib/useDraft';
 import { useHold } from '@/lib/useHold';
-import { holdUpdateReload } from '@/lib/useUpdateReloadBlocked';
+import { useOnce } from '@/lib/useOnce';
 
 /** What a drink is made of: one of the user's presets, or a name and an amount of its own. */
 export type DrinkChoice = CaffeinePreset | 'custom';
@@ -29,10 +34,11 @@ export type DrinkChoice = CaffeinePreset | 'custom';
  * and when, and so does More, which needs no holding.
  */
 export function QuickAddButtons({
-  onAdded,
+  onTap = drinkPreset,
   onDetails,
 }: {
-  onAdded?: () => void;
+  /** Adds it. The sheet also closes. */
+  onTap?: (preset: CaffeinePreset) => void;
   onDetails: (choice: DrinkChoice) => void;
 }) {
   const presets = useCaffeinePresets();
@@ -47,10 +53,7 @@ export function QuickAddButtons({
         <li key={preset.id} className="flex">
           <PresetButton
             preset={preset}
-            onTap={() => {
-              onAdded?.();
-              drinkPreset(preset);
-            }}
+            onTap={() => onTap(preset)}
             onHold={() => onDetails(preset)}
           />
         </li>
@@ -128,51 +131,81 @@ function OtherButton({
   );
 }
 
+/** What the sheet opens with. Another object is another opening. */
+export type AddDrinkStart = {
+  /** Null shows the buttons first. */
+  choice: DrinkChoice | null;
+  draft?: AddDrinkDraft;
+};
+type AddDrinkDraft = NamedAmount & {
+  servings: number;
+  /** Null is now, whenever it is saved. */
+  when: LocalTime | null;
+};
+
 /** Adds a drink from outside, from any page (docs/spec.md, "Caffeine"). */
 export function CaffeineQuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return <AddDrinkSheet open={open} onClose={onClose} start={null} />;
+  const [wasOpen, setWasOpen] = useState(false);
+  const [start, setStart] = useState<AddDrinkStart | null>(null);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setStart(open ? { choice: null } : null);
+  }
+  return (
+    <AddDrinkSheet
+      start={start}
+      onReopen={setStart}
+      onClose={() => {
+        setStart(null);
+        onClose();
+      }}
+    />
+  );
 }
 
+type AddDrinkSheetProps = {
+  onClose: () => void;
+  /** Undo, after the form was closed with something in it. */
+  onReopen: (start: AddDrinkStart) => void;
+};
+
 /**
- * The sheet that adds a drink. Without a `start` it shows the buttons first, and turns into the
- * form when one asks for it, so there is never a sheet over a sheet.
+ * The sheet that adds a drink, open while there is a `start`. Without a choice it shows the
+ * buttons first, and turns into the form when one asks for it, so there is never a sheet over a
+ * sheet.
  */
 export function AddDrinkSheet({
-  open,
-  onClose,
   start,
-}: {
-  open: boolean;
-  onClose: () => void;
-  start: DrinkChoice | null;
-}) {
+  ...props
+}: AddDrinkSheetProps & { start: AddDrinkStart | null }) {
+  useForgetDrinkDraft();
+  return (
+    <EachOpening sheet={start}>
+      {(opened, open) => <AddDrinkForm {...props} open={open} start={opened} />}
+    </EachOpening>
+  );
+}
+
+function AddDrinkForm({
+  open,
+  start,
+  onClose,
+  onReopen,
+}: AddDrinkSheetProps & { open: boolean; start: AddDrinkStart }) {
   const form = useId();
   const presets = useCaffeinePresets();
   const zone = useBarZone();
   const today = useToday();
   const name = useRef<HTMLInputElement>(null);
-  const [wasOpen, setWasOpen] = useState(false);
-  const [choice, setChoice] = useState(start);
-  const [custom, setCustom] = useState<NamedAmount>(NOTHING);
-  const [servings, setServings] = useState(1);
-  // Null is now, whenever it is saved.
-  const [when, setWhen] = useState<LocalTime | null>(null);
-  const [openedAt, setOpenedAt] = useState(0);
-  const [tried, setTried] = useState(false);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setChoice(start);
-      setCustom(NOTHING);
-      setServings(1);
-      setWhen(null);
-      setOpenedAt(Date.now());
-      setTried(false);
-    }
-  }
-  const isDraft =
-    open && (servings !== 1 || when !== null || custom.label !== '' || custom.caffeineMg !== null);
-  useEffect(() => (isDraft ? holdUpdateReload() : undefined), [isDraft]);
+  const [choice, setChoice] = useState(start.choice);
+  const { draft, change, finish, discard } = useDraft<AddDrinkDraft>(
+    { label: '', caffeineMg: null, servings: 1, when: null },
+    start.draft,
+    DRINK_DRAFT,
+  );
+  const [openedAt] = useState(Date.now);
+  const [refusals, setRefusals] = useState(0);
+  const leave = useOnce(onClose);
   // Custom, from the buttons in the sheet: what comes first is its name.
   const [typeName, setTypeName] = useState(false);
   useEffect(() => {
@@ -181,42 +214,48 @@ export function AddDrinkSheet({
     setTypeName(false);
   }, [typeName]);
 
-  useShowError(form, tried);
+  useShowError(form, refusals);
 
-  const drink = choice === 'custom' ? custom : choice;
-  const at = when && instantOf(when, zone);
-  const isAhead = at !== null && at > Date.now();
+  const drink = choice === 'custom' ? draft : choice;
+  const at = draft.when && instantOf(draft.when, zone);
+  const isAhead = useIsAhead(at);
+
+  function close() {
+    leave(() => discard('Discarded the new drink', (kept) => onReopen({ choice, draft: kept })));
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!drink) return;
     const { label, caffeineMg } = drink;
-    if (isAhead || nameError(drink) || caffeineMg === null) {
+    if ((at !== null && at > Date.now()) || nameError(drink) || caffeineMg === null) {
       haptics.warning();
-      setTried(true);
+      setRefusals(refusals + 1);
       return;
     }
-    onClose();
-    addDrink({
-      source: choice === 'custom' ? 'custom' : 'preset',
-      label: label.trim(),
-      caffeineMg,
-      servings,
-      at: at ?? undefined,
+    leave(() => {
+      finish();
+      addDrink({
+        source: choice === 'custom' ? 'custom' : 'preset',
+        label: label.trim(),
+        caffeineMg,
+        servings: draft.servings,
+        at: at ?? undefined,
+      });
     });
   }
 
   const sheet = {
     open,
-    onOpenChange: (next: boolean) => !next && onClose(),
-    initialFocusRef: start === 'custom' ? name : undefined,
+    onOpenChange: (next: boolean) => !next && close(),
+    initialFocusRef: start.choice === 'custom' ? name : undefined,
   };
   if (!drink)
     return (
       <BottomSheet {...sheet} title="What did you drink?">
         <div className="pb-1">
           <QuickAddButtons
-            onAdded={onClose}
+            onTap={(preset) => leave(() => drinkPreset(preset))}
             onDetails={(next) => {
               setChoice(next);
               setTypeName(next === 'custom');
@@ -235,7 +274,7 @@ export function AddDrinkSheet({
           form={form}
           className="h-14 w-full rounded-2xl text-base tabular-nums"
         >
-          {amountError(drink) ? 'Add' : `Add ${mgText((drink.caffeineMg ?? 0) * servings)}`}
+          {amountError(drink) ? 'Add' : `Add ${mgText((drink.caffeineMg ?? 0) * draft.servings)}`}
         </Button>
       }
     >
@@ -249,13 +288,13 @@ export function AddDrinkSheet({
           />
         )}
         {choice === 'custom' && (
-          <NameAndAmount value={custom} onChange={setCustom} tried={tried} nameRef={name} />
+          <NameAndAmount value={draft} onChange={change} tried={refusals > 0} nameRef={name} />
         )}
         <ServingsAndTime
-          servings={servings}
-          onServings={setServings}
-          when={when ?? localTime(openedAt, zone)}
-          onWhen={setWhen}
+          servings={draft.servings}
+          onServings={(servings) => change({ servings })}
+          when={draft.when ?? localTime(openedAt, zone)}
+          onWhen={(when) => change({ when })}
           isAhead={isAhead}
           today={today}
         />
@@ -263,5 +302,3 @@ export function AddDrinkSheet({
     </BottomSheet>
   );
 }
-
-const NOTHING: NamedAmount = { label: '', caffeineMg: null };

@@ -24,7 +24,7 @@ export const DrinkTimeline = memo(function DrinkTimeline({
   entries: readonly CaffeineEntry[];
   zone: string;
   today: string;
-  onOpen: (id: string) => void;
+  onOpen: (entry: CaffeineEntry) => void;
 }) {
   const [count, setCount] = useState(DAYS);
   const { days, hasMore } = useMemo(() => drinkDays(entries, zone, count), [entries, zone, count]);
@@ -58,7 +58,7 @@ function Day({
   day: DrinkDay;
   zone: string;
   today: string;
-  onOpen: (id: string) => void;
+  onOpen: (entry: CaffeineEntry) => void;
 }) {
   const isRecent = dayNumber(today) - dayNumber(date) < 2 && date <= today;
   // Whether a past day was over a limit that may have changed since is nobody's business now.
@@ -80,7 +80,7 @@ function Day({
           trailing={mgText(entry.caffeineMg * entry.servings)}
           onPress={() => {
             haptics.toggle();
-            onOpen(entry.id);
+            onOpen(entry);
           }}
         />
       ))}

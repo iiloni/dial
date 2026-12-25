@@ -110,17 +110,22 @@ export function CaffeineCurve({
         const bedtimeLabel = place('Bedtime', bedtimeX, plot, charWidth);
         const cutoffText = `Cutoff ${mgText(cutoffMg)}`;
         const cutoffWidth = cutoffText.length * charWidth;
-        // Under its line only where there is no room over it.
-        const cutoffBase = cutoffY - 5 < plot.top + line ? cutoffY + line : cutoffY - 5;
-        const cutoffX = clearPlace(
-          plot,
-          cutoffWidth,
-          (from, to) =>
-            [nowX, bedtimeX].every((mark) => mark < from || mark > to) &&
-            drawn.every(
-              ({ x, y }) => x < from || x > to || y < cutoffBase - line || y > cutoffBase + 4,
+        // Over its line, or under it where only that is clear or there is no room over it.
+        const places = [cutoffY - 5, cutoffY + line]
+          .filter((base) => base - line >= plot.top && base <= plot.bottom)
+          .map((base) => ({
+            base,
+            from: clearPlace(
+              plot,
+              cutoffWidth,
+              (from, to) =>
+                [nowX, bedtimeX].every((mark) => mark < from || mark > to) &&
+                !passes(drawn, { from, to, top: base - line, bottom: base + 4 }),
             ),
-        );
+          }));
+        const cutoffPlace = places.find(({ from }) => from !== null) ?? places[0];
+        const cutoffX = cutoffPlace?.from ?? plot.left + 4;
+        const cutoffBase = cutoffPlace?.base ?? cutoffY - 5;
         const isCrowded =
           nowLabel.from < bedtimeLabel.to + 6 && bedtimeLabel.from < nowLabel.to + 6;
         return (
@@ -215,12 +220,30 @@ function place(text: string, x: number, plot: Plot, charWidth: number) {
   return { from, to: from + width };
 }
 
-/** The first place from the left where a label of this width is clear of the marks, or the left. */
+/** The first place from the left where a label of this width is clear of the marks, if any. */
 function clearPlace(plot: Plot, width: number, isClear: (from: number, to: number) => boolean) {
-  const first = plot.left + 4;
-  for (let from = first; from + width < plot.right; from += 8)
+  for (let from = plot.left + 4; from + width < plot.right; from += 8)
     if (isClear(from - 4, from + width + 4)) return from;
-  return first;
+  return null;
+}
+
+/** Whether a line goes through a box, also between two of its points. */
+function passes(
+  line: readonly { x: number; y: number }[],
+  { from, to, top, bottom }: { from: number; to: number; top: number; bottom: number },
+) {
+  return line.some((end, index) => {
+    const start = line[index - 1];
+    if (!start || end.x < from || start.x > to) return false;
+    const width = end.x - start.x;
+    const heightAt = (x: number) => start.y + ((end.y - start.y) * (x - start.x)) / width;
+    // A drink goes straight up.
+    const [a, b] =
+      width === 0
+        ? [start.y, end.y]
+        : [heightAt(Math.max(start.x, from)), heightAt(Math.min(end.x, to))];
+    return Math.max(a, b) > top && Math.min(a, b) < bottom;
+  });
 }
 
 /** With a ring of the card around it, so it stands out where lines cross. */
