@@ -139,7 +139,7 @@ function Actions({ facts }: { facts: BagFacts }) {
   const [first] = open;
   return (
     // As many columns as the words need, so a large system font cuts none off.
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(5.7rlh,100%),1fr))] gap-2">
       {status === 'resting' && (
         <Action main icon={PackageOpen} label="Open" onPress={() => openBag(id)} />
       )}

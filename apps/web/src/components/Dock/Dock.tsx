@@ -303,7 +303,7 @@ function BackBar({ onBack }: { onBack: () => void }) {
         onClick={onBack}
         whileTap={{ scale: 0.97 }}
         transition={springs.snappy}
-        className="flex size-full items-center gap-1 rounded-[calc(var(--dock-radius)-0.25rem)] px-3 font-medium outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/70"
+        className="flex size-full items-center gap-1 rounded-[calc(var(--dock-radius)-0.25rem)] px-3 font-medium text-[length:var(--dock-label)] outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/70"
       >
         <ChevronLeft className="size-6" aria-hidden />
         Back

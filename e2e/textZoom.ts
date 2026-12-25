@@ -11,13 +11,16 @@ import type { Page } from './fixtures';
 export async function zoomText(page: Page, zoom: number) {
   await page.addInitScript((zoom) => {
     const shrink = (css: string) =>
-      css.replace(/(?<![\w.-])(\d*\.?\d+)(rem|em)\b/g, (_, n, unit) => `${Number(n) / zoom}${unit}`);
+      css.replace(
+        /(?<![\w.-])(\d*\.?\d+)(rem|em)\b/g,
+        (_, n, unit) => `${Number(n) / zoom}${unit}`,
+      );
     const rewrite = (css: string) =>
       // Declarations end at a semicolon, which none of ours has in a string.
       css
         .split(';')
         .map((declaration) => {
-          const [, name = '', value = ''] = declaration.match(/^\s*([\w-]+)\s*:([^]*)$/) ?? [];
+          const [, name = '', value = ''] = declaration.match(/^\s*([\w-]+)\s*:([\s\S]*)$/) ?? [];
           if (name === 'font-size') {
             if (/^\s*[\d.]+(em|%)|inherit|smaller|larger/.test(value)) return declaration;
             return `${name}:calc((${shrink(value)}) * ${zoom})`;
@@ -59,13 +62,18 @@ export async function zoomText(page: Page, zoom: number) {
     });
 
     // Sizes set by script, such as the page title's.
-    const own = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'fontSize');
-    if (own?.set)
-      Object.defineProperty(CSSStyleDeclaration.prototype, 'fontSize', {
-        ...own,
-        set(value: string) {
-          own.set?.call(this, /px$/.test(value) ? `calc(${value} * ${zoom})` : value);
-        },
-      });
+    const enlarge = ({ style }: HTMLElement) => {
+      if (/^[\d.]+px$/.test(style.fontSize)) style.fontSize = `calc(${style.fontSize} * ${zoom})`;
+    };
+    new MutationObserver((changes) => {
+      for (const { type, target, addedNodes } of changes) {
+        if (type === 'attributes' && target !== document.documentElement)
+          enlarge(target as HTMLElement);
+        for (const node of addedNodes)
+          if (node instanceof HTMLElement)
+            for (const element of [node, ...node.querySelectorAll<HTMLElement>('[style]')])
+              enlarge(element);
+      }
+    }).observe(document, { attributeFilter: ['style'], childList: true, subtree: true });
   }, zoom);
 }

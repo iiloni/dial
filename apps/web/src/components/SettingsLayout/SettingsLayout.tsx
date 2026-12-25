@@ -31,8 +31,8 @@ export function SettingsLayout({ current, wide, admin, children }: Props) {
           wide && 'grid gap-6 [--nav:9rem] md:gap-8 md:[--nav:12rem]',
           wide &&
             (current?.section === 'Admin'
-              ? '@min-[26rem]:grid-cols-[var(--nav)_minmax(0,48rem)]'
-              : '@min-[26rem]:grid-cols-[var(--nav)_minmax(0,42rem)]'),
+              ? '@min-[17.3rlh]:grid-cols-[var(--nav)_minmax(0,48rem)]'
+              : '@min-[17.3rlh]:grid-cols-[var(--nav)_minmax(0,42rem)]'),
         )}
       >
         {wide && <SettingsNav current={current} admin={admin} />}
@@ -54,7 +54,7 @@ function SettingsNav({ current, admin }: { current: SettingsPage | null; admin: 
   return (
     <nav
       aria-label="Settings pages"
-      className="@min-[26rem]:sticky top-[calc(var(--safe-top)+var(--header-height)+1rem)] flex flex-col gap-6 self-start"
+      className="@min-[17.3rlh]:sticky top-[calc(var(--safe-top)+var(--header-height)+1rem)] flex flex-col gap-6 self-start"
     >
       {settingsSectionsFor(admin).map((section) => (
         <section key={section.label} aria-label={section.label} className="flex flex-col gap-1">

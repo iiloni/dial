@@ -63,7 +63,7 @@ function FrozenBag({ bag: { facts, rows } }: { bag: BarBag }) {
   const [portion] = open;
   const [row] = rows;
   return (
-    <li className="flex flex-col gap-3 px-4 py-3 @lg:flex-row @lg:items-center">
+    <li className="flex flex-col gap-3 px-4 py-3 @min-[21.3rlh]:flex-row @min-[21.3rlh]:items-center">
       <button
         type="button"
         onClick={() => openDetail({ kind: 'bag', id: bag.id })}

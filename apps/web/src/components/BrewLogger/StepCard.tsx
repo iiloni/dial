@@ -102,7 +102,7 @@ function StepStrip({ plan: { step: current, isDialedIn } }: { plan: GuidedPlan }
       {/* Two in a row where a large font leaves too little room for four. */}
       <ol
         aria-label="Steps"
-        className="flex gap-1.5 @max-[17rem]:gap-1 @max-[15rem]:grid @max-[15rem]:grid-cols-2 @max-[15rem]:gap-2"
+        className="flex gap-1.5 @max-[11.3rlh]:gap-1 @max-[10rlh]:grid @max-[10rlh]:grid-cols-2 @max-[10rlh]:gap-2"
       >
         {STEPS.map(({ step, name }) => {
           const isCurrent = !isDialedIn && step === current;
@@ -131,7 +131,7 @@ function StepStrip({ plan: { step: current, isDialedIn } }: { plan: GuidedPlan }
                 {isDone ? (
                   // The bar above says it too, where the names need all the room.
                   <Check
-                    className="size-3 shrink-0 self-center @max-[17rem]:hidden"
+                    className="size-3 shrink-0 self-center @max-[11.3rlh]:hidden"
                     strokeWidth={3}
                     aria-hidden
                   />

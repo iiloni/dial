@@ -120,7 +120,7 @@ function OpenBags({
       className={
         isGuided
           ? 'flex flex-col gap-3'
-          : 'grid items-start grid-cols-[repeat(auto-fit,minmax(min(18.5rem,100%),1fr))] gap-3'
+          : 'grid items-start grid-cols-[repeat(auto-fit,minmax(min(12.3rlh,100%),1fr))] gap-3'
       }
     >
       {bags.map((bag, index) => {

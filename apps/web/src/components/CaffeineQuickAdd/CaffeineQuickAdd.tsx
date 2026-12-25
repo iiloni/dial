@@ -48,7 +48,7 @@ export function QuickAddButtons({
     onDetails(choice);
   };
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(max(6.5rem,30%),1fr))] gap-2">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(max(4.3rlh,30%),1fr))] gap-2">
       {presets.map((preset) => (
         <li key={preset.id} className="flex">
           <PresetButton
@@ -269,11 +269,7 @@ function AddDrinkForm({
       {...sheet}
       title={choice === 'custom' ? 'Add your own' : 'Add a drink'}
       footer={
-        <Button
-          type="submit"
-          form={form}
-          className="w-full rounded-xl tabular-nums"
-        >
+        <Button type="submit" form={form} className="w-full rounded-xl tabular-nums">
           {amountError(drink) ? 'Add' : `Add ${mgText((drink.caffeineMg ?? 0) * draft.servings)}`}
         </Button>
       }

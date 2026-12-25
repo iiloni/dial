@@ -50,7 +50,11 @@ describe('layoutFor', () => {
 
   it('asks for less more where Android enlarges the text alone', () => {
     // 1.3 times is common, and leaves an unfolded Z Fold its two panes.
-    expect(layoutFor(FOLD.unfolded, 60, 16, 1.3)).toEqual({ split: true, side: false, short: false });
+    expect(layoutFor(FOLD.unfolded, 60, 16, 1.3)).toEqual({
+      split: true,
+      side: false,
+      short: false,
+    });
     expect(layoutFor(FOLD.folded, 60, 16, 1.3).short).toBe(false);
     expect(layoutFor(FOLD.unfolded, 60, 16, 2)).toEqual({ split: false, side: false, short: true });
     // The dock goes by a breakpoint of the styles, which text zoom does not move.

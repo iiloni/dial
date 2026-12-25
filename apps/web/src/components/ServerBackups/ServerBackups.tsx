@@ -17,6 +17,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
+import { ButtonRow } from '@/components/FormParts/FormParts';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { ManagementSurface } from '@/components/ManagementSurface/ManagementSurface';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
@@ -350,7 +351,7 @@ function RestoreSurface({
       title="Restore this backup?"
       onClose={onClose}
       footer={
-        <div className="grid auto-cols-fr grid-flow-col gap-2">
+        <ButtonRow>
           <Button variant="secondary" className="rounded-xl" onClick={onClose}>
             Cancel
           </Button>
@@ -365,7 +366,7 @@ function RestoreSurface({
           >
             Restore
           </Button>
-        </div>
+        </ButtonRow>
       }
     >
       {shown && (

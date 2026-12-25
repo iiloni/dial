@@ -76,18 +76,18 @@ export function SyncIndicator() {
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger
             aria-label={words}
-            className="fade-in-0 relative flex h-11 min-w-11 shrink-0 animate-in items-center justify-center gap-1.5 rounded-full outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring @min-[40rem]:px-3 data-[state=open]:bg-accent"
+            className="fade-in-0 relative flex h-11 min-w-11 shrink-0 animate-in items-center justify-center gap-1.5 rounded-full outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring @min-[26.7rlh]:px-3 data-[state=open]:bg-accent"
           >
             <Icon className="size-5 shrink-0" aria-hidden />
             {pending > 0 && (
               <span
                 aria-hidden
-                className="absolute top-0.5 right-0 flex min-h-4 min-w-4 @min-[40rem]:hidden items-center justify-center rounded-full bg-foreground px-1 font-semibold text-[0.625rem] text-background tabular-nums leading-none"
+                className="absolute top-0.5 right-0 flex min-h-4 min-w-4 @min-[26.7rlh]:hidden items-center justify-center rounded-full bg-foreground px-1 font-semibold text-[0.625rem] text-background tabular-nums leading-none"
               >
                 {pending > 99 ? '99+' : pending}
               </span>
             )}
-            <span className="@min-[40rem]:block hidden max-w-64 truncate text-sm tabular-nums">
+            <span className="@min-[26.7rlh]:block hidden max-w-64 truncate text-sm tabular-nums">
               {words}
             </span>
           </PopoverTrigger>

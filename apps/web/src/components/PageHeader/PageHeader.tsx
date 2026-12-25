@@ -172,7 +172,7 @@ export function PageHeader({ title }: { title: string }) {
                   'absolute flex h-full items-center rounded-[var(--dock-radius)]',
                   // In the row it leaves the toolbar its place, at any font size.
                   collapsed
-                    ? 'max-w-[calc(100%-var(--header-tools)-1.75rem)] @min-[40rem]:max-w-[calc(100%-var(--header-tools-worded)-1.75rem)]'
+                    ? 'max-w-[calc(100%-var(--header-tools)-1.75rem)] @min-[26.7rlh]:max-w-[calc(100%-var(--header-tools-worded)-1.75rem)]'
                     : 'max-w-[calc(100%-1.5rem)]',
                 )}
                 initial={false}

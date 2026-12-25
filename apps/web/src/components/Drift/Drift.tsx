@@ -62,7 +62,8 @@ export function Drift() {
       <div
         className={cn(
           'grid items-start gap-4',
-          hasSide && '@xl:grid-cols-[minmax(0,1fr)_14rem] @3xl:grid-cols-[minmax(0,1fr)_18rem]',
+          hasSide &&
+            '@min-[24rlh]:grid-cols-[minmax(0,1fr)_14rem] @min-[32rlh]:grid-cols-[minmax(0,1fr)_18rem]',
         )}
       >
         <div className="flex min-w-0 flex-col gap-3">

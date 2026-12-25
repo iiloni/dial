@@ -83,7 +83,7 @@ function NumberSetting({
         label={label}
         value={shown}
         onChange={change}
-        className="w-44 shrink-0"
+        className="w-[calc(5.5rem+5.5rem*var(--text-zoom))] shrink-0"
       />
     </SettingsRow>
   );
@@ -100,7 +100,7 @@ function Bedtime({ value }: { value: string }) {
         value={shown}
         // Empty while it is cleared or half typed. There is always a bedtime, so that is not kept.
         onChange={(event) => event.target.value && change(event.target.value)}
-        className="w-44 shrink-0 rounded-2xl text-center font-semibold tabular-nums md:text-base"
+        className="w-[calc(5.5rem+5.5rem*var(--text-zoom))] shrink-0 rounded-2xl text-center font-semibold tabular-nums md:text-base"
       />
     </SettingsRow>
   );

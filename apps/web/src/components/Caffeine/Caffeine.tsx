@@ -34,7 +34,7 @@ export function Caffeine() {
   const newest = entries.find(({ deletedAt }) => deletedAt === null);
   return (
     <div className="@container pb-2">
-      <div className="grid @min-[36rem]:grid-cols-2 items-start gap-x-5 gap-y-6">
+      <div className="grid @min-[24rlh]:grid-cols-2 items-start gap-x-5 gap-y-6">
         <div className="flex min-w-0 flex-col gap-5">
           <CaffeineToday
             day={day}

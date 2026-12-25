@@ -75,7 +75,7 @@ export function BarLine({
             <span className="shrink-0 font-semibold tabular-nums">
               {counter > 0 || frozen > 0 ? beansText(counter, frozen) : 'Empty'}
             </span>
-            <span className="@max-sm:hidden">
+            <span className="@max-[16rlh]:hidden">
               <FreshnessBadge facts={facts} />
             </span>
           </>
@@ -106,7 +106,7 @@ function CardBody({
   const isOpen = openedDetail.use()?.id === bag.id;
   const isEmpty = bag.remainingWeightGrams === 0;
   return (
-    <div className="grid @lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <div className="grid @min-[21.3rlh]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <button
         type="button"
         aria-current={isOpen || undefined}
@@ -148,7 +148,7 @@ function CardBody({
         </span>
         <WeightBar facts={facts} />
       </button>
-      <div className="flex min-w-0 flex-col divide-y border-t @lg:border-t-0 @lg:border-l">
+      <div className="flex min-w-0 flex-col divide-y border-t @min-[21.3rlh]:border-t-0 @min-[21.3rlh]:border-l">
         {isEmpty && (
           <div className="flex min-h-14 items-center gap-3 py-2 pr-3 pl-4">
             <span className="min-w-0 flex-1 text-muted-foreground text-sm">

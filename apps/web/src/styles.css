@@ -103,7 +103,7 @@
   --header-height: 3.25rem;
   /*
    * The width of the toolbar at its right end, Settings and the account, and then where the header
-   * is at least 40rem wide. The sync indicator widens it, there by its words (`[data-page-header]`).
+   * is at least 26.7rlh wide. The sync indicator widens it, there by its words (`[data-page-header]`).
    */
   --header-tools: 6.25rem;
   --header-tools-worded: 6.25rem;

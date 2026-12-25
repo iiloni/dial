@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ButtonRow } from '@/components/FormParts/FormParts';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -43,7 +44,7 @@ export function ConfirmDialog({
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
         {/* The safe choice first, where the focus starts. */}
-        <div className="grid auto-cols-fr grid-flow-col gap-2 pt-2">
+        <ButtonRow className="pt-2">
           <DialogClose asChild>
             <Button variant="secondary" className="rounded-xl">
               {cancel}
@@ -61,7 +62,7 @@ export function ConfirmDialog({
           >
             {confirm}
           </Button>
-        </div>
+        </ButtonRow>
       </DialogContent>
     </Dialog>
   );

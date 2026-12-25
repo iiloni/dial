@@ -33,7 +33,7 @@ export function ScaleEnds({ scale }: { scale: GrinderScale }) {
       <span
         aria-hidden
         className={cn(
-          'flex min-w-0 flex-1 items-center justify-between overflow-hidden @max-[14rem]:invisible',
+          'flex min-w-0 flex-1 items-center justify-between overflow-hidden @max-[9.3rlh]:invisible',
           !lowIsFine && 'flex-row-reverse',
         )}
       >

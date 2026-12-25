@@ -1,6 +1,7 @@
 import type { ActiveCaffeine, CaffeineCurve as Curve } from '@dial/shared/engine/caffeine';
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import {
+  axisGap,
   CHART_TEXT,
   ChartFrame,
   ChartTable,
@@ -57,7 +58,7 @@ export function CaffeineCurve({
     right: width - 1,
     // Two rows, for when now is close to bedtime.
     top: line * 2 + 4,
-    bottom: height - line - 6,
+    bottom: height - line - axisGap(text),
   });
   const scales = (width: number) => {
     const plot = plotIn(width);

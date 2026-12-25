@@ -34,7 +34,7 @@ export function Gear() {
   );
   return (
     <div className="@container pb-2">
-      <div className="grid items-start gap-x-4 gap-y-6 @2xl:grid-cols-2">
+      <div className="grid items-start gap-x-4 gap-y-6 @min-[28rlh]:grid-cols-2">
         <GearList
           kind="grinder"
           title="Grinders"
