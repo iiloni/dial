@@ -34,7 +34,7 @@ Paths are in `apps/server/src`.
 
 ## On the web
 
-Paths are in `apps/web/src/lib`. There are no screens yet.
+Paths are in `apps/web/src/lib`.
 
 | File | Has |
 | --- | --- |
@@ -49,5 +49,34 @@ A freeze or a thaw of a part sends what was asked for, never what it came to: a 
 the bag no longer has. The row on the device shows what it came to there, and `asked` on that row keeps the request. The server's
 row has no `asked`.
 
-`cellar.test.ts` covers what each operation sends and predicts, and `e2e/cellar-sync.spec.ts` that the server agrees: offline, with
+### The Beans tab, bags and coffees
+
+Start in `components/Beans/Beans.tsx` for the list and `components/CellarSheets/CellarSheets.tsx` for everything that is filled in or
+asked. The gear has no screens yet.
+
+| File | Has |
+| --- | --- |
+| `lib/useCellar.ts`, `lib/bagFacts.ts` | Every bag with what follows from its rows: its age, its badge and what is frozen (`BagFacts`). Read bags here on any page |
+| `lib/cellarView.ts`, `lib/cellarFilters.ts`, `lib/searchText.ts` | The order of the list, its filters and its search. The filters stay on the device for each account |
+| `lib/bagActions.ts` | What one tap does, with its toast and Undo: open, adjust, freeze, thaw, finish, reopen, add, archive |
+| `lib/cellarSheets.ts`, `components/CellarSheets` | `openCellarSheet({ kind, … })` opens a form or a question from any page. The shell draws it once, so a fold keeps what is typed |
+| `components/BagForm`, `components/CoffeeForm` | The forms. A `…Draft.ts` beside each turns a row into a draft, and a draft into only what was changed |
+| `lib/useDraft.ts` | A form's draft. Closing a changed form does not ask: a toast has Undo, which opens it again as it was |
+| `components/BagView`, `components/CoffeeView` | The open views |
+| `components/BagRow`, `components/WeightBar` | A bag in a list, its `FreshnessBadge`, and its weight in words and as a bar |
+| `lib/cellarText.ts`, `lib/money.ts` | The names of values, weights, dates and prices in words |
+
+- **Undo looks at the rows as they are by then.** A weight is taken back by its difference, and a freeze that was thawed since stays
+  thawed. Undoing the thaw of a part leaves two portions, since portions are never merged: the beans and their age are right.
+- **A price is in the currency of Settings**, and one that is there already keeps its own.
+
+What needs brews is left out until they exist, and goes here:
+
+| What | Where |
+| --- | --- |
+| A bag's brews, and its real cost per cup (`docs/algorithms.md`) | `BagView`, after `Portions` and in the rows of Details |
+| Brews that keep a bag or a coffee from being deleted | The `deleteBag` and `deleteCoffee` questions in `CellarSheets`, and the buttons that open them |
+| A coffee's drift | `CoffeeView`, after its bags |
+
+`e2e/cellar.spec.ts` adds and uses a bag offline as someone would, and `cellar.test.ts` covers what each operation sends and predicts, and `e2e/cellar-sync.spec.ts` that the server agrees: offline, with
 lost answers, and from two devices.

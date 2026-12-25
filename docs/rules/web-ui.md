@@ -66,7 +66,15 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | Nothing to show yet | `EmptyState`, in the spec's words, with the button that fills it |
 | One subject of a page or a view | `SectionCard`; `flush` for rows or a chart |
 | A row in a list | `ListRow`; in Settings, `SettingsRow` in a `SettingsSection` |
+| A form in a sheet | `Field` around each input, `FormActions` in `footer`, `useDraft` for what is typed |
 | A number | `Stepper`, `large` in the brew logger |
+| A date | `DateField` |
+| Something on or off in a form | `SwitchField` |
+| Some of several choices | `ChoicePills` |
+| A list of short texts | `ChipsField` |
+| Texts the bar has already, while typing | `Suggestions` |
+| Searching and filtering a list | `SearchBar`, `FilterSheet`, and `Narrowed` while either is on |
+| Facts in an open view | `DetailRows`, `NotesCard` |
 | One of two to four choices | `SegmentedChoice` |
 | A short fact, such as freshness | `Badge`, always with words |
 | How a brew tasted | `TasteMark` |

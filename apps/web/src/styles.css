@@ -284,6 +284,11 @@
   mask-image: linear-gradient(to top, black 0%, black 35%, transparent 100%);
 }
 
+/* A toast's Undo can be pressed over an open sheet too, which takes the page's touches away. */
+[data-sonner-toast] {
+  pointer-events: auto;
+}
+
 @layer base {
   html {
     /*

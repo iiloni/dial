@@ -1,4 +1,5 @@
-import { Bean, CupSoda, Settings2 } from 'lucide-react';
+import { CupSoda, Settings2 } from 'lucide-react';
+import { Beans } from '@/components/Beans/Beans';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { Page } from '@/components/Page/Page';
 import { PageTabs } from '@/components/PageTabs/PageTabs';
@@ -19,14 +20,6 @@ export default function CellarPage() {
         ]}
       />
     </Page>
-  );
-}
-
-function Beans() {
-  return (
-    <EmptyState icon={Bean} title="No coffee yet">
-      Add the bag you're drinking now.
-    </EmptyState>
   );
 }
 

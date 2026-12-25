@@ -2,6 +2,7 @@ import { Outlet, useRouter } from '@tanstack/react-router';
 import { motion } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SignOutAccountHost } from '@/components/AccountSwitcher/SignOutAccountHost';
+import { CellarSheets } from '@/components/CellarSheets/CellarSheets';
 import { DetailHost, useDetailOpen } from '@/components/DetailHost/DetailHost';
 import { Dock, SideDock } from '@/components/Dock/Dock';
 import { MainPagePager } from '@/components/MainPagePager/MainPagePager';
@@ -9,6 +10,7 @@ import { PageBottomBlur } from '@/components/PageBottomBlur/PageBottomBlur';
 import { PageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
 import { SyncHost } from '@/components/SyncHost/SyncHost';
 import { useStartBrew } from '@/lib/brewPage';
+import { useSearchCellar } from '@/lib/cellarSearch';
 import { detailAt, followDetail } from '@/lib/detailView';
 import { noteFocus } from '@/lib/keepFocus';
 import { onBeforeLayoutChange, useLayoutMode, useLayoutWatcher } from '@/lib/layout';
@@ -82,6 +84,7 @@ export function AppShell() {
       {!side && <PageBottomBlur />}
       <DetailHost layout={layout} />
       {side ? <SideDock /> : <Dock />}
+      <CellarSheets />
       <SignOutAccountHost />
       <SyncHost />
     </PaneGeometryContext>
@@ -105,11 +108,12 @@ function useFocusOverFolds(side: boolean) {
   }, [side]);
 }
 
-/** `1`, `2` and `3` open the main pages and `B` starts a brew. `DetailHost` has Escape. */
+/** `1`, `2` and `3` open the main pages, `B` starts a brew and `/` searches. `DetailHost` has Escape. */
 function useShellShortcuts() {
   const openTab = useOpenTab();
   useShortcut('1', () => openTab('/'));
   useShortcut('2', () => openTab('/cellar'));
   useShortcut('3', () => openTab('/insights'));
   useShortcut('b', useStartBrew());
+  useShortcut('/', useSearchCellar());
 }

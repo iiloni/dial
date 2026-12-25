@@ -69,6 +69,26 @@ it('closes for a press beside it, and not for one inside', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
+it('stays open for a press on a toast over it', async () => {
+  render(
+    <>
+      <Example />
+      <div data-sonner-toaster="">
+        <button type="button">Undo</button>
+      </div>
+    </>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+  const sheet = await screen.findByRole('dialog', { name: 'Rename' });
+  await new Promise((resolve) => setTimeout(resolve));
+  const undo = screen.getByRole('button', { name: 'Undo', hidden: true });
+  fireEvent.pointerDown(undo);
+  fireEvent.click(undo);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(sheet).toBeInTheDocument();
+  expect(sheet).toHaveAttribute('data-state', 'open');
+});
+
 it('leaves Escape to a number being typed, and closes on the next', async () => {
   function WithNumber() {
     const [open, setOpen] = useState(true);
