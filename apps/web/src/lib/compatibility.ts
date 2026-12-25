@@ -235,11 +235,6 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
       if (response.status >= 500 && !saysWhen(response)) checkedUntil = 0;
       return await shapeAnswer(response);
     } catch (error) {
-      if (error instanceof CheckError && saysWhen(error.response)) {
-        isAway = true;
-        // Electric's client waits that long. Its body is not needed, and other streams share it.
-        return new Response(null, error.response);
-      }
       if (!(error instanceof CompatibilityError)) {
         // The server could not be reached, or something else answered for it. Writes cannot say
         // so while the one ahead of them waits for this stream to bring it back (`pushWrites`).
@@ -248,6 +243,9 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
           updateSyncStatus({ offline: true });
           checkedUntil = 0;
         }
+        // Electric's client waits that long. Its body is not needed, and other streams share it.
+        if (error instanceof CheckError && saysWhen(error.response))
+          return new Response(null, error.response);
         throw error;
       }
       await waitForSync(() => !getSyncStatus().incompatibility, signal);

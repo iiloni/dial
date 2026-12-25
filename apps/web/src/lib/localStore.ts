@@ -846,22 +846,25 @@ export function createOnlineDetector(): OnlineDetector & {
     blocked = Boolean(next.incompatibility);
     if (signedIn || blocked !== wasBlocked) network.notifyOnline();
   });
+  let overShape = false;
+  // Without these the outbox waits for its next try, by then up to a minute away.
+  const stopListening = onServerBack(() => {
+    overShape = true;
+    network.notifyOnline();
+    overShape = false;
+  });
   return {
     isOnline: () => network.isOnline() && !blocked,
     isConnected: () => network.isOnline(),
-    subscribe: (listener) => {
-      const stopNetwork = network.subscribe(listener);
-      // Without these the outbox waits for its next try, by then up to a minute away.
-      const stopServer = onServerBack(listener);
-      return () => {
-        stopNetwork();
-        stopServer();
-      };
-    },
-    onConnection: (listener) => network.subscribe(listener),
+    subscribe: (listener) => network.subscribe(listener),
+    onConnection: (listener) =>
+      network.subscribe(() => {
+        if (!overShape) listener();
+      }),
     notifyOnline: () => network.notifyOnline(),
     dispose: () => {
       unsubscribe();
+      stopListening();
       network.dispose();
     },
   };

@@ -644,9 +644,25 @@ it('tells a connection from a shape that is answered again', () => {
   mocks.back();
   expect(connection).not.toHaveBeenCalled();
   window.dispatchEvent(new Event('online'));
-  expect(connection).toHaveBeenCalled();
+  expect(connection).toHaveBeenCalledOnce();
   stop();
   detector.dispose();
+});
+
+it('goes on after a listener that fails, and is quiet once disposed', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const detector = createOnlineDetector();
+  detector.subscribe(() => {
+    throw new Error('Not now');
+  });
+  const changed = vi.fn();
+  detector.subscribe(changed);
+  // `compatibleShapeFetch` tells it in the middle of an answer, which must not be lost.
+  expect(() => mocks.back()).not.toThrow();
+  expect(changed).toHaveBeenCalledOnce();
+  detector.dispose();
+  mocks.back();
+  expect(changed).toHaveBeenCalledOnce();
 });
 
 it.each([

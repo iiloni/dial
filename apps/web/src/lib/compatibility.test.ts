@@ -233,6 +233,7 @@ describe('client compatibility transport', () => {
       async () => new Response('{}', { status: 503, headers: { 'retry-after': '3' } }),
     );
     const { compatibleShapeFetch } = await import('./compatibility');
+    const { getSyncStatus } = await import('./syncStatus');
     // Two streams share one check.
     for (const answer of await Promise.all([
       compatibleShapeFetch(shape),
@@ -243,6 +244,7 @@ describe('client compatibility transport', () => {
       expect(await answer.text()).toBe('');
     }
     expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(getSyncStatus().offline).toBe(true);
   });
 
   it('is not offline over a shape request that Electric called off', async () => {
