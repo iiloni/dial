@@ -3,6 +3,12 @@ paths:
   - ".github/workflows/**"
   - "scripts/release.sh"
   - "scripts/release.ts"
+  - "scripts/tag-release.ts"
+  - "scripts/require-release-tag.sh"
+  - "scripts/release-workflows.test.ts"
+  - "scripts/update.sh"
+  - "deploy/**"
+  - "docker-compose.yml"
   - "scripts/changelog.ts"
   - "scripts/change-scope.ts"
   - "scripts/ci-*.sh"
@@ -12,7 +18,8 @@ paths:
 
 # CI and releases
 
-- Read [docs/ci.md](../ci.md) before changing CI.
+- Read [docs/ci.md](../ci.md) before changing CI, [docs/releases.md](../releases.md) before changing a release workflow, and
+  [docs/deployment.md](../deployment.md) before changing what an operator copies: the Compose files, `update.sh` and `backup.sh`.
 - Only an approved PR, a merge group or a commit already on `main` may get a passing **`validation`**. The
   name of the `gate` job in `ci.yml` decides that, and `scripts/ci-validation.test.ts` covers every case. Never set
   `BEFORE_APPROVAL` on a job that can be named `validation`, and never let a job of that name be skipped.
@@ -20,4 +27,7 @@ paths:
   `e2e (android)` and `validation`. A shard count can change freely.
 - Publishing anything, running a release workflow, pushing tags, creating repository secrets or
   variables and changing repository settings each need the owner's specific approval.
+- `release.yml` keeps its name: Android version codes count its runs. No job output may contain "dial", or GitHub drops it as part of a
+  secret. Every workflow that tags or publishes checks `RELEASES_ENABLED` first, and none starts from a pull request or `main`.
+- `docker-compose.yml` and `deploy/shared/compose.dial.yaml` run the same app: a new setting or image version goes into both.
 - Several of these scripts are shared with the other apps (`shared-files.md` here).

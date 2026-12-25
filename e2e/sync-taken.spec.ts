@@ -11,11 +11,13 @@ import {
   expectStored,
   keptData,
   moveBar,
+  queuedCount,
   SYNC_TIMEOUT,
   signOutAccount,
   signUpAtBar,
   syncStatus,
-  type TestAccount,
+  takenCount,
+  takenOnDevice,
   WRITES,
   watchWrites,
   zoneShown,
@@ -23,32 +25,6 @@ import {
 } from './helpers';
 
 // Changes the server has taken, and whose rows the device has not saved yet (`lib/takenWrites.ts`).
-
-/** What the device keeps of them, by key. `put` adds some of its own. */
-const takenOnDevice = (page: Page, account: TestAccount, put?: Record<string, string>) =>
-  page.evaluate(
-    ([name, put]) =>
-      new Promise<Record<string, string>>((resolve, reject) => {
-        const request = indexedDB.open(name);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          const transaction = database.transaction('transactions', 'readwrite');
-          const store = transaction.objectStore('transactions');
-          for (const [key, value] of Object.entries(put ?? {})) store.put(value, key);
-          const keys = store.getAllKeys();
-          const values = store.getAll();
-          transaction.oncomplete = () => {
-            database.close();
-            const entries = keys.result.map((key, index) => [String(key), values.result[index]]);
-            resolve(Object.fromEntries(entries.filter(([key]) => key.startsWith('taken:'))));
-          };
-        };
-      }),
-    [`dial-outbox-${account.user.id}`, put] as const,
-  );
-const takenCount = async (page: Page, account: TestAccount) =>
-  Object.keys(await takenOnDevice(page, account)).length;
 
 /** Closes every tab and opens the app again without a connection. */
 async function reopenOffline(page: Page) {
@@ -314,11 +290,7 @@ test('signing out deletes one, and does not call it unsent', async ({ page }) =>
   const account = await withoutStream(page);
   await moveBar(page, 'Asia/Seoul');
   await expect.poll(() => takenCount(page, account)).toBe(1);
-  const unsent = await page.evaluate(async (id) => {
-    const { countQueuedWrites } = await import(/* @vite-ignore */ '/src/lib/localStore.ts');
-    return countQueuedWrites(id);
-  }, account.user.id);
-  expect(unsent).toBe(0);
+  expect(await queuedCount(page, account)).toBe(0);
   await signOutAccount(page, account);
   await expect(page.getByLabel('Email')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
   await expect.poll(() => keptData(page), { timeout: SYNC_TIMEOUT }).toEqual([]);

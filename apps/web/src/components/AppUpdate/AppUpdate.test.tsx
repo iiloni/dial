@@ -10,12 +10,20 @@ const mocks = vi.hoisted(() => ({
   check: vi.fn(),
   reload: vi.fn(),
   native: false,
+  install: vi.fn(),
 }));
 vi.mock('@capacitor/core', async (original) => {
   const actual = await original<typeof import('@capacitor/core')>();
-  return { ...actual, Capacitor: { ...actual.Capacitor, isNativePlatform: () => mocks.native } };
+  return {
+    ...actual,
+    Capacitor: { ...actual.Capacitor, isNativePlatform: () => mocks.native },
+    registerPlugin: () => ({ install: mocks.install }),
+  };
 });
-vi.mock('@/lib/serverVersion', () => ({ useServerVersion: () => mocks.version }));
+vi.mock('@/lib/serverVersion', () => ({
+  useServerVersion: () => mocks.version,
+  fetchServerVersion: async () => ({ version: '1.2.0', channel: 'stable' }),
+}));
 vi.mock('@/lib/webUpdates', () => ({
   useWebUpdates: () => mocks.web,
   reloadForWebUpdate: mocks.reload,
@@ -82,28 +90,56 @@ it('says which side is too old', () => {
 
 describe('in the Android app', () => {
   /** The page of an app built as this release. */
-  async function renderBuiltAs(version: string) {
+  async function renderBuiltAs(version: string, channel = 'stable') {
     mocks.native = true;
     vi.stubEnv('DIAL_VERSION', version);
-    vi.stubEnv('DIAL_CHANNEL', 'stable');
+    vi.stubEnv('DIAL_CHANNEL', channel);
     vi.resetModules();
+    const { updateSyncStatus } = await import('@/lib/syncStatus');
     const { AppUpdate } = await import('./AppUpdate');
     render(<AppUpdate />);
+    return { updateSyncStatus };
   }
 
-  it('links to its server’s release when that is newer', async () => {
+  it('installs its server’s release when that is newer, and says why it could not', async () => {
     await renderBuiltAs('1.1.0');
     expect(screen.getByRole('status')).toHaveTextContent('A newer version is available.');
+    expect(screen.queryByRole('button', { name: 'Reload to update' })).toBeNull();
+    let fail = (_: Error) => {};
+    mocks.install.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Update to 1.2.0' }));
+    expect(await screen.findByRole('button', { name: 'Preparing update…' })).toBeDisabled();
+    await vi.waitFor(() =>
+      expect(mocks.install).toHaveBeenCalledWith({ version: '1.2.0', channel: 'stable' }),
+    );
+    fail(new Error('The update checksum did not match. Try again.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('checksum did not match');
+    expect(screen.getByRole('button', { name: 'Update to 1.2.0' })).toBeEnabled();
+  });
+
+  it.each([
+    ['1.2.0', 'stable'],
+    ['1.1.0-preview', 'preview'],
+    ['', 'dev'],
+  ])('has nothing to install as %s of %s', async (version, channel) => {
+    await renderBuiltAs(version, channel);
+    expect(screen.getByRole('status')).toHaveTextContent('You have the newest version');
+    expect(screen.queryByRole('button', { name: /^Update to/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Get the new version' })).toBeNull();
+  });
+
+  it('links to the releases when it is too old and its server names none it can install', async () => {
+    mocks.version = { ...mocks.version, server: { version: null, channel: 'dev' } };
+    const { updateSyncStatus } = await renderBuiltAs('1.1.0');
+    act(() => updateSyncStatus({ incompatibility: 'client-too-old' }));
     expect(screen.getByRole('link', { name: 'Get the new version' })).toHaveAttribute(
       'href',
       RELEASES_URL,
     );
-    expect(screen.queryByRole('button', { name: 'Reload to update' })).toBeNull();
-  });
-
-  it('has nothing to offer when it is as new', async () => {
-    await renderBuiltAs('1.2.0');
-    expect(screen.getByRole('status')).toHaveTextContent('You have the newest version');
-    expect(screen.queryByRole('link', { name: 'Get the new version' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Update to/ })).toBeNull();
   });
 });
