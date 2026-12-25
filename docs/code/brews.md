@@ -71,6 +71,7 @@ Paths are in `apps/web/src`. Start in `components/History/History.tsx` for the l
 - **`useBrews` sorts, which takes long with thousands of brews.** A view that needs them all in any order reads `useAllBrews`, and one bag's come
   from `useBagBrews`.
 - **A taste that was skipped is asked for by the logger's sheet** (`askTaste`), so what follows an answer is in one place.
+- A brew opens from History, its bag, the Bar's last recipe, a session, and the sheet of what was drunk of it (`DrinkSheet`).
 - **A session leads back through deleted shots and shows none of them.** Each shot is compared with the one shown before it.
 
 ## Tests

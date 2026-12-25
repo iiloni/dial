@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { changeDrink, removeDrink } from '@/lib/caffeineActions';
 import { mgText, timeText } from '@/lib/caffeineText';
 import { instantOf, type LocalTime, localTime } from '@/lib/caffeineView';
+import { openDetail } from '@/lib/detailView';
 import { haptics } from '@/lib/haptics';
 import { useBarZone, useToday } from '@/lib/useCellar';
 import { useDraft } from '@/lib/useDraft';
@@ -136,6 +137,19 @@ function DrinkForm({
               Brewed at {timeText(before.consumedAt, zone)}. This changes only your caffeine, not
               the brew.
             </p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-12 rounded-xl"
+              onClick={() => {
+                haptics.toggle();
+                close();
+                // An entry of a brew has its brew's id.
+                openDetail({ kind: 'brew', id: before.id });
+              }}
+            >
+              Open the brew
+            </Button>
           </>
         ) : (
           <>

@@ -254,6 +254,17 @@ test('an open brew is given the taste that was skipped, and is edited in place',
   await page.getByRole('spinbutton', { name: 'Yield' }).fill('37');
   await button(page, 'Save').click();
   await expect(page.getByLabel('The brew')).toContainText('18 g → 37 g');
+
+  // What was drunk of it leads there as well.
+  await page.goto('/insights');
+  await page
+    .getByRole('button', { name: /^Kenya/ })
+    .first()
+    .click({ timeout: APP_LOAD_TIMEOUT });
+  await button(page, 'Open the brew').click();
+  await expect(page.getByRole('dialog', { name: 'Kenya' }).getByText('How much')).toBeHidden();
+  await expect(page.getByLabel('The brew')).toContainText('18 g → 37 g');
+  await button(page, 'Edit').click({ trial: true });
 });
 
 /** Copies the only brew of an account back through the years, five for each day. */

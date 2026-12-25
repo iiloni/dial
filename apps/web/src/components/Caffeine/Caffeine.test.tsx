@@ -10,6 +10,7 @@ import {
   updateCaffeineEntry,
 } from '@/lib/caffeine';
 import { write } from '@/lib/collections';
+import { connectDetailView, openedDetail } from '@/lib/detailView';
 import { bars } from '@/lib/synced/bars';
 import { caffeineEntries } from '@/lib/synced/caffeineEntries';
 import { userSettings } from '@/lib/synced/userSettings';
@@ -410,6 +411,18 @@ describe('the drinks', () => {
     expect(said()).toBe('Changed Kenya');
     undo();
     expect(text()).toContain('202 mg of 400 mg today');
+  });
+
+  it('leads to the brew that was drunk', () => {
+    const id = brewed(202, at('08:00'));
+    const open = vi.fn();
+    const disconnect = connectDetailView({ show: open, back() {}, pushed: () => false });
+    show();
+    fireEvent.click(button(/^Kenya/));
+    fireEvent.click(button('Open the brew'));
+    expect(open).toHaveBeenCalledWith({ kind: 'brew', id }, { push: true });
+    openedDetail.set(null);
+    disconnect();
   });
 
   it('changes only the fields that were changed, and Undo only those back', () => {

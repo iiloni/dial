@@ -1,23 +1,11 @@
 import type { BrewLog } from '@dial/shared';
-import { dayNumber, type Instant, instantMs } from '@dial/shared/engine/days';
+import { dayNumber } from '@dial/shared/engine/days';
 import { fix6 } from '@dial/shared/engine/rounding';
 import { mgText } from './caffeineText';
 import { agoText, dateText } from './cellarText';
 import { moneyText } from './money';
 
 /** The words of a logged brew, all from its snapshots: they never change with what it was made of. */
-
-// Making a formatter is slow, and a long list asks for one row after another.
-const clocks = new Map<string, Intl.DateTimeFormat>();
-/** "8:03 AM", by the bar's clock. */
-export function clockText(at: Instant, zone: string) {
-  let clock = clocks.get(zone);
-  if (!clock) {
-    clock = new Intl.DateTimeFormat(undefined, { timeZone: zone, timeStyle: 'short' });
-    clocks.set(zone, clock);
-  }
-  return clock.format(instantMs(at));
-}
 
 /** "Today", "Yesterday", and "Dec 3" for days before. */
 export function dayText(date: string, today: string) {

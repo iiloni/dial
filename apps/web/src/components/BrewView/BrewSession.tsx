@@ -7,10 +7,11 @@ import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { TasteMark } from '@/components/TasteMark/TasteMark';
 import { useAllBrews } from '@/lib/brews';
 import { recipeText } from '@/lib/brewText';
+import { timeText } from '@/lib/caffeineText';
 import { openDetail } from '@/lib/detailView';
 import { useBurrZeroLog, useGrinders } from '@/lib/grinders';
 import { haptics } from '@/lib/haptics';
-import { clockText, dayText, unbroken } from '@/lib/historyText';
+import { dayText, unbroken } from '@/lib/historyText';
 import { changesText, shotChanges } from '@/lib/sessionText';
 import { useUserSettings } from '@/lib/userSettings';
 import { cn } from '@/lib/utils';
@@ -71,7 +72,7 @@ export function BrewSession({ brew, zone, today }: { brew: BrewLog; zone: string
                 shot={shot}
                 isOpen={shot.id === brew.id}
                 changes={previous ? changesText(shotChanges(previous, shot, compared)) : null}
-                when={isSameDay ? clockText(shot.brewedAt, zone) : dayText(date, today)}
+                when={isSameDay ? timeText(shot.brewedAt, zone) : dayText(date, today)}
               />
             </li>
           );

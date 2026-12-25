@@ -2,8 +2,9 @@ import { useWindowVirtualizer, type VirtualItem, windowScroll } from '@tanstack/
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { BrewRow } from '@/components/BrewRow/BrewRow';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
+import { timeText } from '@/lib/caffeineText';
 import { openedDetail } from '@/lib/detailView';
-import { clockText, dayText } from '@/lib/historyText';
+import { dayText } from '@/lib/historyText';
 import type { BrewDay } from '@/lib/historyView';
 import { usePageSurface } from '@/lib/pageSurface';
 import { remInPixels } from '@/lib/rem';
@@ -201,7 +202,7 @@ const Day = memo(function Day({
         <BrewRow
           key={brew.id}
           brew={brew}
-          when={clockText(brew.brewedAt, zone)}
+          when={timeText(brew.brewedAt, zone)}
           currency={currencies.get(brew.bagId)}
           isOpen={brew.id === openId}
         />

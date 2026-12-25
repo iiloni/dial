@@ -23,11 +23,11 @@ import {
   TOTAL_TIME_NAMES,
 } from '@/lib/brewText';
 import { useCaffeineEntry } from '@/lib/caffeine';
-import { mgText } from '@/lib/caffeineText';
+import { mgText, timeText } from '@/lib/caffeineText';
 import { daysText, gramsText, plural } from '@/lib/cellarText';
 import { openDetail } from '@/lib/detailView';
 import { haptics } from '@/lib/haptics';
-import { clockText, dayText } from '@/lib/historyText';
+import { dayText } from '@/lib/historyText';
 import { moneyText } from '@/lib/money';
 import { useAwaitingSync } from '@/lib/syncStatus';
 import { askTaste } from '@/lib/tasteQuestion';
@@ -48,7 +48,7 @@ export default function BrewView({ id }: DetailViewProps) {
   const today = useToday();
   if (!brew) return isAwaited ? null : <MissingDetail kind="brew" />;
   const { snapshotRoaster, brewedAt, tasteBucket, rating } = brew;
-  const when = `${dayText(localDate(brewedAt, zone), today)}, ${clockText(brewedAt, zone)}`;
+  const when = `${dayText(localDate(brewedAt, zone), today)}, ${timeText(brewedAt, zone)}`;
   return (
     <DetailView
       title={brew.snapshotCoffeeName}
