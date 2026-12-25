@@ -27,7 +27,8 @@ export const dateSchema = z.iso
  * a device's can be ahead.
  */
 export const instantSchema = z.iso
-  .datetime()
+  // What is no instant stops here: `toISOString` below would throw on it.
+  .datetime({ abort: true })
   .overwrite((instant) => new Date(instant).toISOString())
   .refine((instant) => instant >= '2000-01-01', 'Use a time after 1999');
 

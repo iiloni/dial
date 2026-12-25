@@ -128,6 +128,17 @@ describe('a Burr & Zero event', () => {
     expect(suitsBurrEvent('adjust_zero', { zeroOffsetDelta: 0 })).toBe(true);
     refuses(updateBurrZeroEventSchema, [{ eventType: 'swap_burrs' }, { grinderId: other }]);
   });
+
+  it('refuses a time that is none, rather than throwing', () => {
+    refuses(updateBurrZeroEventSchema, [
+      { occurredAt: '' },
+      { occurredAt: 'yesterday' },
+      { occurredAt: '2026-02-30T08:00:00Z' },
+      { occurredAt: '2026-12-01T25:00:00Z' },
+      { occurredAt: 5 },
+      { occurredAt: null },
+    ]);
+  });
 });
 
 describe('a brewer', () => {

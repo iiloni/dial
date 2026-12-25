@@ -158,6 +158,8 @@ export function thawPortion(id: string, weightGrams?: number) {
     weightGrams === undefined
       ? null
       : thawPartSchema.parse({ id: uuidv7(), splitFrom: id, thawedAt, weightGrams });
+  // An empty one stays open, for the beans of a brew that is undone.
+  if (part && portion.weightGrams === 0) return null;
   if (!part || part.weightGrams >= portion.weightGrams) {
     updatePortion(id, { frozenAt, thawedAt });
     return id;

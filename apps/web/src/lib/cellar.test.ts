@@ -215,6 +215,8 @@ describe('gear', () => {
     cellar.deleteGrinder(one!);
     expect(sent()).toEqual([['deleteGrinder', one]]);
     expect([...rows.events.keys()]).toEqual([kept]);
+    // The server would refuse it, which offline shows only later.
+    expect(() => cellar.updateBurrZeroEvent(kept, { burrLabel: 'SSP' })).toThrow('other type');
     cellar.updateBurrZeroEvent(kept, { zeroOffsetDelta: -0.4 });
     cellar.deleteBurrZeroEvent(kept);
     expect(sent()).toEqual([
@@ -327,6 +329,19 @@ describe('the cellar', () => {
     ]);
     cellar.refreezePortion(part!);
     expect(beans(id)).toEqual([220, ['thawed 70', 'frozen 30'], 'active']);
+  });
+
+  it('leaves an empty portion open when some of it is asked for', () => {
+    const id = aBag();
+    const portion = cellar.freezeBag(id, { weightGrams: 100 })!;
+    cellar.thawPortion(portion);
+    cellar.updateBag(id, { remainingWeightGrams: 0 });
+    cellar.refreezePortion(portion);
+    expect(rows.portions.get(portion)).toMatchObject({ weightGrams: 0, thawedAt: null });
+    sent();
+    expect(cellar.thawPortion(portion, 5)).toBeNull();
+    expect(rows.portions.get(portion)?.thawedAt).toBeNull();
+    expect(sent()).toEqual([]);
   });
 
   it('corrects dates and notes without moving weight', () => {

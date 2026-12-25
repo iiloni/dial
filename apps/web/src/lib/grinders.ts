@@ -3,6 +3,7 @@ import {
   type CreateGrinder,
   createBurrZeroEventSchema,
   createGrinderSchema,
+  suitsBurrEvent,
   type UpdateBurrZeroEvent,
   type UpdateGrinder,
   updateBurrZeroEventSchema,
@@ -89,6 +90,9 @@ export function addBurrZeroEvent(values: New<typeof createBurrZeroEventSchema>) 
 
 export function updateBurrZeroEvent(id: string, values: UpdateBurrZeroEvent) {
   const changes = updateBurrZeroEventSchema.parse(values);
+  const event = burrZeroEvents.get(id);
+  if (event && !suitsBurrEvent(event.eventType, changes))
+    throw new Error('That field is for the other type of event.');
   return write(() =>
     burrZeroEvents.update(id, (draft) => {
       Object.assign(draft, changes);
