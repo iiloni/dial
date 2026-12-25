@@ -43,8 +43,7 @@ it('adds a usual drink with one tap, which Undo takes back', async () => {
   await showAtBar(<CaffeineChip />);
   fireEvent.click(screen.getByRole('button', { name: 'Add caffeine' }));
   const sheet = within(screen.getByRole('dialog', { name: 'What did you drink?' }));
-  expect(sheet.getAllByRole('listitem')).toHaveLength(7);
-  fireEvent.click(sheet.getByRole('button', { name: /Black Tea/ }));
+  fireEvent.click(sheet.getByRole('button', { name: 'Add Black Tea, 47 mg' }));
   // The page is hidden until the sheet has slid away.
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(chip()).toHaveTextContent('47 mg today');
@@ -55,13 +54,9 @@ it('adds a usual drink with one tap, which Undo takes back', async () => {
   expect(chip()).toHaveTextContent('0 mg today');
 });
 
-it('adds only what the user has a button for', async () => {
-  updateUserSettings({ caffeinePresets: [{ id: 'mate', label: 'Mate', caffeineMg: 60 }] });
+it('adds a drink too when the user has no presets', async () => {
+  updateUserSettings({ caffeinePresets: [] });
   await showAtBar(<CaffeineChip />);
   fireEvent.click(screen.getByRole('button', { name: 'Add caffeine' }));
-  expect(screen.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
-    'Mate60 mg',
-  ]);
-  act(() => void updateUserSettings({ caffeinePresets: [] }));
-  expect(screen.queryByRole('button', { name: 'Add caffeine' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Custom' })).toBeVisible();
 });

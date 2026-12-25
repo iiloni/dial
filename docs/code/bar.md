@@ -15,8 +15,7 @@ Start in `routes/_app/-pages/BarPage.tsx`. It draws what `barView` returns and a
 | `lib/brewText.ts` | A recipe in one line, and what to know before the next brew |
 | `components/BarCard` | `BarCard`, `BarLine` for Guided, and `BrewerRow.tsx` with the button that brews |
 | `components/BrewerPicker`, `FrozenBags`, `RestingBags`, `SetupSteps` | The other parts of the page |
-| `lib/useCaffeineToday.ts`, `lib/caffeineActions.ts` | Today's caffeine, and what one tap on a preset does |
-| `components/CaffeineChip`, `CaffeineQuickAdd` | The chip, and the sheet behind its +. `CaffeinePresets` is the buttons alone |
+| `components/CaffeineChip` | Today's caffeine. The sheet behind its + is `CaffeineQuickAdd` ([caffeine.md](caffeine.md)) |
 | `lib/undoToast.ts` | A toast with Undo |
 
 ## What depends on what

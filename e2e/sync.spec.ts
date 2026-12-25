@@ -173,6 +173,10 @@ test('a phone that folds goes on syncing, with what it had queued', async ({ pag
       // Not that of a save, which is over in a moment.
       return held.map(({ name = '' }) => name).filter((name) => !name.endsWith(':save'));
     });
+  // A page that starts holds one more until all its collections have started, and never again.
+  await expect
+    .poll(async () => (await held()).filter((name) => name.endsWith(':start')))
+    .toEqual([]);
   const holds = await held();
   expect(holds.filter((name) => name.startsWith('dial-outbox-'))).toHaveLength(1);
   const reconnect = await disconnect(context, WRITES);
