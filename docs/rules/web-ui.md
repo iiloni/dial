@@ -9,7 +9,8 @@ paths:
   mode via `light-dark()`, so avoid `dark:` variants. `docs/branding.md` lists every color and what it is
   for, and `styles.test.ts` measures what it promises: a new color goes into both.
 - Design for touch first: no hover-only controls on mobile widths, and targets at least 44 px tall. The
-  app draws edge to edge, so pad fixed UI with the `--safe-*` tokens.
+  app draws edge to edge, so pad fixed UI with the `--safe-*` tokens, and what is in a page's column with
+  `--page-safe-left` and `--page-safe-right`.
 - **Lay out by the size of the page**, never by the device, its posture or `screen`. Take `split`, `side` and
   `short` from `useLayoutMode()` (`lib/layout.ts`), and `side:` and `short:` in classes, before reaching for `md:`.
   See "Sizes" below.

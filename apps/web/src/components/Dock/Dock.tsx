@@ -142,7 +142,7 @@ export function Dock() {
       data-dock=""
       data-scroll-hidden={scrollHidden}
       style={{ y: dockY }}
-      className="pointer-events-none fixed inset-x-0 bottom-[var(--dock-bottom)] z-40 flex justify-center overflow-x-clip pr-[calc(var(--detail-pane,0px)+max(0.75rem,var(--safe-right)))] pl-[max(0.75rem,var(--safe-left))]"
+      className="pointer-events-none fixed inset-x-0 bottom-[var(--dock-bottom)] z-40 flex justify-center overflow-x-clip pr-[calc(var(--detail-pane,0px)+max(0.75rem,var(--page-safe-right)))] pl-[max(0.75rem,var(--safe-left))]"
     >
       <motion.div
         ref={row}

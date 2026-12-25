@@ -24,23 +24,26 @@ type Props = {
  */
 export function SettingsLayout({ current, wide, admin, children }: Props) {
   return (
-    <div
-      className={cn(
-        wide && 'grid gap-6 [--nav:9rem] md:gap-8 md:[--nav:12rem]',
-        wide &&
-          (current?.section === 'Admin'
-            ? 'grid-cols-[var(--nav)_minmax(0,48rem)]'
-            : 'grid-cols-[var(--nav)_minmax(0,42rem)]'),
-      )}
-    >
-      {wide && <SettingsNav current={current} admin={admin} />}
-      <div data-settings-page="" className="flex min-w-0 flex-col gap-4">
-        {wide && current && (
-          <h2 className="px-1 font-display font-bold text-2xl tracking-[-0.02em]">
-            {current.label}
-          </h2>
+    <div className="@container">
+      <div
+        className={cn(
+          // A large font leaves no room beside the list: the page goes under it.
+          wide && 'grid gap-6 [--nav:9rem] md:gap-8 md:[--nav:12rem]',
+          wide &&
+            (current?.section === 'Admin'
+              ? '@min-[26rem]:grid-cols-[var(--nav)_minmax(0,48rem)]'
+              : '@min-[26rem]:grid-cols-[var(--nav)_minmax(0,42rem)]'),
         )}
-        {children}
+      >
+        {wide && <SettingsNav current={current} admin={admin} />}
+        <div data-settings-page="" className="flex min-w-0 flex-col gap-4">
+          {wide && current && (
+            <h2 className="px-1 font-display font-bold text-2xl tracking-[-0.02em]">
+              {current.label}
+            </h2>
+          )}
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -51,7 +54,7 @@ function SettingsNav({ current, admin }: { current: SettingsPage | null; admin: 
   return (
     <nav
       aria-label="Settings pages"
-      className="sticky top-[calc(var(--safe-top)+var(--header-height)+1rem)] flex flex-col gap-6 self-start"
+      className="@min-[26rem]:sticky top-[calc(var(--safe-top)+var(--header-height)+1rem)] flex flex-col gap-6 self-start"
     >
       {settingsSectionsFor(admin).map((section) => (
         <section key={section.label} aria-label={section.label} className="flex flex-col gap-1">

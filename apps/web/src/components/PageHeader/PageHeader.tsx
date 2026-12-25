@@ -40,7 +40,10 @@ function titleMeasures() {
     /** The large title's size. A very large font stops where the longest title still fits. */
     size: Math.min(remInPixels(2.625), window.innerWidth * 0.14),
     /** In the header's row from the start, where the page is short. */
-    shortSize: remInPixels(1.625),
+    shortSize: Math.max(
+      remInPixels(1.0625),
+      Math.min(remInPixels(1.625), window.innerWidth * 0.07),
+    ),
     /** The title pill's text size, side padding and place. */
     pillSize: remInPixels(1.0625),
     pillPadding: remInPixels(0.875),
@@ -138,61 +141,73 @@ export function PageHeader({ title }: { title: string }) {
         className="pointer-events-auto absolute inset-x-0 top-0 pt-[var(--safe-top)]"
         style={{ x: pageSurface?.x }}
       >
-        <div className="@container relative mx-auto h-[var(--header-height)] max-w-7xl pr-[var(--safe-right)] pl-[var(--safe-left)]">
-          {/* Fixed, not in the page: scrolling would carry it under the system status bar. */}
-          <motion.div
-            className="pointer-events-none absolute top-1 left-3 flex h-[3.125rem] origin-left items-center"
-            style={{ x: cornerShift }}
-            initial={false}
-            animate={{
-              opacity: collapsed ? 0 : 1,
-              scale: collapsed ? 0.85 : 1,
-            }}
-            transition={collapsed ? { duration: 0.16 } : slide}
-            aria-hidden={collapsed}
-          >
-            <span className="hidden @min-[18rem]:block">
-              <BrandLockup iconSize={28} />
-            </span>
-          </motion.div>
-          <motion.div
-            className="pointer-events-none absolute inset-x-0 top-1 h-[3.125rem]"
-            style={{ x: titleShift, y: titleY }}
-          >
+        <div className="mx-auto max-w-7xl pr-[var(--page-safe-right)] pl-[var(--page-safe-left)]">
+          <div className="@container relative h-[var(--header-height)]">
+            {/* Fixed, not in the page: scrolling would carry it under the system status bar. */}
             <motion.div
-              className="absolute flex h-full max-w-[calc(100%-1.5rem)] items-center rounded-[var(--dock-radius)]"
+              className="pointer-events-none absolute top-1 left-3 flex h-[3.125rem] origin-left items-center"
+              style={{ x: cornerShift }}
               initial={false}
-              // `x` stays in percent and the corner's inset is a margin: Motion cannot interpolate
-              // between pixels and percent, and the title shot past the centre on its way back.
               animate={{
-                left: collapsed ? '0%' : '50%',
-                x: collapsed ? '0%' : '-50%',
-                marginLeft: collapsed ? measures.pillLeft : 0,
-                fontSize: scrolled ? measures.pillSize : short ? measures.shortSize : measures.size,
-                paddingInline: collapsed ? measures.pillPadding : 0,
+                opacity: collapsed ? 0 : 1,
+                scale: collapsed ? 0.85 : 1,
               }}
-              transition={titleSlide}
+              transition={collapsed ? { duration: 0.16 } : slide}
+              aria-hidden={collapsed}
             >
-              <motion.span
-                aria-hidden
-                className="glass absolute inset-0 rounded-[var(--dock-radius)]"
-                initial={false}
-                animate={{ opacity: scrolled ? 1 : 0 }}
-                transition={slide}
-              />
-              <h1 className="relative min-w-0 overflow-hidden whitespace-nowrap font-display font-extrabold leading-none tracking-[-0.03em]">
-                {title}
-              </h1>
-              <button
-                type="button"
-                aria-label="Scroll to top"
-                disabled={!scrolled}
-                className="pointer-events-auto absolute inset-0 rounded-[var(--dock-radius)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
-                onClick={scrollToTop}
-              />
+              <span className="hidden @min-[18rem]:block">
+                <BrandLockup iconSize={28} />
+              </span>
             </motion.div>
-          </motion.div>
-          <HeaderToolbar glass={scrolled} />
+            <motion.div
+              className="pointer-events-none absolute inset-x-0 top-1 h-[3.125rem]"
+              style={{ x: titleShift, y: titleY }}
+            >
+              <motion.div
+                className={cn(
+                  'absolute flex h-full items-center rounded-[var(--dock-radius)]',
+                  // In the row it leaves the toolbar its place, at any font size.
+                  collapsed
+                    ? 'max-w-[calc(100%-var(--header-tools)-1.75rem)]'
+                    : 'max-w-[calc(100%-1.5rem)]',
+                )}
+                initial={false}
+                // `x` stays in percent and the corner's inset is a margin: Motion cannot interpolate
+                // between pixels and percent, and the title shot past the centre on its way back.
+                animate={{
+                  left: collapsed ? '0%' : '50%',
+                  x: collapsed ? '0%' : '-50%',
+                  marginLeft: collapsed ? measures.pillLeft : 0,
+                  fontSize: scrolled
+                    ? measures.pillSize
+                    : short
+                      ? measures.shortSize
+                      : measures.size,
+                  paddingInline: collapsed ? measures.pillPadding : 0,
+                }}
+                transition={titleSlide}
+              >
+                <motion.span
+                  aria-hidden
+                  className="glass absolute inset-0 rounded-[var(--dock-radius)]"
+                  initial={false}
+                  animate={{ opacity: scrolled ? 1 : 0 }}
+                  transition={slide}
+                />
+                <h1 className="relative min-w-0 truncate py-1 font-display font-extrabold leading-none tracking-[-0.03em]">
+                  {title}
+                </h1>
+                <button
+                  type="button"
+                  aria-label="Scroll to top"
+                  disabled={!scrolled}
+                  className="pointer-events-auto absolute inset-0 rounded-[var(--dock-radius)] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
+                  onClick={scrollToTop}
+                />
+              </motion.div>
+            </motion.div>
+            <HeaderToolbar glass={scrolled} />
+          </div>
         </div>
       </motion.header>
     </PageColumnLayer>
@@ -224,7 +239,10 @@ function HeaderToolbar({ glass }: { glass: boolean }) {
         animate={{ opacity: glass ? 1 : 0 }}
         transition={slide}
       />
-      {/* The sync indicator goes here, before Settings, in a `relative` box over the glass. */}
+      {/*
+        The sync indicator goes here, before Settings, in a `relative` box over the glass. It widens
+        the toolbar, so raise `--header-tools` (styles.css) with it.
+      */}
       <Hint label="Settings" side="bottom">
         <Link
           to={DEFAULT_SETTINGS_PATH}

@@ -33,13 +33,17 @@ const SHORT_HEIGHT = 640;
 const DESKTOP_REM = 48;
 const SIDE_WIDTH = 560;
 
-/** `insets` is how much of the height the system's bars cover. */
+/**
+ * `insets` is how much of the height the system's bars cover. A larger font needs more room for
+ * two panes and for a large title, so those limits grow with `rem`.
+ */
 export function layoutFor({ width, height }: Viewport, insets = 0, rem = 16): LayoutMode {
   const flat = height < FLAT_HEIGHT;
+  const scale = rem / 16;
   return {
-    split: width >= SPLIT_WIDTH && !flat,
+    split: width >= SPLIT_WIDTH * scale && !flat,
     side: width >= DESKTOP_REM * rem || (flat && width >= SIDE_WIDTH),
-    short: height - insets < SHORT_HEIGHT,
+    short: height - insets < SHORT_HEIGHT * scale,
   };
 }
 

@@ -36,8 +36,13 @@ describe('layoutFor', () => {
     expect(layoutFor(DUO_APP.folded, 60).short).toBe(true);
   });
 
-  it('keeps the dock at the bottom of a page that a large font leaves no room beside', () => {
-    expect(layoutFor(FOLD.unfoldedSideways, 0, 24).side).toBe(false);
+  it('asks for more room at a large font size', () => {
+    expect(layoutFor(FOLD.unfoldedSideways, 0, 24)).toEqual({
+      split: false,
+      side: false,
+      short: true,
+    });
+    expect(layoutFor(DESKTOP, 0, 24).split).toBe(true);
   });
 });
 

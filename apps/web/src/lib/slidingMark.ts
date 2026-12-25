@@ -16,6 +16,8 @@ export function useSlidingMark(row: RefObject<HTMLElement | null>, index: number
   chosen.current = index;
 
   // Sprung when the choice changes, at once otherwise.
+  /** The row's width when the mark was last placed. */
+  const rowWidth = useRef(0);
   const place = useRef((_at: number, _spring: boolean) => {});
   place.current = (at: number, spring: boolean) => {
     const button = row.current?.querySelectorAll<HTMLElement>('[data-segment]')[at];
@@ -28,21 +30,20 @@ export function useSlidingMark(row: RefObject<HTMLElement | null>, index: number
       width.jump(button.offsetWidth);
     }
     placed.current = true;
+    rowWidth.current = row.current?.offsetWidth ?? 0;
   };
 
   useLayoutEffect(() => {
     place.current(index, true);
   }, [index]);
 
-  // A row resized (a window drag, a font load) moves the mark with it, not after it. One observer
-  // for the row's life: a new one reports at once, which would cut a slide short.
+  // A row resized (a window drag, a font load) moves the mark with it, not after it. A new observer
+  // reports at once, which would cut a slide short, so only a new width counts.
   useLayoutEffect(() => {
     const element = row.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    let first = true;
     const observer = new ResizeObserver(() => {
-      if (first) first = false;
-      else place.current(chosen.current, false);
+      if (element.offsetWidth !== rowWidth.current) place.current(chosen.current, false);
     });
     observer.observe(element);
     return () => observer.disconnect();

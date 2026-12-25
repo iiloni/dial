@@ -31,7 +31,7 @@ export function Page({
       <div
         ref={content}
         data-page-body=""
-        className="flex flex-col gap-6 pt-4 short:pt-2 pr-[max(1rem,var(--safe-right))] pl-[max(1rem,var(--safe-left))] md:px-8"
+        className="flex flex-col gap-6 pt-4 short:pt-2 pr-[max(var(--gutter),var(--page-safe-right))] pl-[max(var(--gutter),var(--page-safe-left))] [--gutter:1rem] md:[--gutter:2rem]"
       >
         {children}
       </div>

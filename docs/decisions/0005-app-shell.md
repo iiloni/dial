@@ -28,7 +28,7 @@ between them. The siblings split from 672, which leaves out an iPhone Duo unfold
 browsers report differently or not at all, and which would say nothing about half a screen. Three things follow from it: whether the page splits,
 whether the dock stands at the side, and whether the page is *short*. **Height decides that one**: with less than 640 px between the system's bars, the title
 sits in the header's row from the start and the dock is lower. A folded Duo is as wide as other phones and much shorter, so width alone would
-give it a phone's tall header.
+give it a phone's tall header. A larger system font needs more room, so the limits for splitting and for *short* grow with it.
 
 **A fold is a change of layout, not a new page.** A device reports two or three sizes on the way, some of no pose at all, so the layout waits until the size has
 rested for 120 ms and then changes once. An open view is rendered into an element of its own, which moves between the sheet and the pane without being

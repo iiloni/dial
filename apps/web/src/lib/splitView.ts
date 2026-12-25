@@ -121,6 +121,13 @@ export function useDetailLayout(): DetailLayout {
       root.style.removeProperty('--detail-pane');
     };
   }, [width]);
+  // The pane covers the inset at the right edge, so the page beside it has none.
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const { style } = document.documentElement;
+    style.setProperty('--page-safe-right', '0px');
+    return () => void style.removeProperty('--page-safe-right');
+  }, [shown]);
   return { split, shown, listWidth, detailWidth, space };
 }
 
