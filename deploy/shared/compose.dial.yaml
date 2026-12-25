@@ -24,7 +24,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
-      start_period: 15s
+      # A new version backs up the database and migrates it before it answers.
+      start_period: 3m
     depends_on:
       postgres: { condition: service_healthy }
       dial-electric: { condition: service_started }
@@ -44,7 +45,8 @@ services:
 
   # Run once, by hand: `docker compose run --rm dial-database`. Adds the database and its owner, which
   # is not a superuser, and changes nothing when they are there. CREATEDB is for checking a backup
-  # before it is restored, and REPLICATION for Electric.
+  # before it is restored, and REPLICATION for Electric. Give it no CREATEROLE and no pg_* role for
+  # the server's files or programs: Dial then refuses to restore.
   dial-database:
     profiles: [dial-setup]
     image: postgres:17

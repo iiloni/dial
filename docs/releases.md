@@ -53,17 +53,19 @@ or a key in a chat, an issue or a pull request.
 
 **The first release**
 
-7. [ ] **Look at what it will be**, which changes nothing: `git fetch origin --tags`, then `./scripts/release.sh preview minor --dry-run`
+7. [ ] **Run the production test**, which CI does not: `E2E_FIREFOX=1 ./scripts/dev.sh production-smoke` on the commit you release. It builds the
+   image and tries a first start, offline use, a backup and a restore. Repeat it before a release that changes any of these.
+8. [ ] **Look at what it will be**, which changes nothing: `git fetch origin --tags`, then `./scripts/release.sh preview minor --dry-run`
    and `./scripts/release.sh changelog`. With no tag yet the version is `0.1.0-preview`, and the notes cover everything so far.
-8. [ ] **Start it.** Under **Actions > Tag release > Run workflow**, on `main`, choose `preview` and `minor`. It tags `main` and starts
+9. [ ] **Start it.** Under **Actions > Tag release > Run workflow**, on `main`, choose `preview` and `minor`. It tags `main` and starts
    **Release**, which waits for CI if it has to.
-9. [ ] **Make the image public.** GitHub makes a new package private, even in a public repository. Open **Packages > dial > Package
+10. [ ] **Make the image public.** GitHub makes a new package private, even in a public repository. Open **Packages > dial > Package
    settings > Change visibility**. Until then a server has to sign in to pull it. Under **Manage Actions access** on the same page, the
    repository should be listed with the role Write.
-10. [ ] **Try it.** Set up a server with the image ([deployment.md](deployment.md)), and install the APK on a phone. The Update page of both
+11. [ ] **Try it.** Set up a server with the image ([deployment.md](deployment.md)), and install the APK on a phone. The Update page of both
     says `0.1.0-preview`.
-11. [ ] **Try an update** with the second preview: update the server, open the app, and let it update itself.
-12. [ ] **Go stable** when it is good: **Actions > Promote release** with the preview's tag, such as `v0.1.0-preview`. The app of the
+12. [ ] **Try an update** with the second preview: update the server, open the app, and let it update itself.
+13. [ ] **Go stable** when it is good: **Actions > Promote release** with the preview's tag, such as `v0.1.0-preview`. The app of the
     stable channel installs beside the preview one, with its own data.
 
 ## Channels and versions

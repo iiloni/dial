@@ -36,7 +36,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
-      start_period: 10s
+      # A new version backs up the database and migrates it before it answers.
+      start_period: 3m
     depends_on:
       postgres:
         condition: service_healthy

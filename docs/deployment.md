@@ -66,7 +66,8 @@ combined example has. Back up the other apps before you start.
    ```
 
    It says whether `wal_level` is right and how many replication slots are left. Dial needs one. More slots means `max_replication_slots`
-   and `max_wal_senders` on Postgres's command line, and a restart. Running it again changes nothing.
+   and `max_wal_senders` on Postgres's command line, and a restart. Running it again changes nothing. Dial's user owns its database and is no
+   superuser. A restore then loads a file with that user's rights, so [restore only files you trust](backups.md#restoring).
 4. Start Dial, and only Dial:
 
    ```bash
@@ -85,7 +86,8 @@ when it starts.
 
 ## The proxy
 
-Send the domain to port 3300, with its `Host` header kept. Publish neither Postgres nor Electric. With [Caddy](https://caddyserver.com), which
+Send the domain to port 3300, with its `Host` header kept. Publish neither Postgres nor Electric. The proxy has to let large and slow
+uploads through, or a backup cannot be uploaded in the app: Dial itself allows them an hour. With [Caddy](https://caddyserver.com), which
 gets the certificate and speaks HTTP/2 by itself, this is all:
 
 ```
@@ -96,8 +98,8 @@ dial.example.com {
 
 | Proxy | Mind |
 | --- | --- |
-| nginx | `http2 on;`. Requests stay open while nothing changes: `proxy_buffering off;` and a `proxy_read_timeout` of at least `60s`. `client_max_body_size 0;`, or uploading a backup fails over 1 MB. |
-| Traefik on Docker | HTTP/2 comes with TLS. Put only Dial's app on Traefik's network, with a router and a service of its own names, and the service's port at `3000`, the one inside the container. |
+| nginx | `http2 on;`. Requests stay open while nothing changes: `proxy_buffering off;` and a `proxy_read_timeout` of at least `60s`. For uploads, `client_max_body_size 0;` and `proxy_request_buffering off;`. |
+| Traefik on Docker | HTTP/2 comes with TLS. Put only Dial's app on Traefik's network, with a router and a service of its own names, and the service's port at `3000`, the one inside the container. Version 3 cuts an upload off after 60 seconds: raise the entry point's `transport.respondingTimeouts.readTimeout`. |
 
 Check that it is HTTP/2, which has to print `2`:
 
@@ -113,7 +115,9 @@ for the limit on sign-in attempts. `.env.example` says how to find it. Name one 
 1. **Sign up at once.** The first account is the server's admin. After it, nobody can make an account without an invite from
    **Settings > Users**, unless `REGISTRATION=open`.
 2. **Turn on the daily backup** in **Settings > Backups**, and send backups to another disk ([backups.md](backups.md#where-they-are)).
-3. **Try a restore** before you rely on it: make a backup, change something, restore.
+   The folder must be writable by UID 1000 and belong to one server only.
+3. **Try a restore** before you rely on it: make a backup, change something, restore. It needs free space of about four times the database's
+   size.
 4. **Phones:** on an iPhone, open the address in Safari and add it to the Home Screen. On Android, install the APK from the releases page, of
    the channel your server runs.
 
@@ -127,6 +131,7 @@ Updating is one command. It backs up Dial's database with the version that is ru
 
 - With `DIAL_IMAGE` at `stable` or `preview` that gets the channel's newest. To choose a version, set `DIAL_IMAGE` to it first, such as
   `ghcr.io/iiloni/dial:0.2.0`.
+- A new version may take a few minutes to answer: it brings the database up to date first, and makes a backup itself unless `update.sh` just did.
 - If the backup fails, the update stops with Dial still running as it was.
 - The last line says which image ran before. Keep it for going back.
 - Android apps then offer the same version by themselves.
