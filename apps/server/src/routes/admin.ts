@@ -10,6 +10,7 @@ import { db } from '../db/client';
 import { account, invites, session, user } from '../db/schema';
 import { deleteUser } from '../lib/deleteUser';
 import { lockAdminMutation, requireAdmin } from '../lib/requireAdmin';
+import { backupRoutes } from './backups';
 import { inviteRoutes } from './invites';
 
 const userColumns = {
@@ -123,4 +124,5 @@ export const adminRoutes = new Hono<AppEnv>()
     if (!result) return c.json({ error: 'User not found' }, 404);
     return c.json({ ok: true });
   })
+  .route('/backups', backupRoutes)
   .route('/invites', inviteRoutes);

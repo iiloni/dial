@@ -5,18 +5,19 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join as joinPath, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
 import { checkOffline } from './production-offline.mjs';
+import { checkRestore } from './production-restore.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const project = `dial_smoke_${randomBytes(6).toString('hex')}`;
 const image = `dial:smoke-${project}`;
-const work = mkdtempSync(join(tmpdir(), 'dial-production-'));
+const work = mkdtempSync(joinPath(tmpdir(), 'dial-production-'));
 const secret = () => randomBytes(32).toString('hex');
-const envFile = join(work, '.env');
-const override = join(work, 'override.yaml');
+const envFile = joinPath(work, '.env');
+const override = joinPath(work, 'override.yaml');
 const settings = {
   DIAL_IMAGE: image,
   BETTER_AUTH_URL: 'https://dial.example.com',
@@ -43,7 +44,7 @@ const compose = [
   '--project-directory',
   root,
   '-f',
-  join(root, 'docker-compose.yml'),
+  joinPath(root, 'docker-compose.yml'),
   '-f',
   override,
 ];
@@ -72,7 +73,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 try {
   run(['build', '--target', 'production', '--build-arg', 'DIAL_CHANNEL=preview', '-t', image, '.']);
   dc(['up', '-d', '--wait', '--wait-timeout', '180']);
-  const base = `http://${dc(['port', 'app', '3000'], { capture: true })}`;
+  const address = () => `http://${dc(['port', 'app', '3000'], { capture: true })}`;
+  const base = address();
 
   const health = await fetch(`${base}/api/health`);
   assert.equal(health.status, 200);
@@ -95,10 +97,10 @@ try {
       },
       body: body && JSON.stringify(body),
     });
-  const signUp = (name, headers) =>
+  const signUp = (name, headers, password = secret()) =>
     api('auth/sign-up/email', {
       headers,
-      body: { name, email: `${name}@example.com`, password: secret() },
+      body: { name, email: `${name}@example.com`, password },
     });
   const sql = (query) =>
     dc([...['exec', '-T', 'postgres', 'psql', '-U', 'dial', '-d', 'dial', '-At', '-c'], query], {
@@ -137,13 +139,13 @@ try {
     (await refused.json()).message,
     'This server is not accepting new accounts. Ask its admin for an invite.',
   );
-  const join = async (name) => {
+  const join = async (name, password) => {
     const { token } = await (await api('admin/invites', { token: admin, body: {} })).json();
-    let joined = await signUp(name, { 'X-Dial-Invite': token });
+    let joined = await signUp(name, { 'X-Dial-Invite': token }, password);
     // Sign-ups are limited in production, and this makes several in a row.
     while (joined.status === 429) {
       await new Promise((settled) => setTimeout(settled, 2000));
-      joined = await signUp(name, { 'X-Dial-Invite': token });
+      joined = await signUp(name, { 'X-Dial-Invite': token }, password);
     }
     assert.equal(joined.status, 200, await joined.clone().text());
     return joined;
@@ -191,7 +193,22 @@ try {
     assert.equal(icon.headers.get('content-type'), 'image/png', src);
   }
 
+  // Each with an account and a browser of its own. The restore replaces every account's data.
   await checkOffline({ upstream: base, origin: 'https://dial.example.com', join });
+  await checkRestore({
+    root,
+    origin: 'https://dial.example.com',
+    address,
+    api,
+    sql,
+    join,
+    composeEnv: {
+      ...env,
+      COMPOSE_PROJECT_NAME: project,
+      COMPOSE_ENV_FILES: envFile,
+      COMPOSE_FILE: [joinPath(root, 'docker-compose.yml'), override].join(delimiter),
+    },
+  });
 
   const migrations = sql('SELECT to_regclass($$drizzle.__drizzle_migrations$$)');
   assert.equal(migrations, 'drizzle.__drizzle_migrations');
@@ -199,11 +216,27 @@ try {
   dc(['stop', 'app']);
   const stopped = dc(['ps', '-a', '--format', '{{.ExitCode}}', 'app'], { capture: true });
   assert.equal(stopped, '0');
+  // A new release backs up before its migrations, once, and starts without one it cannot make.
+  const start = (version, ...options) =>
+    dc(
+      [
+        ...['run', '--rm', '-T', '-e', `DIAL_VERSION=${version}`, ...options],
+        ...['app', '/bin/sh', '-c', 'node dist/db/migrate.mjs 2>&1'],
+      ],
+      { capture: true },
+    );
+  assert.doesNotMatch(start('0.0.1'), /Backed up/);
+  // As on a full disk, each attempt fails: here pg_dump is not found.
+  const without = start('0.0.2', '-e', 'PATH=/usr/local/bin');
+  assert.match(without, /Updating without a backup/);
+  assert.match(without, /Migrations applied/);
+  assert.match(start('0.0.3'), /Backed up the database before the update as .*-update\.zip/);
+  assert.doesNotMatch(start('0.0.3'), /Backed up/);
   // Signals are delivered between Docker commands, which block this process.
   await new Promise((settled) => setImmediate(settled));
   assert.ok(!interrupted, 'interrupted');
   console.log(
-    'PASS: production build, boot, migrations, health, accounts, invites, the protocol gate, sync, web app, offline use, updates, security headers and shutdown.',
+    'PASS: production build, boot, migrations, health, accounts, invites, the protocol gate, sync, web app, offline use, updates, security headers, backup and restore, and shutdown.',
   );
 } catch (error) {
   dc(['logs', '--tail', '80'], { allowFailure: true });

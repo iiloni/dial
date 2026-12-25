@@ -26,7 +26,13 @@ if (!baseURL) {
 // layout.
 const apiTests = /@api/;
 
+// Tests tagged @alone change the whole server, such as restoring a backup, under every other test
+// that runs on it. CI runs one test at a time on each stack. Elsewhere they run when asked for.
+const alone = process.env.E2E_ALONE === '1';
+const notHere = alone || process.env.CI ? apiTests : /@api|@alone/;
+
 export function workerCount(env: NodeJS.ProcessEnv, logicalCpus: number, memoryBytes: number) {
+  if (env.E2E_ALONE === '1') return 1;
   if (env.CI) return 2;
   if (env.E2E_WORKERS !== undefined) {
     const workers = Number(env.E2E_WORKERS);
@@ -61,15 +67,15 @@ export default defineConfig({
     extraHTTPHeaders: { [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION) },
   },
   projects: [
-    { name: 'desktop', grepInvert: apiTests, use: { ...devices['Desktop Chrome'] } },
-    { name: 'android', grepInvert: apiTests, use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', grepInvert: notHere, use: { ...devices['Desktop Chrome'] } },
+    { name: 'android', grepInvert: /@api|@alone/, use: { ...devices['Pixel 7'] } },
     { name: 'api', grep: apiTests },
     // Opt in for affected cases without adding another browser to every local or CI run.
     ...(process.env.E2E_FIREFOX === '1'
-      ? [{ name: 'firefox', grepInvert: apiTests, use: { ...devices['Desktop Firefox'] } }]
+      ? [{ name: 'firefox', grepInvert: notHere, use: { ...devices['Desktop Firefox'] } }]
       : []),
     ...(process.env.E2E_WEBKIT === '1'
-      ? [{ name: 'webkit', grepInvert: apiTests, use: { ...devices['iPhone 15'] } }]
+      ? [{ name: 'webkit', grepInvert: /@api|@alone/, use: { ...devices['iPhone 15'] } }]
       : []),
   ],
 });
