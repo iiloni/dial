@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { auth } from '../auth';
 import { sql as connection, db } from './client';
 import { addDemoCellar } from './demo';
-import { barMembers, bars, coffees, grinders, user } from './schema';
+import { barMembers, bars, coffees, grinders, user, userSettings } from './schema';
 
 /**
  * Idempotent development fixtures, chosen by `DIAL_SEED_PROFILE`. `basic` creates the admin
@@ -30,6 +30,18 @@ async function ensureAccount({ body, timeZone }: (typeof ACCOUNTS)[keyof typeof 
   console.log(`Seeded account ${body.email} / ${body.password}`);
 }
 
+/** They have chosen how to use Dial, so development and tests open on the app and not on the question. */
+async function ensureMode({ body }: (typeof ACCOUNTS)[keyof typeof ACCOUNTS]) {
+  await db.transaction(async (tx) => {
+    const [found] = await tx.select({ id: user.id }).from(user).where(eq(user.email, body.email));
+    if (!found) return;
+    await tx
+      .insert(userSettings)
+      .values({ userId: found.id, mode: 'streamlined' })
+      .onConflictDoNothing();
+  });
+}
+
 async function ensureCellar({ body }: (typeof ACCOUNTS)[keyof typeof ACCOUNTS]) {
   await db.transaction(async (tx) => {
     const [bar] = await tx
@@ -51,8 +63,10 @@ async function ensureCellar({ body }: (typeof ACCOUNTS)[keyof typeof ACCOUNTS]) 
 
 if (profile === 'basic' || profile === 'demo') {
   await ensureAccount(ACCOUNTS.admin);
+  await ensureMode(ACCOUNTS.admin);
   if (profile === 'demo') {
     await ensureAccount(ACCOUNTS.user);
+    await ensureMode(ACCOUNTS.user);
     await ensureCellar(ACCOUNTS.admin);
     await ensureCellar(ACCOUNTS.user);
   }

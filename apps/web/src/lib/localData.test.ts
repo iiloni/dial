@@ -19,7 +19,10 @@ it('leaves it to the page that has it open, and only for that account', async ()
   localData.registerLocalData('ada', clear);
   const kept = () => Object.keys(localStorage).sort();
   for (const user of ['ada', 'bob', 'eve']) localStorage.setItem(`dial-brew-timer:${user}`, '{}');
-  for (const user of ['ada', 'bob']) localStorage.setItem(`dial-cellar-filters:${user}`, '{}');
+  for (const user of ['ada', 'bob']) {
+    localStorage.setItem(`dial-cellar-filters:${user}`, '{}');
+    localStorage.setItem(`dial-setup-skipped:${user}`, '[]');
+  }
   for (const user of ['ada', 'bob']) {
     localStorage.setItem(`dial-brew-draft:${user}`, '{}');
     localStorage.setItem(`dial-brew-edit:${user}`, '{}');
@@ -31,6 +34,7 @@ it('leaves it to the page that has it open, and only for that account', async ()
     'dial-brew-timer:ada',
     'dial-brew-timer:eve',
     'dial-cellar-filters:ada',
+    'dial-setup-skipped:ada',
   ]);
   expect(clear).not.toHaveBeenCalled();
   expect(mocks.deleteOutbox.mock.calls).toEqual([['bob']]);

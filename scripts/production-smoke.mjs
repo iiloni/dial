@@ -148,6 +148,13 @@ try {
       joined = await signUp(name, { 'X-Dial-Invite': token }, password);
     }
     assert.equal(joined.status, 200, await joined.clone().text());
+    // Or the first thing a new account is asked would cover every page.
+    const chosen = await api('user-settings', {
+      method: 'PATCH',
+      token: joined.headers.get('set-auth-token'),
+      body: { mode: 'streamlined' },
+    });
+    assert.equal(chosen.status, 200);
     return joined;
   };
   const invited = await join('invited');

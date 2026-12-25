@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { TIME_ZONE_HEADER } from '../packages/shared/src/bars.ts';
+import type { Mode } from '../packages/shared/src/lists.ts';
 import { parseTimestamptz } from '../packages/shared/src/sync.ts';
 import type { UpdateUserSettings } from '../packages/shared/src/userSettings.ts';
 import {
@@ -35,8 +36,15 @@ export function bearerToken(response: APIResponse) {
   return token as string;
 }
 
-/** Makes an account through the API and returns what a request as that user needs. */
-export async function createAccount(request: APIRequestContext, timeZone = 'UTC') {
+/**
+ * Makes an account through the API and returns what a request as that user needs. It has chosen a
+ * mode, or the first-run question would cover every page. With `null` it is asked.
+ */
+export async function createAccount(
+  request: APIRequestContext,
+  timeZone = 'UTC',
+  mode: Mode | null = 'streamlined',
+) {
   const email = freshEmail();
   const response = await request.post('/api/auth/sign-up/email', {
     headers: { Origin: origin(), [TIME_ZONE_HEADER]: timeZone },
@@ -45,7 +53,19 @@ export async function createAccount(request: APIRequestContext, timeZone = 'UTC'
   expect(response.ok()).toBeTruthy();
   const { user } = signUpResponse.parse(await response.json());
   const token = bearerToken(response);
-  return { email, user, token, timeZone, headers: { Authorization: `Bearer ${token}` } };
+  const headers = { Authorization: `Bearer ${token}` };
+  if (mode) {
+    const chosen = await request.patch('/api/user-settings', { headers, data: { mode } });
+    expect(chosen.ok()).toBeTruthy();
+  }
+  return { email, user, token, timeZone, headers };
+}
+
+/** Answers what a new account is asked first (docs/spec.md, "First run"). */
+export async function chooseMode(page: Page, mode: 'Guided' | 'Streamlined' = 'Streamlined') {
+  const question = page.getByRole('dialog', { name: 'How do you want to use Dial?' });
+  await question.getByRole('button', { name: mode }).click({ timeout: APP_LOAD_TIMEOUT });
+  await expect(question).toHaveCount(0);
 }
 
 export type TestAccount = Awaited<ReturnType<typeof createAccount>>;
@@ -59,7 +79,7 @@ export async function expectPageOf(page: Page, account: TestAccount) {
 }
 
 /** Opens the page with only this account's session on the device, stored as the app stores one. */
-async function openAs(page: Page, account: TestAccount, path: string) {
+export async function openAs(page: Page, account: TestAccount, path: string) {
   const context = page.context();
   await context.setStorageState({
     // The form's request leaves the session cookie in the browser too.

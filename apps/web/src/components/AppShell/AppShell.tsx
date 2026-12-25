@@ -5,21 +5,19 @@ import { SignOutAccountHost } from '@/components/AccountSwitcher/SignOutAccountH
 import { CellarSheets } from '@/components/CellarSheets/CellarSheets';
 import { DetailHost, useDetailOpen } from '@/components/DetailHost/DetailHost';
 import { Dock, SideDock } from '@/components/Dock/Dock';
+import { KeyboardShortcuts } from '@/components/KeyboardShortcuts/KeyboardShortcuts';
 import { MainPagePager } from '@/components/MainPagePager/MainPagePager';
+import { ModeQuestion } from '@/components/ModeQuestion/ModeQuestion';
 import { PageBottomBlur } from '@/components/PageBottomBlur/PageBottomBlur';
 import { PageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
 import { SyncHost } from '@/components/SyncHost/SyncHost';
 import { TasteSheet } from '@/components/TasteQuestion/TasteSheet';
-import { useSearchCellar } from '@/lib/cellarSearch';
 import { detailAt, followDetail } from '@/lib/detailView';
 import { noteFocus } from '@/lib/keepFocus';
 import { onBeforeLayoutChange, useLayoutMode, useLayoutWatcher } from '@/lib/layout';
 import { useDesktop } from '@/lib/media';
-import { useOpenTab } from '@/lib/openTab';
 import { pageBounceY, watchScrollBounce } from '@/lib/scrollBounce';
-import { useShortcut } from '@/lib/shortcuts';
 import { PaneGeometryContext, useDetailLayout } from '@/lib/splitView';
-import { useStartBrew } from '@/lib/startBrew';
 
 /**
  * What every signed-in page shows around its own content (ADR 0005), after Bounce's: the floating
@@ -38,7 +36,6 @@ export function AppShell() {
   const detailOpen = useDetailOpen();
   useEffect(watchScrollBounce, []);
   useFocusOverFolds(side);
-  useShellShortcuts();
   // What a page needs to glide to its place beside the pane as the column takes its new width.
   const { space, split, detailWidth, shown } = layout;
   const geometry = useMemo(
@@ -87,8 +84,10 @@ export function AppShell() {
       {side ? <SideDock /> : <Dock />}
       <CellarSheets />
       <TasteSheet />
+      <KeyboardShortcuts />
       <SignOutAccountHost />
       <SyncHost />
+      <ModeQuestion />
     </PaneGeometryContext>
   );
 }
@@ -108,14 +107,4 @@ function useFocusOverFolds(side: boolean) {
     restore.current?.();
     restore.current = null;
   }, [side]);
-}
-
-/** `1`, `2` and `3` open the main pages, `B` starts a brew and `/` searches. `DetailHost` has Escape. */
-function useShellShortcuts() {
-  const openTab = useOpenTab();
-  useShortcut('1', () => openTab('/'));
-  useShortcut('2', () => openTab('/cellar'));
-  useShortcut('3', () => openTab('/insights'));
-  useShortcut('b', useStartBrew());
-  useShortcut('/', useSearchCellar());
 }

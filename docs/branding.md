@@ -66,7 +66,8 @@ stable build has nothing to choose (`lib/appIconChannels.ts`). The choice is the
 ## Neutrals, type and motion
 
 Taken from the siblings' `styles.css` unchanged: `--background`, `--foreground`, `--card`, `--popover`, `--secondary`,
-`--muted-foreground`, `--accent`, `--border`, `--destructive`, the glass tokens, the radii and the safe-area variables.
+`--muted-foreground`, `--accent`, `--border`, the glass tokens, the radii and the safe-area variables. `--destructive` is a little
+darker in light than theirs, `oklch(0.52 0.19 27)`: theirs has 4.21:1 on a row of Settings, where "Sign out" is.
 
 | Token | Light | Dark |
 | --- | --- | --- |

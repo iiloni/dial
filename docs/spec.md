@@ -360,6 +360,9 @@ behaves as Streamlined and does not ask.
 The Bar then lists three steps, each done in any order or skipped: **Add your grinder**, **Add your brewer** and **Add your bag**. They disappear as they are done, and all of them once there is a bag and a brewer. A brew needs a
 bag and a brewer; without a grinder it has no grind setting.
 
+Each step has **Skip**, with Undo. A device keeps what was skipped to itself, so another device still offers the step until it is done or skipped there. With the
+bag's step skipped, the empty Bar has "Open a new bag" instead.
+
 ## Platform
 
 - **Offline.** Everything on every page works without a connection and syncs later, except accounts, users, backups and updates
@@ -369,7 +372,8 @@ bag and a brewer; without a grinder it has no grind setting.
   whose cover is tall and narrow. The layout follows the size of the page, never the device.
 - **Accounts.** Several isolated accounts share one server, and a device can hold several at once. Each has one hidden bar
   ([ADR 0002](decisions/0002-bar-tenancy.md)). There is no sharing of any kind.
-- **Keyboard**, on desktops: `B` brew, `C` add caffeine, `/` search the cellar, `1` `2` `3` the main pages, `Esc` closes the open view. None acts while a field has focus.
+- **Keyboard**, on desktops: `B` brew, `C` add caffeine, `/` search the cellar, `1` `2` `3` the main pages, `Esc` closes the open view, `?` lists them.
+  None acts while a field has focus. Settings → Appearance leads to the list where there is a mouse.
 - **Accessibility.** Text contrast of at least 4.5:1, 3:1 for controls and marks, no meaning by color alone, every chart with a table, and reduced motion respected.
 - **Numbers** use the device's locale for decimals and dates. Weights are always in grams.
 

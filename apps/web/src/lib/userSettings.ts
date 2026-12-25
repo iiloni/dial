@@ -39,6 +39,14 @@ export function getUserSettings(): UserSettingsValues {
 
 /** How the user wants Dial to work. One who has not chosen yet has all of it. */
 export const useMode = (): Mode => useUserSettings().mode ?? 'streamlined';
+/**
+ * Whether the account is known not to have chosen a mode yet. Only once its settings have synced: a
+ * device that was offline when it opened does not know, and behaves as Streamlined.
+ */
+export function useModeUnchosen() {
+  const { mode, isLoading } = useUserSettings();
+  return mode === null && !isLoading;
+}
 export const getMode = (): Mode => getUserSettings().mode ?? 'streamlined';
 
 /**

@@ -9,10 +9,14 @@ import { Page } from '@/components/Page/Page';
 import { RestingBags } from '@/components/RestingBags/RestingBags';
 import { type SetupStep, SetupSteps } from '@/components/SetupSteps/SetupSteps';
 import { Button } from '@/components/ui/button';
+import { getSignedInUser } from '@/lib/auth';
 import { type BarBag, barView } from '@/lib/barView';
 import { openCellarSheet } from '@/lib/cellarSheets';
+import { NONE_SKIPPED, setupSkippedKey, setupSkippedSchema } from '@/lib/setupSkipped';
+import { usePersistentState } from '@/lib/storage';
+import { undoToast } from '@/lib/undoToast';
 import { useBrewHistory } from '@/lib/useBrewHistory';
-import { useMode } from '@/lib/userSettings';
+import { useMode, useUserSettings } from '@/lib/userSettings';
 
 /** What is on the bar to brew now (docs/spec.md, "Bar"). */
 export default function BarPage() {
@@ -30,7 +34,14 @@ function Bar() {
     [bags, brewers, history],
   );
   const [picking, setPicking] = useState<{ id: string; open: boolean } | null>(null);
-  if (isAwaited) return null;
+  const [skipped, setSkipped] = usePersistentState(
+    setupSkippedKey(getSignedInUser()?.id ?? ''),
+    setupSkippedSchema,
+    NONE_SKIPPED,
+  );
+  // Without the mode the page would come once in the wrong one, or before a new account is asked.
+  const { isAwaited: isModeAwaited } = useUserSettings();
+  if (isAwaited || isModeAwaited) return null;
 
   const { open, frozen, resting } = view;
   const steps: SetupStep[] = [];
@@ -40,31 +51,35 @@ function Bar() {
   if (bags.length === 0) steps.push('bag');
   // A bar without a grinder works, so that alone does not keep asking.
   const isSetUp = bags.length > 0 && !needsBrewer;
+  const shownSteps = isSetUp ? [] : steps.filter((step) => !skipped.includes(step));
   const isFinished = bags.length > 0 && open.length + frozen.length + resting.length === 0;
   const picked = open.find(({ facts }) => facts.bag.id === picking?.id) ?? null;
   return (
     <div className="flex flex-col gap-4 pb-2 short:gap-3">
       <CaffeineChip />
-      {bags.length === 0 && <EmptyState icon={Coffee} title="Your bar is empty" />}
-      {isFinished && (
+      {bags.length === 0 && (
         <EmptyState
-          icon={PackageOpen}
-          title="Every bag is finished"
-          action={
-            <Button
-              className="h-12 rounded-xl px-5"
-              onClick={() => openCellarSheet({ kind: 'newBag' })}
-            >
-              <Plus aria-hidden />
-              Open a new bag
-            </Button>
-          }
+          icon={Coffee}
+          title="Your bar is empty"
+          // What the skipped step would have opened stays in reach.
+          action={!shownSteps.includes('bag') && <OpenNewBag />}
         />
+      )}
+      {isFinished && (
+        <EmptyState icon={PackageOpen} title="Every bag is finished" action={<OpenNewBag />} />
       )}
       <OpenBags bags={open} onAnother={(id) => setPicking({ id, open: true })} />
       {open.length === 0 && <RestingBags bags={resting} />}
       <FrozenBags bags={frozen} alone={open.length === 0 && resting.length === 0} />
-      {!isSetUp && <SetupSteps steps={steps} />}
+      {shownSteps.length > 0 && (
+        <SetupSteps
+          steps={shownSteps}
+          onSkip={(step) => {
+            setSkipped([...skipped, step]);
+            undoToast('setup-skipped', 'Step skipped', () => setSkipped(skipped));
+          }}
+        />
+      )}
       <BrewerPicker
         open={picking?.open === true && picked !== null}
         bag={picked}
@@ -72,6 +87,15 @@ function Bar() {
         onClose={() => setPicking(picking && { ...picking, open: false })}
       />
     </div>
+  );
+}
+
+function OpenNewBag() {
+  return (
+    <Button className="h-12 rounded-xl px-5" onClick={() => openCellarSheet({ kind: 'newBag' })}>
+      <Plus aria-hidden />
+      Open a new bag
+    </Button>
   );
 }
 

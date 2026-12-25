@@ -497,6 +497,7 @@ function Tabs({
           data-focus-key={`tab:${tab.path}`}
           aria-label={tab.label}
           aria-current={active === tab.path ? 'page' : undefined}
+          aria-keyshortcuts={String(index + 1)}
           draggable={false}
           onDragStart={(event) => event.preventDefault()}
           // The nav handles pointer taps so scrubbing works; the keyboard and other synthesized
@@ -598,6 +599,7 @@ function ActionButton({
     <motion.button
       type="button"
       aria-label={label}
+      aria-keyshortcuts={shown === 'brew' ? 'b' : undefined}
       data-focus-key={focusKey}
       disabled={disabled}
       onClick={onPress}

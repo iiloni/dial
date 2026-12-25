@@ -14,7 +14,7 @@ type Stock = {
 };
 
 /** Gear and bags, through the code their forms use. Returns the ids of the bags and the gear. */
-const stock = (page: Page, { bags }: Stock) =>
+export const stock = (page: Page, { bags }: Stock) =>
   page.evaluate(async (wanted) => {
     const { addCoffee } = await import(/* @vite-ignore */ '/src/lib/coffees.ts');
     const { addBag, freezeBag } = await import(/* @vite-ignore */ '/src/lib/bags.ts');

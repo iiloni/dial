@@ -130,7 +130,8 @@ describe('the neutrals', () => {
       for (const token of ['foreground', 'muted-foreground', 'destructive']) {
         const measured = contrast(color(token, scheme), surface);
         // The documented exception, for which small muted text stays off these two.
-        const short = /secondary|accent/.test(name) && scheme === 'light' && token !== 'foreground';
+        const short =
+          /secondary|accent/.test(name) && scheme === 'light' && token === 'muted-foreground';
         expect(measured, `${token} on ${name}`).toBeGreaterThanOrEqual(short ? 4 : 4.5);
       }
   });

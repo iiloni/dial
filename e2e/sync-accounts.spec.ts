@@ -52,6 +52,18 @@ async function expectOnlyRowsOf(page: Page, account: TestAccount, zone: string) 
     expect(userId).toBe(account.user.id);
 }
 
+/** The account's settings as it signed up with them, the mode alone: no other account's edit is in. */
+function expectNoEdits(rows: Record<string, unknown>[], account: TestAccount) {
+  expect(rows).toEqual([
+    expect.objectContaining({
+      userId: account.user.id,
+      mode: 'streamlined',
+      caffeineDailyLimitMg: 400,
+    }),
+  ]);
+  expect(rows[0]?.updatedAt).toBe(rows[0]?.createdAt);
+}
+
 test('accounts on one device never see or send each other’s rows and queued writes', async ({
   page,
   context,
@@ -67,7 +79,7 @@ test('accounts on one device never see or send each other’s rows and queued wr
   // Another account signs in on the same device, with the first one's write still queued.
   const second = await addAccount(page, 'Asia/Seoul');
   await expectBarOf(page, second);
-  expect(await shownRows(page, 'userSettings')).toEqual([]);
+  expectNoEdits(await shownRows(page, 'userSettings'), second);
   await moveBar(page, 'Asia/Tokyo');
   await expectOnlyRowsOf(page, second, 'Asia/Tokyo');
 
@@ -149,7 +161,7 @@ test('signing in as another account after a session ended leaves its queue alone
   await page.waitForTimeout(QUIET_MS);
   await expectOnlyRowsOf(page, second, 'Asia/Seoul');
   expect(writes).toEqual([]);
-  expect(await serverRows(page.request, second, 'userSettings')).toEqual([]);
+  expectNoEdits(await serverRows(page.request, second, 'userSettings'), second);
 
   // The first account's data and queue waited for it.
   await openAccounts(page);
@@ -206,7 +218,7 @@ test('signing out warns about unsent changes, then deletes them and the account�
   await expectBarOf(page, account);
   await page.waitForTimeout(QUIET_MS);
   await expectOnlyRowsOf(page, account, 'Europe/Lisbon');
-  expect(await shownRows(page, 'userSettings')).toEqual([]);
+  expectNoEdits(await shownRows(page, 'userSettings'), account);
   expect(writes).toEqual([]);
 });
 
