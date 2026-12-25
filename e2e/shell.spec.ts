@@ -1,13 +1,6 @@
 import { DUO, DUO_BETWEEN, FOLD, PAGE_SIZES, type PageSize } from './devices';
 import { expect, type Locator, type Page, test } from './fixtures';
-import {
-  APP_LOAD_TIMEOUT,
-  disconnect,
-  expectBarOf,
-  settled,
-  signUp,
-  signUpAtBar,
-} from './helpers';
+import { APP_LOAD_TIMEOUT, disconnect, expectBarOf, settled, signUp, signUpAtBar } from './helpers';
 
 // Of a bag no bar has: its view says so, and is a view like any other.
 const BAG = '0199f2aa-0000-7000-8000-000000000001';
