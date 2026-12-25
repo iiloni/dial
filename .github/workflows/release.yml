@@ -225,9 +225,7 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
-          cache-from: type=gha,scope=release-image
-          # Export runtime layers without the full build workspace and dev dependencies.
-          cache-to: type=gha,scope=release-image,mode=min
+          # No cache: GitHub gives what a tag's run stores to no other tag, and it would push out CI's.
 
   publish:
     needs: [version, android, image]

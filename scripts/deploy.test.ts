@@ -45,18 +45,20 @@ test('Dial beside other apps runs the same app as Dial alone', () => {
 });
 
 /** A deployment folder with both scripts, and a `docker` that only writes down what it is asked. */
-function deployment(t: TestContext, env = '') {
+function deployment(t: TestContext, env = '', composeFile = 'compose.yaml') {
   const cwd = mkdtempSync(join(tmpdir(), 'dial-update-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   for (const name of ['update.sh', 'backup.sh'])
     copyFileSync(path(`scripts/${name}`), join(cwd, name));
-  writeFileSync(join(cwd, 'compose.yaml'), '');
+  writeFileSync(join(cwd, composeFile), '');
   writeFileSync(join(cwd, '.env'), env);
   writeFileSync(
     join(cwd, 'docker'),
     `#!/usr/bin/env bash
 echo "$*" >> calls
+[[ "$*" != *cli.mjs* ]] || echo "backup by $DIAL_IMAGE" >> calls
 case "$*" in
+  "compose ps --status running"*) echo "\${RUNNING-dial-1}" ;;
   "compose ps"*) echo "$CONTAINER" ;;
   inspect*) echo image-id ;;
   "image inspect"*) echo "ghcr.io/iiloni/dial@sha256:before" ;;
@@ -105,6 +107,29 @@ test('beside other apps, both scripts take the name of Dial’s service from .en
   assert.ok(calls.includes('compose exec -T dial node dist/backups/cli.mjs create --kind update'));
   assert.ok(calls.includes(up('dial')));
   assert.ok(!calls.some((call) => /\bapp$/.test(call)), calls.join('\n'));
+});
+
+test('a Compose file of any name is found by what .env says', (t) => {
+  const { status, stderr } = deployment(t, 'COMPOSE_FILE=stack.yml\n', 'stack.yml')();
+  assert.equal(status, 0, stderr);
+  const lost = deployment(t, '', 'stack.yml')();
+  assert.equal(lost.status, 1);
+  assert.match(lost.stderr, /Set DIAL_COMPOSE_DIR/);
+});
+
+test('a stopped Dial is backed up by the version it ran, not the one .env names next', (t) => {
+  const { status, stderr, calls } = deployment(
+    t,
+    'DIAL_IMAGE=ghcr.io/iiloni/dial:next\n',
+  )({
+    RUNNING: '',
+  });
+  assert.equal(status, 0, stderr);
+  assert.ok(
+    calls.some((call) => call.startsWith('compose run --rm -T app node')),
+    calls.join('\n'),
+  );
+  assert.ok(calls.includes('backup by image-id'), calls.join('\n'));
 });
 
 test('a first start has nothing to back up, and one that fails says how to go on', (t) => {

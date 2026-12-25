@@ -50,7 +50,8 @@ wherever this guide names an image. Skip `docker compose pull` then, and update 
 ## Beside other apps
 
 Dial gets a database, a database user, an Electric and a port (3300) of its own, in the Postgres that is there. The other apps keep running
-throughout, and Dial's user can read none of their data. What they share is that Postgres: it going down, or its disk filling up, stops them all.
+throughout. What they share is that Postgres: it going down, or its disk filling up, stops them all. Use a Postgres for each app if whoever
+gets hold of one app's database password must not get further: step 3 says why.
 
 Your Compose file needs a service called `postgres` with a health check, running **Postgres 17** with `wal_level=logical`, as Throw's
 combined example has. Back up the other apps before you start.
@@ -59,15 +60,23 @@ combined example has. Back up the other apps before you start.
 2. Add the lines of `deploy/shared/.env.example` to your `.env`, and fill them in. `COMPOSE_FILE` must name your Compose file first, and then
    Dial's. If you have other `backup.sh` and `update.sh` files, give Dial's another folder and set `DIAL_COMPOSE_DIR` to this one.
 3. Add Dial's database and user. The command needs `POSTGRES_PASSWORD`, the password of that Postgres's administrator, and `POSTGRES_USER`
-   when that is not `postgres`:
+   when that is not `postgres`. They come from `.env`, or put them in front of this one command:
 
    ```bash
    docker compose run --rm dial-database
    ```
 
-   It says whether `wal_level` is right and how many replication slots are left. Dial needs one. More slots means `max_replication_slots`
-   and `max_wal_senders` on Postgres's command line, and a restart. Running it again changes nothing. Dial's user owns its database and is no
-   superuser. A restore then loads a file with that user's rights, so [restore only files you trust](backups.md#restoring).
+   It says whether `wal_level` is right, how many replication slots are left, and whether Dial's user can connect to another app's database.
+   It cannot read tables there, but Electric's right to replicate lets whoever has its password follow the changes. Close each database it
+   names to all but its owner, as Throw's combined example does, after checking that nothing else connects to it with another user:
+
+   ```sql
+   REVOKE CONNECT ON DATABASE throw FROM PUBLIC;  -- its owner keeps the right to connect
+   ```
+
+   Dial needs one free slot. More slots means `max_replication_slots` and `max_wal_senders` on Postgres's command line, and a restart.
+   Running the command again changes nothing. Dial's user owns its database and is no superuser. A restore then loads a file with that
+   user's rights, so [restore only files you trust](backups.md#restoring).
 4. Start Dial, and only Dial:
 
    ```bash

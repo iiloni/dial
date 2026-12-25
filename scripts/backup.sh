@@ -25,16 +25,26 @@ Usage: backup.sh <command>
 USAGE
 }
 
+# Compose itself knows which files to use, from COMPOSE_FILE in .env or by their usual names.
+is_deployment() {
+    local file
+    for file in "$1"/{compose,docker-compose}.{yaml,yml} "$1/compose.dial.yaml"; do
+        [[ -f "$file" ]] && return 0
+    done
+    grep -qs '^COMPOSE_FILE=' "$1/.env"
+}
+
 compose_dir() {
-    local dir file
-    for dir in "${DIAL_COMPOSE_DIR:-}" "$script_dir" "$script_dir/.."; do
-        [[ -n "$dir" ]] || continue
-        for file in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
-            if [[ -f "$dir/$file" ]]; then
-                (cd "$dir" && pwd)
-                return 0
-            fi
-        done
+    local dir
+    if [[ -n "${DIAL_COMPOSE_DIR:-}" ]]; then
+        (cd "$DIAL_COMPOSE_DIR" && pwd)
+        return
+    fi
+    for dir in "$script_dir" "$script_dir/.."; do
+        if is_deployment "$dir"; then
+            (cd "$dir" && pwd)
+            return
+        fi
     done
     echo "No Compose file beside this script or above it. Set DIAL_COMPOSE_DIR." >&2
     return 1

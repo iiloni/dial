@@ -53,12 +53,16 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER:-postgres}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD, of the administrator of this Postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
       PGDATABASE: postgres
       DIAL_DATABASE_PASSWORD: ${DIAL_DATABASE_PASSWORD}
     entrypoint: ['bash', '-euc']
     command:
       - |
+        if [[ -z "$$PGPASSWORD" ]]; then
+          echo "Set POSTGRES_PASSWORD, the password of this Postgres's administrator." >&2
+          exit 1
+        fi
         psql -v ON_ERROR_STOP=1 --quiet --no-align --tuples-only <<'SQL'
         \getenv password DIAL_DATABASE_PASSWORD
         SELECT format('CREATE ROLE dial LOGIN CREATEDB REPLICATION PASSWORD %L', :'password')
@@ -69,6 +73,10 @@ services:
         SELECT 'wal_level is ' || current_setting('wal_level') || ' and has to be logical';
         SELECT count(*) || ' of ' || current_setting('max_replication_slots') || ' replication slots are used, and Dial needs one more'
           FROM pg_replication_slots;
+        SELECT format('Dial''s user can connect to %I too: see "Beside other apps" in docs/deployment.md', datname)
+          FROM pg_database
+          WHERE datname NOT IN ('dial', 'postgres') AND NOT datistemplate
+            AND has_database_privilege('dial', datname, 'CONNECT');
         SQL
     depends_on:
       postgres: { condition: service_healthy }

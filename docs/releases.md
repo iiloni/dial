@@ -63,7 +63,8 @@ or a key in a chat, an issue or a pull request.
    settings > Change visibility**. Until then a server has to sign in to pull it. Under **Manage Actions access** on the same page, the
    repository should be listed with the role Write.
 11. [ ] **Try it.** Set up a server with the image ([deployment.md](deployment.md)), and install the APK on a phone. The Update page of both
-    says `0.1.0-preview`.
+    says `0.1.0-preview`. On an iPhone, add Dial to the Home Screen, close it fully and open it, in light and in dark: it should open on
+    the page's color, with no white flash.
 12. [ ] **Try an update** with the second preview: update the server, open the app, and let it update itself.
 13. [ ] **Go stable** when it is good: **Actions > Promote release** with the preview's tag, such as `v0.1.0-preview`. The app of the
     stable channel installs beside the preview one, with its own data.

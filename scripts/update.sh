@@ -17,20 +17,25 @@ case "${1:-}" in
     *) echo "Usage: update.sh [--skip-backup]" >&2; exit 2 ;;
 esac
 
-compose_dir=""
-for dir in "${DIAL_COMPOSE_DIR:-}" "$script_dir" "$script_dir/.."; do
-    [[ -n "$dir" ]] || continue
-    for file in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
-        if [[ -z "$compose_dir" && -f "$dir/$file" ]]; then
-            compose_dir=$(cd "$dir" && pwd)
-        fi
+# Compose itself knows which files to use, from COMPOSE_FILE in .env or by their usual names.
+is_deployment() {
+    local file
+    for file in "$1"/{compose,docker-compose}.{yaml,yml} "$1/compose.dial.yaml"; do
+        [[ -f "$file" ]] && return 0
     done
+    grep -qs '^COMPOSE_FILE=' "$1/.env"
+}
+
+compose_dir=${DIAL_COMPOSE_DIR:-}
+for dir in "$script_dir" "$script_dir/.."; do
+    if [[ -z "$compose_dir" ]] && is_deployment "$dir"; then compose_dir=$dir; fi
 done
 if [[ -z "$compose_dir" ]]; then
     echo "No Compose file beside this script or above it. Set DIAL_COMPOSE_DIR." >&2
     exit 1
 fi
 cd "$compose_dir"
+compose_dir=$PWD
 
 # A deployment with other apps calls the service `dial` and says so once, in .env.
 if [[ -z "${DIAL_APP_SERVICE:-}" && -f .env ]]; then
@@ -40,20 +45,22 @@ app_service=${DIAL_APP_SERVICE:-app}
 export DIAL_COMPOSE_DIR=$compose_dir DIAL_APP_SERVICE=$app_service
 
 container=$(docker compose ps -a -q "$app_service")
+image=""
+if [[ -n "$container" ]]; then image=$(docker inspect --format '{{.Image}}' "$container"); fi
 if [[ -z "$container" ]]; then
-    echo "Dial has not run here yet, so there is nothing to back up."
+    echo "Dial has no container here, so this makes no backup. If there is data from before, the new"
+    echo "version backs it up itself, unless DIAL_UPDATE_BACKUPS is false."
 elif $skip_backup; then
     echo "Skipping the backup."
 else
-    # Made by the version that wrote the data. If it fails the update stops here, with Dial
-    # still running as it was.
+    # Made by the version that wrote the data, also when that is stopped and .env names the next
+    # one already. If it fails the update stops here, with Dial still as it was.
     echo "Backing up the database..."
-    "$script_dir/backup.sh" create --kind update
+    DIAL_IMAGE=$image "$script_dir/backup.sh" create --kind update
 fi
 previous=""
-if [[ -n "$container" ]]; then
-    previous=$(docker image inspect --format '{{join .RepoDigests " "}}' \
-        "$(docker inspect --format '{{.Image}}' "$container")" 2>/dev/null | cut -d ' ' -f 1) || true
+if [[ -n "$image" ]]; then
+    previous=$(docker image inspect --format '{{join .RepoDigests " "}}' "$image" 2>/dev/null | cut -d ' ' -f 1) || true
 fi
 
 echo "Pulling the image..."
