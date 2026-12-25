@@ -23,8 +23,8 @@ update it in the same change rather than working around it.
 | `dial-brand` | The owner's brand package. Never edited by hand. |
 | `docs` | `spec.md` (the product), `data-model.md` (fields, who sets them, write rules), `algorithms.md` (the calculations, with examples), `branding.md`, `decisions/` (short decision records), `rules/` (rules for one area) and `code/` (where each feature's code is). |
 
-V1 is being built. Better Auth, sync (TanStack DB, the shape proxy, the outbox), shadcn/ui and the Android
-project are not here yet: each comes with the task that needs it, which then adds its commands below.
+V1 is being built. Sync (TanStack DB, the shape proxy, the outbox) and the Android project are not here yet:
+each comes with the task that needs it, which then adds its commands below. So does each shadcn/ui part.
 
 ## Rules for one area
 
@@ -37,6 +37,7 @@ A change that brings in the first code of an area adds its rules file and row he
 | Artwork, accent colors | `dial-brand` | `branding.md` | |
 | Web interface | `apps/web/src` | `web-ui.md` | |
 | Server, database | `apps/server` | `server.md` | |
+| Accounts, the hidden bar | sign-in, users, invites and accounts in `apps/server` and `apps/web` | `accounts.md` | `accounts.md` |
 | Shared code, the engine | `packages/shared` | `engine.md` | `engine.md` |
 | E2E tests | `e2e`, `playwright.config.ts` | `e2e.md` | |
 | Packages, dependencies | `package.json`, lockfile | `packages.md` | |

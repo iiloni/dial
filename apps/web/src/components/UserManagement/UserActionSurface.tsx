@@ -150,19 +150,12 @@ export function UserActionSurface({
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              className="rounded-full"
-              disabled={busy}
-              onClick={close}
-            >
+            <Button type="button" variant="ghost" disabled={busy} onClick={close}>
               Cancel
             </Button>
             <Button
               type="button"
               variant={copy?.destructive ? 'destructive' : 'default'}
-              className="rounded-full"
               disabled={busy}
               onClick={() => void confirm()}
             >
@@ -219,15 +212,10 @@ function TemporaryPassword({
         onFocus={(event) => event.target.select()}
       />
       <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          className="rounded-full"
-          onClick={() => void copy()}
-        >
+        <Button type="button" variant="secondary" onClick={() => void copy()}>
           <Copy aria-hidden /> {copied ? 'Copied' : 'Copy password'}
         </Button>
-        <Button type="button" className="rounded-full" onClick={onDone}>
+        <Button type="button" onClick={onDone}>
           Done
         </Button>
       </div>

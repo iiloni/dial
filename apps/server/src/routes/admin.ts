@@ -81,8 +81,7 @@ export const adminRoutes = new Hono<AppEnv>()
   .post('/users/:id/reset-password', idParam, async (c) => {
     const actorId = c.get('user')!.id;
     const { id } = c.req.valid('param');
-    if (id === actorId)
-      return c.json({ error: 'Change your own password in Account settings' }, 409);
+    if (id === actorId) return c.json({ error: "You can't reset your own password here" }, 409);
     const temporaryPassword = randomBytes(18).toString('base64url');
     const password = await (await auth.$context).password.hash(temporaryPassword);
     const result = await db.transaction(async (tx) => {

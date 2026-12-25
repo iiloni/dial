@@ -305,19 +305,14 @@ function CreateInvite({
           />
           <div className="flex flex-wrap justify-end gap-2">
             {share && (
-              <Button type="button" variant="secondary" className="rounded-full" onClick={share}>
+              <Button type="button" variant="secondary" onClick={share}>
                 <Share2 aria-hidden /> Share
               </Button>
             )}
-            <Button
-              type="button"
-              variant="secondary"
-              className="rounded-full"
-              onClick={() => void copy()}
-            >
+            <Button type="button" variant="secondary" onClick={() => void copy()}>
               <Copy aria-hidden /> {copied ? 'Copied' : 'Copy link'}
             </Button>
-            <Button type="button" className="rounded-full" onClick={onClose}>
+            <Button type="button" onClick={onClose}>
               Done
             </Button>
           </div>
@@ -343,16 +338,10 @@ function CreateInvite({
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              className="rounded-full"
-              disabled={busy}
-              onClick={close}
-            >
+            <Button type="button" variant="ghost" disabled={busy} onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" className="rounded-full" disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy ? 'Creating…' : 'Create invite'}
             </Button>
           </div>

@@ -16,8 +16,16 @@ follows, read [AGENTS.md](AGENTS.md); for where each feature's code is,
 ./scripts/dev.sh up
 ```
 
-This builds and starts a stack for this checkout and prints its URL. Hot reload is on. Until there
-are accounts, the page only shows Dial's name and whether it reaches the server.
+This builds and starts a stack for this checkout and prints its URL. Hot reload is on. The
+stack comes with two accounts:
+
+| Email | Password | |
+| --- | --- | --- |
+| `admin@example.com` | `adminadmin` | The admin, who can manage users and invites |
+| `user@example.com` | `userpassword` | An account in another time zone |
+
+The sign-in page fills in the first one in development. After signing in, the start page is a placeholder
+until the app has its shell.
 
 Each Git worktree gets its own stack with its own database and port, so several branches can
 run side by side. See [WORKTREES.md](WORKTREES.md).
