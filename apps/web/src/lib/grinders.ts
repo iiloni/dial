@@ -26,8 +26,8 @@ export function useGrinders() {
   return { grinders: data, isLoading };
 }
 
-/** The Burr & Zero Logs of every grinder, for `burrHistory`, which takes its own from them. */
-export function useBurrHistories() {
+/** The Burr & Zero Log of every grinder, for what reads the grinds of many brews. */
+export function useBurrZeroLog() {
   const { data, isLoading } = useLiveQuery((q) => q.from({ event: burrZeroEvents }));
   return { events: data, isLoading };
 }

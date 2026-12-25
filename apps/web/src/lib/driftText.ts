@@ -1,7 +1,7 @@
 import type { Bag, BurrZeroEvent, Grinder } from '@dial/shared';
 import { driftOf, type TrendLine } from '@dial/shared/engine/trend';
 import { TASTE_LABELS } from '@/components/TasteMark/TasteMark';
-import { grindText, recipeText } from './brewText';
+import { recipeText, settingText } from './brewText';
 import { dateText, daysText, instantText, plural } from './cellarText';
 import type { DriftView, EventMark, LeftOut, Mark } from './driftView';
 
@@ -49,7 +49,7 @@ export function trendTexts(
     const said =
       drift.way === null
         ? 'Stays about the same as the beans age'
-        : `About ${grindText(drift.amount)} ${drift.way} every ${drift.days === 1 ? 'day' : `${drift.days} days`}`;
+        : `About ${settingText(drift.amount)} ${drift.way} every ${drift.days === 1 ? 'day' : `${drift.days} days`}`;
     const name = lineText(line, lines, swaps, dates);
     return [name ? `${name}: ${lower(said)}` : said];
   });
@@ -71,10 +71,15 @@ export function lineText(
 
 /** "4.1 (logged as 4.3)". */
 export const readingText = ({ raw, adjusted }: Pick<Mark, 'raw' | 'adjusted'>) =>
-  raw === adjusted ? grindText(adjusted) : `${grindText(adjusted)} (logged as ${grindText(raw)})`;
+  raw === adjusted
+    ? settingText(adjusted)
+    : `${settingText(adjusted)} (logged as ${settingText(raw)})`;
 
 export const tasteText = ({ brew }: Mark) =>
   brew.tasteBucket ? TASTE_LABELS[brew.tasteBucket] : 'Not tasted';
+
+/** Its recipe without the grind, which `readingText` says. */
+export const markRecipe = ({ brew }: Mark) => recipeText({ ...brew, grindSetting: null });
 
 /** The rest of what is known of a mark, a line each. `burrs` only where there are several. */
 export function markLines(
@@ -84,7 +89,7 @@ export function markLines(
 ) {
   const { brew, age } = mark;
   return [
-    recipeText(brew),
+    markRecipe(mark),
     `${instantText(brew.brewedAt, zone, today)} · ${daysText(age)}`,
     [bag, burrs, brew.slowFed && 'Slow-fed', brew.groundFrozen && 'Ground from frozen']
       .filter(Boolean)

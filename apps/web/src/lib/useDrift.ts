@@ -3,7 +3,7 @@ import { useBags, useFreezeIntervals } from './bags';
 import { useBrews } from './brews';
 import { useCoffees } from './coffees';
 import { type DriftChoice, driftMarks, driftSubject, driftView } from './driftView';
-import { useBurrHistories, useGrinders } from './grinders';
+import { useBurrZeroLog, useGrinders } from './grinders';
 import { useAwaitingSync } from './syncStatus';
 import { useBarZone } from './useCellar';
 
@@ -20,7 +20,7 @@ export function useDrift(choice: DriftChoice) {
     () => driftSubject({ brews, bags, coffees, grinders }, { coffeeId, grinderId, archetype }),
     [brews, bags, coffees, grinders, coffeeId, grinderId, archetype],
   );
-  const { events, isLoading: eventsLoading } = useBurrHistories();
+  const { events, isLoading: eventsLoading } = useBurrZeroLog();
   const marks = useMemo(
     () => (subject ? driftMarks(subject, events, freezeIntervals, zone) : null),
     [subject, events, freezeIntervals, zone],

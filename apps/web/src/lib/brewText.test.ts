@@ -1,39 +1,46 @@
 import type { BrewLog } from '@dial/shared';
-import { expect, it } from 'vitest';
-import { recipeText, secondsText } from './brewText';
+import { describe, expect, it } from 'vitest';
+import { durationText, recipeText } from './brewText';
 
-const brew = (changes: Partial<BrewLog>) =>
+const shot = (values: Partial<BrewLog> = {}) =>
   ({
     archetype: 'espresso',
     doseGrams: 18,
-    yieldGrams: null,
+    yieldGrams: 36,
     waterWeightGrams: null,
     iceWeightGrams: null,
-    brewTimeSeconds: null,
+    grindSetting: 4.3,
+    brewTimeSeconds: 29,
     steepTimeSeconds: null,
-    ...changes,
+    ...values,
   }) as BrewLog;
 
-it('writes a time as it is timed', () => {
-  expect([28, 59.5, 60, 165, 7199, 57_600].map(secondsText)).toEqual([
-    '28 s',
-    '59.5 s',
-    '1:00',
-    '2:45',
-    '119:59',
-    '16 h',
-  ]);
+it.each([
+  [29.4, '29 s'],
+  [59.6, '1:00'],
+  [190, '3:10'],
+  [7199, '119:59'],
+  [57_600, '16 h'],
+])('says %d seconds as %s', (seconds, said) => {
+  expect(durationText(seconds)).toBe(said);
 });
 
-it('writes a shot by its yield and the rest by their water', () => {
-  expect(recipeText(brew({}))).toBe('18 g');
-  expect(recipeText(brew({ yieldGrams: 36, brewTimeSeconds: 28 }))).toBe('18 g → 36 g · 28 s');
-  const iced = { archetype: 'pour_over', waterWeightGrams: 180, iceWeightGrams: 120 } as const;
-  expect(recipeText(brew({ ...iced, yieldGrams: 262, brewTimeSeconds: 155 }))).toBe(
-    '18 g · 180 g water · 120 g ice · 2:35',
-  );
-  const steeped = { archetype: 'immersion', waterWeightGrams: 220 } as const;
-  expect(recipeText(brew({ ...steeped, steepTimeSeconds: 120, brewTimeSeconds: 150 }))).toBe(
-    '18 g · 220 g water · 2:00',
-  );
+describe('a recipe', () => {
+  const pour = { archetype: 'pour_over', yieldGrams: null, waterWeightGrams: 240 } as const;
+  it.each([
+    ['18 g → 36 g · 4.3 · 29 s', shot()],
+    ['18 g · 4.3', shot({ yieldGrams: null, brewTimeSeconds: null })],
+    ['18 g → 240 g · 4.3 · 3:10', shot({ ...pour, brewTimeSeconds: 190 })],
+    [
+      '18 g → 160 g + 80 g ice · 4.3 · 29 s',
+      shot({ ...pour, waterWeightGrams: 160, iceWeightGrams: 80 }),
+    ],
+    ['18 g → 80 g ice · 4.3 · 29 s', shot({ ...pour, waterWeightGrams: null, iceWeightGrams: 80 })],
+    [
+      '18 g → 240 g · 16 h',
+      shot({ ...pour, archetype: 'immersion', grindSetting: null, steepTimeSeconds: 57_600 }),
+    ],
+  ])('is %s', (said, brew) => {
+    expect(recipeText(brew)).toBe(said);
+  });
 });

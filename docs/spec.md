@@ -287,7 +287,7 @@ Three tabs: **Caffeine**, **History** and, in Streamlined, **Drift**.
 
 - **Today:** the total against the limit as a bar, with what remains or "40 mg over". The bar has a text label and never relies on its color.
 - **The curve:** active caffeine from midnight until after bedtime, with now, bedtime and the cutoff marked. The part ahead is dashed. Beside it: "148 mg active now · 52 mg
-  at 10:30 PM". A table for screen readers has the same values by the hour.
+  at 10:30 PM". A table for screen readers has the same values by the hour. Below it: "Estimates with a half-life of 5 h, not medical advice."
 - **The timeline:** the day's brews and outside drinks together, newest first, with earlier days below. A brew's servings can be changed here, and an outside drink edited or
   deleted, with Undo.
 - **Quick-add:** the presets, one tap each, logged now, with Undo. Holding one, or More, sets the time or servings. Custom takes a label and an amount.

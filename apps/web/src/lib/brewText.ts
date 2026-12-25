@@ -1,46 +1,61 @@
-import type { Archetype, BrewLog } from '@dial/shared';
+import type { BrewLog } from '@dial/shared';
 import { roundTo } from '@dial/shared/engine/rounding';
 import { gramsText } from './cellarText';
 
-/** The words and numbers of a brew, the same wherever one shows. */
+/** A brew's recipe in words and numbers, the same wherever one is summed up. */
 
-export const ARCHETYPE_NAMES: Record<Archetype, string> = {
-  espresso: 'Espresso',
-  pour_over: 'Pour-over',
-  immersion: 'Immersion',
-  stovetop: 'Stovetop',
-  custom: 'Custom',
-};
+const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, useGrouping: false });
+/** A grind setting: "4.3", as finely as the grinder reads. */
+export const settingText = (setting: number) => number.format(setting);
 
-const grind = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-/** A grind as its dial reads: "4.3", "24". */
-export const grindText = (setting: number) => grind.format(setting);
+const pad = (value: number) => String(value).padStart(2, '0');
 
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-const two = (value: number) => String(value).padStart(2, '0');
-
-/** "28 s", "2:45" from a minute on, and "16 h" from two hours on. */
-export function secondsText(seconds: number) {
-  if (seconds < 60) return `${number.format(seconds)} s`;
-  if (seconds >= 7200) return `${number.format(seconds / 3600)} h`;
+/** "29 s", "3:10", and "16 h" from two hours on. */
+export function durationText(seconds: number) {
+  if (seconds >= 7200) return `${number.format(roundTo(seconds / 3600, 1))} h`;
   const whole = roundTo(seconds, 0);
-  return `${Math.floor(whole / 60)}:${two(whole % 60)}`;
+  return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)}:${pad(whole % 60)}`;
 }
 
-/** What went in, what came out and how long it took: "18 g → 36 g · 28 s". */
-export function recipeText(brew: BrewLog) {
-  const { doseGrams, yieldGrams, waterWeightGrams, iceWeightGrams } = brew;
-  const time = brew.archetype === 'immersion' ? brew.steepTimeSeconds : null;
-  const seconds = time ?? brew.brewTimeSeconds ?? brew.steepTimeSeconds;
-  const isShot = brew.archetype === 'espresso' || waterWeightGrams === null;
+type Recipe = Pick<
+  BrewLog,
+  | 'archetype'
+  | 'doseGrams'
+  | 'yieldGrams'
+  | 'waterWeightGrams'
+  | 'iceWeightGrams'
+  | 'grindSetting'
+  | 'brewTimeSeconds'
+  | 'steepTimeSeconds'
+>;
+
+/** What a recipe pours: the yield of an espresso, and the water of anything else. */
+function poured(brew: Recipe) {
+  const { yieldGrams, waterWeightGrams, iceWeightGrams } = brew;
+  if (brew.archetype === 'espresso') return yieldGrams === null ? null : gramsText(yieldGrams);
+  const water = waterWeightGrams ?? (brew.archetype === 'custom' ? yieldGrams : null);
+  const parts = [
+    water === null ? null : gramsText(water),
+    iceWeightGrams ? `${gramsText(iceWeightGrams)} ice` : null,
+  ].filter((part) => part !== null);
+  return parts.length === 0 ? null : parts.join(' + ');
+}
+
+/** The time that matters to it: how long an immersion steeped, and the whole time of the rest. */
+const timeOf = ({ archetype, brewTimeSeconds, steepTimeSeconds }: Recipe) =>
+  archetype === 'immersion'
+    ? (steepTimeSeconds ?? brewTimeSeconds)
+    : (brewTimeSeconds ?? steepTimeSeconds);
+
+/** "18 g → 36 g · 4.3 · 29 s", without what was not noted. */
+export function recipeText(brew: Recipe) {
+  const cup = poured(brew);
+  const time = timeOf(brew);
   return [
-    isShot && yieldGrams !== null
-      ? `${gramsText(doseGrams)} → ${gramsText(yieldGrams)}`
-      : gramsText(doseGrams),
-    !isShot && `${gramsText(waterWeightGrams)} water`,
-    !isShot && iceWeightGrams && `${gramsText(iceWeightGrams)} ice`,
-    seconds !== null && secondsText(seconds),
+    cup === null ? gramsText(brew.doseGrams) : `${gramsText(brew.doseGrams)} → ${cup}`,
+    brew.grindSetting === null ? null : settingText(brew.grindSetting),
+    time === null ? null : durationText(time),
   ]
-    .filter(Boolean)
+    .filter((part) => part !== null)
     .join(' · ');
 }

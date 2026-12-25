@@ -1,4 +1,5 @@
-import { Activity, NotebookPen } from 'lucide-react';
+import { NotebookPen } from 'lucide-react';
+import { Caffeine } from '@/components/Caffeine/Caffeine';
 import { Drift } from '@/components/Drift/Drift';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { Page } from '@/components/Page/Page';
@@ -17,11 +18,7 @@ export default function InsightsPage() {
         value={view}
         onChange={setView}
         tabs={[
-          {
-            value: 'caffeine',
-            label: 'Caffeine',
-            panel: <EmptyState icon={Activity} title="Nothing yet today" />,
-          },
+          { value: 'caffeine', label: 'Caffeine', panel: <Caffeine /> },
           {
             value: 'history',
             label: 'History',

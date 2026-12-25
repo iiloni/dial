@@ -16,7 +16,7 @@ Start in `lib/driftView.ts`. It is pure, and works in three steps so that turnin
 | --- | --- |
 | `lib/useDrift.ts` | The three steps over the synced rows |
 | `lib/driftChoice.ts` | What is picked, in a store: it outlives a look at another tab, and not a reload. `useOpenDrift()` opens the chart on a coffee from anywhere |
-| `lib/driftText.ts`, `lib/brewText.ts` | The chart in words, and a brew's grind, recipe and time in words for any page |
+| `lib/driftText.ts` | The chart in words. A brew's recipe comes from `lib/brewText.ts` |
 | `components/Drift` | The tab: the coffee picker, the filters, the bags, the legend and what an empty chart says. `DriftLink` is the row in a coffee's view |
 | `components/DriftChart` | The chart. `chartLayout.ts` places the axes, with finer at the top, and `readings.ts` the marks, and finds those near a point |
 

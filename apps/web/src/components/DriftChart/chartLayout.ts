@@ -1,6 +1,6 @@
 import type { Grinder } from '@dial/shared';
 import type { AxisTick, Plot } from '@/components/Chart/Chart';
-import { grindText } from '@/lib/brewText';
+import { settingText } from '@/lib/brewText';
 import { linearScale, niceTicks, type Scale } from '@/lib/chartScale';
 import type { DriftView } from '@/lib/driftView';
 
@@ -45,7 +45,7 @@ export function chartLayout(
   const values = niceTicks(...range, height < rem * 14 ? 3 : 5).filter(
     (value) => value >= range[0] && value <= range[1],
   );
-  const labels = values.map(grindText);
+  const labels = values.map(settingText);
 
   const plot: Plot = {
     left: Math.max(...labels.map(({ length }) => length)) * charWidth + 10,
@@ -64,7 +64,7 @@ export function chartLayout(
     y,
     xTicks: niceTicks(fromAge, toAge, days)
       .filter((day) => day >= fromAge && day <= toAge)
-      .map((day) => ({ at: x(day), label: grindText(day) })),
+      .map((day) => ({ at: x(day), label: settingText(day) })),
     yTicks: values.map((value, index) => ({ at: y(value), label: labels[index] ?? '' })),
   };
 }

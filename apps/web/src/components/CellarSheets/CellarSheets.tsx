@@ -1,40 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { EditBagSheet } from '@/components/BagForm/EditBagSheet';
 import { NewBagSheet } from '@/components/BagForm/NewBagSheet';
 import { EditCoffeeSheet } from '@/components/CoffeeForm/EditCoffeeSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
+import { EachOpening } from '@/components/EachOpening/EachOpening';
 import { finishNow, removeBag, removeCoffee } from '@/lib/bagActions';
 import { type CellarSheet, cellarSheet, closeCellarSheet } from '@/lib/cellarSheets';
 import { beansText, gramsText } from '@/lib/cellarText';
 import { useCellar } from '@/lib/useCellar';
 import { AdjustSheet, FreezeSheet, PortionSheet, ThawSheet } from './WeightSheets';
 
-/** Longer than any sheet takes to slide away. */
-const GONE_MS = 1000;
-
 /**
  * Shows what `openCellarSheet` asks for, over any page. The shell renders it once, so a fold or
  * another page under it keeps what is typed.
  */
 export function CellarSheets() {
-  const sheet = cellarSheet.use();
-  // The last one stays drawn while it slides away. Each opening starts afresh.
-  const [held, setHeld] = useState<{ sheet: CellarSheet; opening: number } | null>(null);
-  if (sheet && sheet !== held?.sheet) setHeld({ sheet, opening: (held?.opening ?? 0) + 1 });
-  useEffect(() => {
-    if (sheet) return;
-    const timer = window.setTimeout(() => setHeld(null), GONE_MS);
-    return () => window.clearTimeout(timer);
-  }, [sheet]);
-  return held && <Held key={held.opening} sheet={held.sheet} wanted={sheet === held.sheet} />;
+  return (
+    <EachOpening sheet={cellarSheet.use()}>
+      {(sheet, open) => <Shown sheet={sheet} open={open} />}
+    </EachOpening>
+  );
 }
 
-function Held({ sheet, wanted }: { sheet: CellarSheet; wanted: boolean }) {
-  // It has to be there before it opens, to slide in.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+function Shown({ sheet, open }: { sheet: CellarSheet; open: boolean }) {
   const { bags, coffees, isLoading } = useCellar();
-  const open = ready && wanted;
 
   const facts =
     sheet.kind === 'thaw' || sheet.kind === 'editPortion'
@@ -42,7 +31,7 @@ function Held({ sheet, wanted }: { sheet: CellarSheet; wanted: boolean }) {
       : sheet.kind !== 'newBag' && bags.find(({ bag }) => bag.id === sheet.id);
   const coffee = 'id' in sheet ? coffees.find(({ id }) => id === sheet.id) : undefined;
   // Another device deleted what it is about.
-  const gone = wanted && !isLoading && sheet.kind !== 'newBag' && !facts && !coffee;
+  const gone = open && !isLoading && sheet.kind !== 'newBag' && !facts && !coffee;
   useEffect(() => {
     if (gone) closeCellarSheet();
   }, [gone]);

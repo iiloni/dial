@@ -11,7 +11,6 @@ import {
 } from 'react';
 import { CHART_TEXT, ChartFrame, ChartTable, XAxis, YAxis } from '@/components/Chart/Chart';
 import { TasteMark, tasteGlyph } from '@/components/TasteMark/TasteMark';
-import { recipeText } from '@/lib/brewText';
 import { daysText, instantText } from '@/lib/cellarText';
 import {
   baselineText,
@@ -19,6 +18,7 @@ import {
   eventLines,
   eventText,
   markLines,
+  markRecipe,
   readingText,
   tasteText,
 } from '@/lib/driftText';
@@ -79,7 +79,7 @@ export function DriftChart({ view, grinder, swaps, bagNames, label, dates }: Dri
                 cells: [
                   readingText(mark),
                   tasteText(mark),
-                  recipeText(mark.brew),
+                  markRecipe(mark),
                   instantText(mark.brew.brewedAt, dates.zone, dates.today),
                   markLines(mark, madeWith(mark), dates).at(-1),
                 ],
