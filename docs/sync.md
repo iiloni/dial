@@ -132,8 +132,7 @@ time. `WebUpdatePrompt` offers it, and reloads only once every change is stored 
 (`prepareToLeavePage`).
 
 The service worker (`src/sw.ts`) caches the app's files, never an answer of the API. A file over 2 MB fails the
-build (`vite.config.ts`): split it. Requests to `/api` go past the worker (`addRoutes`): in Chromium, one that reaches the
-old worker while a new build takes over starts it again, and the page stays on the old build.
+build (`vite.config.ts`): split it.
 
 ## Add a collection
 
@@ -221,6 +220,11 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   without it. While the server answers, it takes those collections from there and saves none of them. Offline
   it opens without rows, and shows them if the database answers after all, a moment before the changes that
   the server has taken. A database that is only slow is waited for.
+- **"Reload to update" can fail in Chromium** with "The app update took too long. Try again.", and the page stays on
+  the old build. Nothing is lost. The production smoke test hit it in 2 of 41 full runs, and in 12 of 12 with a page
+  made to send a request every 2 milliseconds. To let the new service worker take over, Chromium stops the old one. A request
+  of the page that arrives in those few milliseconds starts the old one again, and the new one stays `installed`.
+  Asking it again while requests go on does not help, nor does waiting without any. A fix follows.
 - An edit whose answer was lost is sent again and counts as arriving then: it wins over one another device made
   in between.
 - A page that is killed after the server took a change, but before it could note that down, sends it again.
