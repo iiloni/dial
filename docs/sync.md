@@ -69,8 +69,8 @@ device saves its place in the log with the rows, so no clock is needed:
 - When it cannot be told, the server's rows stand: in another log, without a saved place, or 30 seconds
   (`GIVE_UP_MS`) after a stream caught up without bringing the transaction.
 
-A write whose first request is taken before a later one fails is split. What was taken is kept as above, so a
-retry sends only the rest, and a refusal of the rest does not undo it.
+A write whose first request is taken before a later one fails is split, in one IndexedDB transaction. What was
+taken is kept as above, so a retry sends only the rest, and a refusal of the rest does not undo it.
 
 **Older changes under newer ones.** A queued change is the whole row it was made on. One made before the page
 had read an older change to another field would hide that one, so once the older ones are read,
