@@ -53,7 +53,7 @@ row has no `asked`.
 ### The Beans tab, bags and coffees
 
 Start in `components/Beans/Beans.tsx` for the list and `components/CellarSheets/CellarSheets.tsx` for everything that is filled in or
-asked. The gear has no screens yet.
+asked.
 
 | File | Has |
 | --- | --- |
@@ -78,5 +78,26 @@ A bag with brews can't be deleted, and `BagView` says so (`hasBrews`). What else
 | --- | --- |
 | A bag's brews, and its real cost per cup (`docs/algorithms.md`) | `BagView`, after `Portions` and in the rows of Details |
 
-`e2e/cellar.spec.ts` adds and uses a bag offline as someone would, and `cellar.test.ts` covers what each operation sends and predicts, and `e2e/cellar-sync.spec.ts` that the server agrees: offline, with
+### The Gear tab, grinders, their log and brewers
+
+Start in `components/Gear/Gear.tsx` for the lists, and `components/GearSheets/GearSheets.tsx` for the forms and questions, which
+`CellarSheets` draws for the kinds of `GearSheet`. `openCellarSheet({ kind: 'newGrinder' })` and `'newBrewer'` work from any page.
+
+| File | Has |
+| --- | --- |
+| `lib/gearText.ts` | The names of archetypes and log entries, and `settingText`, which writes every grind setting with its step's decimals |
+| `lib/gearView.ts` | The order of the lists, and which one is the default where there is another to pick |
+| `lib/gearActions.ts` | What one tap does, with its toast and Undo: add, archive, make the default, log, take out of the log. `removeGear` never deletes what has brews |
+| `lib/logPreview.ts` | What an entry that is not saved yet does: how the last brew it moves then reads, and which brews a swap takes. It uses the engine's `burrHistory` |
+| `lib/brews.ts` | `useBrewsWith('grinderId', id)`: the brews made with a grinder or a brewer |
+| `components/GrinderForm`, `components/BrewerForm` | The forms, each with its `…Draft.ts`. `commonBrewers.ts` has the brewers to start from |
+| `components/BurrLog` | The log in a grinder's view, and `LogSheet`, one form for both types and for correcting an entry |
+| `components/GrinderView`, `components/BrewerView`, `components/GearActions` | The open views, and what they share |
+
+- **A log entry is made on the day it is logged at this very moment**, so that the brews of that morning come before it.
+- **Undoing the removal of an entry adds it again** under a new id. Nothing refers to an entry, so nothing notices.
+- **Guided hides** the log, the feeding and Custom among the new brewers. An entry logged before still counts, and an edit in Guided
+  keeps the feeding.
+
+`e2e/cellar.spec.ts` and `e2e/gear.spec.ts` add and use a bag and gear offline as someone would, and `cellar.test.ts` covers what each operation sends and predicts, and `e2e/cellar-sync.spec.ts` that the server agrees: offline, with
 lost answers, and from two devices.

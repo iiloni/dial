@@ -46,6 +46,15 @@ export function useBurrZeroEvents(grinderId: string) {
   return { events: data, isLoading };
 }
 
+/** One entry of any grinder's log. Undefined when there is none, or none yet while it is loading. */
+export function useLogEntry(id: string) {
+  const { data, isLoading } = useLiveQuery(
+    (q) => q.from({ event: burrZeroEvents }).where(({ event }) => eq(event.id, id)),
+    [id],
+  );
+  return { entry: data[0], isLoading };
+}
+
 /** The server takes the mark from the others when a grinder becomes the default. */
 function clearOtherDefaults(id: string) {
   for (const other of [...grinders.values()])

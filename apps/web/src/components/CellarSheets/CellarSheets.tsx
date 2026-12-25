@@ -4,8 +4,9 @@ import { NewBagSheet } from '@/components/BagForm/NewBagSheet';
 import { EditCoffeeSheet } from '@/components/CoffeeForm/EditCoffeeSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { EachOpening } from '@/components/EachOpening/EachOpening';
+import { GearSheets } from '@/components/GearSheets/GearSheets';
 import { finishNow, removeBag, removeCoffee } from '@/lib/bagActions';
-import { type CellarSheet, cellarSheet, closeCellarSheet } from '@/lib/cellarSheets';
+import { type BeanSheet, cellarSheet, closeCellarSheet, isGearSheet } from '@/lib/cellarSheets';
 import { beansText, gramsText } from '@/lib/cellarText';
 import { useCellar } from '@/lib/useCellar';
 import { AdjustSheet, FreezeSheet, PortionSheet, ThawSheet } from './WeightSheets';
@@ -17,12 +18,18 @@ import { AdjustSheet, FreezeSheet, PortionSheet, ThawSheet } from './WeightSheet
 export function CellarSheets() {
   return (
     <EachOpening sheet={cellarSheet.use()}>
-      {(sheet, open) => <Shown sheet={sheet} open={open} />}
+      {(sheet, open) =>
+        isGearSheet(sheet) ? (
+          <GearSheets sheet={sheet} open={open} />
+        ) : (
+          <Shown sheet={sheet} open={open} />
+        )
+      }
     </EachOpening>
   );
 }
 
-function Shown({ sheet, open }: { sheet: CellarSheet; open: boolean }) {
+function Shown({ sheet, open }: { sheet: BeanSheet; open: boolean }) {
   const { bags, coffees, isLoading } = useCellar();
 
   const facts =

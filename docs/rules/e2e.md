@@ -20,3 +20,5 @@ paths:
   (`playwright.config.ts`). A test that passes on its rerun is reported as flaky, which fails CI.
 - `shard` in `ci.yml` splits each browser project over runners. Add one when a project takes
   much over ten minutes.
+- To check that a page is in reach at every size, use `testEverySize` (`e2e/sizes.ts`). It splits
+  the sizes over tests that run side by side, so that none comes near its time limit.

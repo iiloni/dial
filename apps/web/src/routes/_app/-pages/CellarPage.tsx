@@ -1,6 +1,5 @@
-import { CupSoda, Settings2 } from 'lucide-react';
 import { Beans } from '@/components/Beans/Beans';
-import { EmptyState } from '@/components/EmptyState/EmptyState';
+import { Gear } from '@/components/Gear/Gear';
 import { Page } from '@/components/Page/Page';
 import { PageTabs } from '@/components/PageTabs/PageTabs';
 import { usePageView } from '@/lib/pageView';
@@ -20,14 +19,5 @@ export default function CellarPage() {
         ]}
       />
     </Page>
-  );
-}
-
-function Gear() {
-  return (
-    <div className="grid gap-x-6 pb-4 side:grid-cols-2">
-      <EmptyState icon={Settings2} title="No grinders yet" />
-      <EmptyState icon={CupSoda} title="No brewers yet" />
-    </div>
   );
 }
