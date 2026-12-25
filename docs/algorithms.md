@@ -26,7 +26,8 @@ plus the local time of day as a fraction. 08:00 on 2026-12-16 is that date's num
 day number, which is its midnight.
 
 Ages are differences between these numbers, so a change to or from daylight saving time never moves an age by an
-hour, and the whole part of an unfrozen age is always the difference between the two dates.
+hour, and the whole part of an unfrozen age is always the difference between the two dates. In the one hour a year that the
+clocks repeat, local time goes back, and an age with it, by up to an hour.
 
 - Roasted 2026-10-25, at 2026-11-08 00:30 (clocks went back in between): 14.0208.
 - Roasted 2026-03-01, at 2026-03-15 00:30: 14.0208.
@@ -52,7 +53,9 @@ is null for a bag without a `roastDate`.
 All beans of a bag share a roast date, so the lots differ only in `F`:
 
 1. Every portion has a start `s = max(roast, frozenAt)` and, once thawed, an end `e = max(s, thawedAt)`, as day
-   numbers. Everything is looked at as of `T = max(roast, at)`, and what happened after `T` is ignored.
+   numbers. Everything is looked at as of `T = max(roast, at)`, and what happened after `T` is ignored. Which of two events
+   came first is always read from their instants, not their day numbers, which go back in the hour that repeats. `F` is at
+   most `elapsed`.
 2. A **portion** had the counter's `F` when it was frozen, and gains a day per day since:
    `F(portion, t) = F(counter, s) + (min(t, e) − s)`. Before `s` it is the counter's.
 3. The **counter** starts at 0. A thawed portion mixes into it by weight. In the order of `e`, then `id`, for every
@@ -63,7 +66,8 @@ A `lot` that names no portion of the bag is the counter.
 
 Freezing part of a bag therefore changes nothing for the counter; thawing it does. Freezing and thawing the whole
 bag has a `thawShare` of 1, so the counter takes over the portion's age. Overlapping portions are separate beans and
-are never added together.
+are never added together. An age never falls as time passes, except the counter's at the moment a portion that is
+younger is mixed in.
 
 **Example A: the whole bag.** Roasted 2026-11-01. All of it frozen 2026-11-11 00:00 and thawed 2026-12-11 00:00
 (`thawShare` 1).
@@ -93,12 +97,13 @@ F = 20 + 0.5 × (30 − 20) = 25, not 50, and the age is 40 − 0.92 × 25 = **1
 **Which age is shown.** A bag shows its counter's age. A bag whose `status` is `frozen` shows that of its open portion
 with beans in it that has the earliest `frozenAt`, then `id`. A brew's age is that of
 [its source](data-model.md#which-balance-a-brew-takes-from) at `brewedAt`: for a `groundFrozen` brew with a portion,
-the portion's, also when that has been thawed since. Badges show the age rounded down to whole days, details with 1
+the portion's, also when that has been thawed since. If it had been thawed by `brewedAt`, its beans were on the counter, and
+the brew's age is the counter's. Badges show `fix6(age)` rounded down to whole days, details with 1
 decimal.
 
 ## Freshness
 
-`freshness(age, coffee)` compares the unrounded age with the peak window. The coffee's own `peakStartDays` and
+`freshness(age, coffee)` compares `fix6(age)` with the peak window. The coffee's own `peakStartDays` and
 `peakEndDays` win over its roast level's **(default)**:
 
 | Roast level | Peak starts | Peak ends |
@@ -126,8 +131,8 @@ same number of swaps have an `occurredAt` at or before them. A brew at the very 
 adjusted = roundTo(raw + Σ zeroOffsetDelta, 2)
 ```
 
-over the `adjust_zero` events of that baseline with `brewedAt < occurredAt`. A null delta counts as 0. Raw values are
-never changed, and both are returned as `{ raw, adjusted, baseline }`. The current baseline is the one with every swap.
+over the `adjust_zero` events of that baseline with `brewedAt < occurredAt`. A null delta counts as 0, and the events of other
+grinders are ignored. Raw values are never changed, and both are returned as `{ raw, adjusted, baseline }`. The current baseline is the one with every swap.
 A reading is never translated across a swap.
 
 **Example.** Zero adjusted by +1.5 on Nov 5 12:00, burrs swapped on Nov 20, zero adjusted by −0.4 on Dec 1, by +0.2 on
@@ -156,11 +161,10 @@ On a scale of 0 to 10 by 0.1: 4.35 → 4.4, 4.349 → 4.3, 12 → 10, −1 → 0
 
 `predictGrind({ target, grinder, events, brews })` recommends a setting for a bag and brewer. `target` has the coffee
 (`coffeeId`, `roaster`, `roastLevel`, `process`), the `archetype`, the effective age of the lot about to be ground (or
-null) and `slowFed`.
+null) and `slowFed`. Each brew comes with the same four fields of its coffee and its effective age, both as its bag is now.
 
 **Samples** are brews that are not deleted and not `groundFrozen`, have a `grindSetting`, and share the target's grinder,
-archetype and current burr baseline. Their value is the adjusted reading, and their age the effective age computed from
-their bag now, or null.
+archetype and current burr baseline. Their value is the adjusted reading, and their age can be null.
 
 **Tiers.** The first with at least one sample is used, alone:
 
@@ -186,8 +190,8 @@ tiers are tried again with the others, and the result says `feedingMatched: fals
 
 **The value** is one of two:
 
-- **Fit**, in tier 1 when the target has an age, and at least 3 `balanced` samples have one, with 5 days or more between the
-  youngest and oldest. A least-squares line of value against age, weighted by `nearness`, over those samples alone. It is read
+- **Fit**, in tier 1 when the target has an age, and at least 3 `balanced` samples have one, with 5 days or more, after `fix6`,
+  between the youngest and oldest. A least-squares line of value against age, weighted by `nearness`, over those samples alone. It is read
   at the target age, kept within 5 days of the youngest and oldest sample.
 - **Mean** otherwise: the weighted mean of all the tier's samples.
 

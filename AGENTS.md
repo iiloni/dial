@@ -37,7 +37,7 @@ A change that brings in the first code of an area adds its rules file and row he
 | Artwork, accent colors | `dial-brand` | `branding.md` | |
 | Web interface | `apps/web/src` | `web-ui.md` | |
 | Server, database | `apps/server` | `server.md` | |
-| Shared code, the engine | `packages/shared` | `engine.md` | |
+| Shared code, the engine | `packages/shared` | `engine.md` | `engine.md` |
 | E2E tests | `e2e`, `playwright.config.ts` | `e2e.md` | |
 | Packages, dependencies | `package.json`, lockfile | `packages.md` | |
 | CI, releases | `.github/workflows`, their scripts | `workflows.md` | |

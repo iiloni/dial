@@ -1,3 +1,4 @@
+import type { ScaleDirection } from '../lists';
 import { fix6, roundTo } from './rounding';
 
 /** The four `scale…` fields of a grinder. */
@@ -5,7 +6,7 @@ export type GrinderScale = {
   scaleMin: number;
   scaleMax: number;
   scaleStep: number;
-  scaleDirection: 'lower_is_finer' | 'higher_is_finer';
+  scaleDirection: ScaleDirection;
 };
 
 /** The nearest setting the grinder has (docs/algorithms.md, "Snapping to a grinder"). */

@@ -1,10 +1,8 @@
 import { z } from 'zod';
 import { roundTo } from './engine/rounding';
+import { type Mode, modeSchema, tempUnitSchema } from './lists';
 import { timestampSchema } from './sync';
 import { shortTextSchema } from './text';
-
-const modeSchema = z.enum(['guided', 'streamlined']);
-const tempUnitSchema = z.enum(['c', 'f']);
 
 /** One quick amount on the caffeine page. The id only tells the entries of one list apart. */
 export const caffeinePresetSchema = z
@@ -57,7 +55,7 @@ const fields = {
   sound: z.boolean(),
 };
 type UserSettingsFields = Omit<z.infer<z.ZodObject<typeof fields>>, 'mode'> & {
-  mode: z.infer<typeof modeSchema> | null;
+  mode: Mode | null;
 };
 
 /** What each field is while a user has no row, and what the server's columns start as. */
