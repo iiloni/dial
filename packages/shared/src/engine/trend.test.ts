@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fitTrend, type TrendBrew, trendLines } from './trend';
+import type { GrinderScale } from './scale';
+import { driftOf, fitTrend, type TrendBrew, trendLines } from './trend';
 
 const point = (age: number, grind: number, weight = 1) => ({ age, grind, weight });
 const brew = (age: number | null, grind: number, changes: Partial<TrendBrew> = {}): TrendBrew => ({
@@ -69,5 +70,52 @@ describe('trendLines', () => {
     expect(lines.map(({ from }) => Math.round(from.grind * 10) / 10)).toEqual([7.6, 5.6, 6.6, 4.6]);
     // One of each is not three of anything.
     expect(trendLines(variants.map((variant, i) => brew(8 + 5 * i, 4, variant)))).toEqual([]);
+  });
+});
+
+describe('driftOf', () => {
+  const grinder = {
+    scaleMin: 0,
+    scaleMax: 10,
+    scaleStep: 0.1,
+    scaleDirection: 'lower_is_finer' as const,
+  };
+  const drift = (grinds: number[], changes: Partial<GrinderScale> = {}) => {
+    const [line] = trendLines(grinds.map((grind, index) => brew(8 + 4 * index, grind)));
+    if (!line) throw new Error('No line');
+    return driftOf(line, { ...grinder, ...changes });
+  };
+
+  it('says how fast the grind moves, in whole steps and days', () => {
+    expect(drift([4.6, 4.5, 4.4, 4.3, 4.2])).toEqual({ way: 'finer', amount: 0.1, days: 4 });
+    expect(drift([5, 4.72, 4.44, 4.16, 3.88])).toEqual({ way: 'finer', amount: 0.2, days: 3 });
+    expect(drift([8, 6.8, 5.6, 4.4, 3.2])).toEqual({ way: 'finer', amount: 0.3, days: 1 });
+  });
+
+  it('goes by the scale for which way is finer', () => {
+    const higher = { scaleDirection: 'higher_is_finer' as const };
+    expect(drift([4.6, 4.5, 4.4, 4.3, 4.2], higher)).toMatchObject({ way: 'coarser' });
+    expect(drift([4.2, 4.3, 4.4, 4.5, 4.6], higher)).toMatchObject({ way: 'finer' });
+    expect(drift([4.2, 4.3, 4.4, 4.5, 4.6])).toMatchObject({ way: 'coarser' });
+  });
+
+  it('says that a grind stays the same only when it must be within a step', () => {
+    expect(drift([4.4, 4.4, 4.4, 4.4, 4.4])).toEqual({ way: null });
+    expect(drift([4.6, 4.2, 4.7, 4.3, 4.5])).toBeNull();
+    // Moves, but by less than this grinder can.
+    expect(drift([4.6, 4.5, 4.4, 4.3, 4.2], { scaleStep: 0.5 })).toEqual({ way: null });
+  });
+
+  it('says nothing with too few brews', () => {
+    expect(drift([4.6, 4.5, 4.4, 4.3])).toBeNull();
+  });
+
+  it('always finds an amount', () => {
+    for (let slope = 0.001; slope < 20; slope *= 1.13) {
+      const found = drift([0, 1, 2, 3, 4].map((index) => slope * 4 * index));
+      if (!found?.way) continue;
+      expect(found.days).toBeGreaterThanOrEqual(1);
+      expect(Math.abs(found.amount / found.days / slope - 1)).toBeLessThan(0.2);
+    }
   });
 });

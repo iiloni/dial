@@ -76,7 +76,6 @@ A bag with brews can't be deleted, and `BagView` says so (`hasBrews`). What else
 | What | Where |
 | --- | --- |
 | A bag's brews, and its real cost per cup (`docs/algorithms.md`) | `BagView`, after `Portions` and in the rows of Details |
-| A coffee's drift | `CoffeeView`, after its bags |
 
 `e2e/cellar.spec.ts` adds and uses a bag offline as someone would, and `cellar.test.ts` covers what each operation sends and predicts, and `e2e/cellar-sync.spec.ts` that the server agrees: offline, with
 lost answers, and from two devices.

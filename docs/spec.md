@@ -308,15 +308,18 @@ taste. A bag's view shows the same list for that bag.
 
 ### Drift
 
-How the grind for a coffee moves as it ages. It opens on the coffee and grinder brewed most recently.
+How the grind for a coffee moves as it ages. It opens on the coffee, grinder and archetype brewed most recently, among the brews it can show, or on the coffee whose view
+it was opened from.
 
 - **Y** is the grind, translated to the current zero, always with **finer at the top** and both ends labeled Finer and Coarser. **X** is effective days since roast.
 - **A mark for each brew**, by taste, in both color and shape ([branding](branding.md#taste)). Its tooltip has the date, bag, recipe, taste and age, and both readings when they differ:
-  "4.1 (logged as 4.3)".
+  "4.1 (logged as 4.3)". It shows under the mouse, on a tap near the mark, and with the arrow keys, which go by age. Another tap in the same place gives the next of the marks
+  there. Marks at the same age and grind stand side by side, up to three.
 - **Bags** of the coffee overlay each other. Each can be turned off, and picking one out dims the others.
 - **Filters:** archetype, grinder, baseline ("Current burrs" at first, or an earlier one, or all) and feeding (Normal, Slow-fed or both; at first the one with more
-  brews).
-- **A trend line** for each baseline and feeding style on show ([rules](algorithms.md#trend-line)).
+  brews). New burrs without a brew yet leave it on the ones before. A filter shows only where there is something to choose, beside the chart where there is room and under it otherwise.
+- **A trend line** for each baseline and feeding style on show ([rules](algorithms.md#trend-line)), and what it means in words, when that is more
+  than chance: "About 0.1 finer every 4 days" ([rules](algorithms.md#drift-in-words)).
 - **Events** stand at the age each bag on show had at that moment, if that is within its brews: a dashed line for Swap burrs and a pin for Adjust zero point.
 - **Ground from frozen** brews are off at first. Turned on, they are hollow marks in the frozen color, and count for no trend.
 - A table for screen readers lists the brews on show.

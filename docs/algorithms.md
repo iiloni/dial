@@ -224,6 +224,30 @@ The line on the drift chart is the same least-squares fit with every weight 1, o
 age and are not `groundFrozen`. It needs 3 of them across 5 days, is drawn from the youngest to the oldest and no further, and
 there is one per baseline and feeding style.
 
+### Drift in words
+
+`driftOf(line, grinder)` says what a trend line shows, as in "About 0.1 finer every 4 days", or null when that is too little to say.
+With `s` the line's slope a day, `span` the days it covers and `e` the standard error of `s`
+(`√(Σ residual² / (n − 2) / Σ (age − mean age)²)`):
+
+1. Fewer than 5 brews **(default)**: null.
+2. `(|s| + 2e) × span` is less than one step of the grinder **(default: 2 errors)**: it stays the same, `{ way: null }`.
+3. `|s| ≤ 2e`, or `|s| × span` is less than a step: null.
+4. Otherwise `{ way, amount, days }`. `amount` is the fewest whole steps for which `days = amount / |s|` is within 15% of a whole number
+   of days, from 1 up, counting from `max(1, roundTo(|s| / step, 0))` steps. `way` is finer or coarser with age, by the grinder's scale.
+
+**Examples**, balanced brews at 8, 12, 16, 20 and 24 days, with a step of 0.1 where lower is finer:
+
+| Grinds | Slope a day | Result |
+| --- | --- | --- |
+| 4.6, 4.5, 4.4, 4.3, 4.2 | −0.025 | 0.1 finer every 4 days |
+| The same, where higher is finer | −0.025 | 0.1 coarser every 4 days |
+| 5, 4.72, 4.44, 4.16, 3.88 | −0.07 | 0.2 finer every 3 days |
+| 8, 6.8, 5.6, 4.4, 3.2 | −0.3 | 0.3 finer every day |
+| 4.4 five times | 0 | Stays the same |
+| 4.6, 4.2, 4.7, 4.3, 4.5 | −0.0025 | Null: the scatter hides it |
+| 4.6, 4.5, 4.4, 4.3 | −0.025 | Null: 4 brews |
+
 ## Guided espresso
 
 `diagnose(input)` turns one shot and its taste into one next action. It is for `espresso` brews only.
