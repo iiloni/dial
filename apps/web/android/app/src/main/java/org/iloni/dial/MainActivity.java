@@ -12,6 +12,7 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private static final long LAUNCH_TIMEOUT_MS = 3000;
+    private static final int LARGEST_FONT = 26;
 
     private final Handler mainThread = new Handler(Looper.getMainLooper());
     private final Runnable launchTimeout = this::finishLaunch;
@@ -50,7 +51,18 @@ public class MainActivity extends BridgeActivity {
         webView.setBackgroundColor(getColor(R.color.splashBackground));
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
+        applyFontScale(webView, getResources().getConfiguration());
         resumeRepaint = new ResumeRepaint(webView);
+    }
+
+    /**
+     * The system's font size as a browser's own setting. The WebView's text zoom, which it starts
+     * with, enlarges the text alone: the title and the timer outgrew their places. Beyond the
+     * largest size, a folded phone is too narrow for a dose between its buttons.
+     */
+    private static void applyFontScale(WebView webView, Configuration config) {
+        webView.getSettings().setTextZoom(100);
+        webView.getSettings().setDefaultFontSize(Math.min(Math.round(16 * config.fontScale), LARGEST_FONT));
     }
 
     @Override
@@ -78,7 +90,7 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null) return;
         WebView webView = getBridge().getWebView();
         webView.setBackgroundColor(getColor(R.color.splashBackground));
-        webView.getSettings().setTextZoom(Math.round(100 * config.fontScale));
+        applyFontScale(webView, config);
     }
 
     @Override

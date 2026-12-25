@@ -68,6 +68,8 @@ inputs, and dev has none. CI compiles and unit-tests the debug builds of all thr
   later. Other pages let go at once. A route that lets go itself says `holdsLaunchScreen` in its `staticData`.
 - **Folding.** Folding, unfolding, turning and splitting the screen never restart the activity (`configChanges` in the
   manifest), and no orientation is locked. The page lays itself out by its size, as in a browser.
+- **Font size.** The system's becomes the WebView's default font size, as a browser's own setting is, up to 26 px
+  (`MainActivity`). Not its text zoom, which leaves everything around the text as it was.
 - **Keyboard and bars.** The WebView draws edge to edge and is never resized for the keyboard. `KeyboardInsets` reports the
   insets, as `--keyboard` and the `--safe-*` tokens.
 - **Back.** Closes what was opened last, then goes where the dock's Back goes, and from a main page leaves the app open in
