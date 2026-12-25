@@ -69,6 +69,21 @@ test('times a shot over a reload and other pages, and resets with Undo', async (
   await expect(inDock(page)).toHaveCount(0);
 });
 
+test('what it times stays picked after a reload and a reset', async ({ page }) => {
+  await signUp(page);
+  await openTimer(page);
+  await press(page, 'Immersion').click();
+  await press(page, 'Start').click();
+  await page.reload();
+  await expect(press(page, 'Release')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await press(page, 'Pause').click();
+  // By the keyboard, whose click some browsers dress up as a pointer's.
+  await press(page, 'Reset').focus();
+  await page.keyboard.press('Enter');
+  await expect(press(page, 'Start')).toBeVisible();
+  await expect(press(page, 'Immersion')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('folding while it runs restarts nothing and loses no tap', async ({ page }) => {
   await signUp(page);
   await page.setViewportSize(DUO.folded);

@@ -8,6 +8,7 @@ import {
   elapsedMs,
   followClock,
   isRunning,
+  moveTimer,
   pauseTimer,
   resumeTimer,
   type Seen,
@@ -111,7 +112,7 @@ export const restoreSplit = ({ id, splitMs }: BrewTimer) =>
 
 /** Follows the brew when its bag, brewer or address changes under a timer. */
 export const moveBrewTimer = (to: Partial<Pick<BrewTimer, 'archetype' | 'brew'>>) =>
-  change((timer) => ({ ...timer, ...to }));
+  change((timer) => moveTimer(timer, to));
 
 /** Takes the timer away and returns it, for Undo. */
 export function resetBrewTimer() {

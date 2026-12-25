@@ -40,6 +40,9 @@ export const SPLIT_LABELS: Partial<Record<Archetype, string>> = {
   immersion: 'Release',
 };
 
+/** Whether a pause has filled in the whole time, also when it was resumed since. */
+export const wasPaused = (timer: BrewTimer) => !isRunning(timer) || timer.run !== timer.id;
+
 export const isRunning = (timer: BrewTimer | null) => timer !== null && timer.startedAt !== null;
 
 export function elapsedMs(timer: BrewTimer, now: number) {
@@ -73,6 +76,18 @@ export function resumeTimer(timer: BrewTimer, now: number): BrewTimer {
 export function splitTimer(timer: BrewTimer, now: number): BrewTimer {
   if (!isRunning(timer) || !SPLIT_LABELS[timer.archetype]) return timer;
   return { ...timer, splitMs: elapsedMs(timer, now) };
+}
+
+/** Follows its brew. A split goes with its archetype: a first drip is no release. */
+export function moveTimer(
+  timer: BrewTimer,
+  {
+    archetype = timer.archetype,
+    brew = timer.brew,
+  }: Partial<Pick<BrewTimer, 'archetype' | 'brew'>>,
+): BrewTimer {
+  const splitMs = archetype === timer.archetype ? timer.splitMs : null;
+  return { ...timer, archetype, brew, splitMs };
 }
 
 /**

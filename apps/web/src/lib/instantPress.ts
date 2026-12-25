@@ -15,7 +15,7 @@ const CLICK_MS = 500;
  * does nothing either. `now` makes the handlers, and its `onPress` gets the event that did it.
  *
  * `later` is for a button of the same group that should not act on a mere touch, such as Reset. It
- * takes a whole click, and only one that began on it: the button can appear under a finger that is
+ * takes a whole click, and none that began as a press of another: the button can appear under a finger that is
  * still down on another.
  */
 export function useInstantPress() {
@@ -23,6 +23,10 @@ export function useInstantPress() {
   const clickUntil = useRef(Number.NEGATIVE_INFINITY);
   const held = useRef(false);
   const began = useRef(false);
+
+  /** Whether a click is only the end of a press that has acted. One from a key has no detail. */
+  const ofPress = (event: MouseEvent) =>
+    event.detail > 0 && (held.current || performance.now() < clickUntil.current);
 
   const now = (onPress: (event: { timeStamp: number }) => void) => {
     const press = (event: { timeStamp: number }) => {
@@ -40,15 +44,17 @@ export function useInstantPress() {
       onPointerDown: (event: PointerEvent) => {
         if (event.button !== 0) return;
         held.current = true;
+        // So the release comes here wherever the finger or mouse is by then.
+        event.currentTarget.setPointerCapture?.(event.pointerId);
         press(event);
       },
       onPointerUp: release,
       onPointerCancel: release,
+      // The button is gone, as when another tab paused the timer.
+      onLostPointerCapture: () => held.current && release(),
       onClick: (event: MouseEvent) => {
         allowSound();
-        const ofPress = held.current || performance.now() < clickUntil.current;
-        // A key press has no detail.
-        if (event.detail > 0 && ofPress) return;
+        if (ofPress(event)) return;
         press(event);
       },
       onContextMenu: (event: MouseEvent) => event.preventDefault(),
@@ -60,7 +66,7 @@ export function useInstantPress() {
       began.current = performance.now() - pressedAt.current >= BOUNCE_MS;
     },
     onClick: (event: MouseEvent) => {
-      const own = began.current || event.detail === 0;
+      const own = began.current || !ofPress(event);
       began.current = false;
       if (own) onPress();
     },

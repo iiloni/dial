@@ -13,6 +13,7 @@ import {
   type TimedFields,
   type BrewTimer as Timer,
   timedFields,
+  wasPaused,
 } from '@/lib/brewClock';
 import type { BrewSearch } from '@/lib/brewSearch';
 import {
@@ -41,6 +42,11 @@ const TOTAL_LABELS: Record<Archetype, string> = {
   stovetop: 'Brew time',
   custom: 'Brew time',
 };
+
+/** Each press fills in only what it settled: the rest may have been corrected by hand since. */
+const wholeTime = ({ brewTimeSeconds }: TimedFields): TimedFields =>
+  brewTimeSeconds === undefined ? {} : { brewTimeSeconds };
+const splitTime = ({ brewTimeSeconds: _, ...split }: TimedFields): TimedFields => split;
 
 /**
  * The brew timer, for `BrewFrame`'s `timer` (docs/spec.md, "Brew timer"). It shows the account's
@@ -90,7 +96,7 @@ export function BrewTimer({
     const paused = pauseBrewTimer(age);
     if (!paused) return;
     feel('pause');
-    fill.current?.(timedFields(paused));
+    fill.current?.(wholeTime(timedFields(paused)));
     setSaid(`Paused at ${spokenTime(paused.accumulatedMs)}`);
   }
 
@@ -99,7 +105,7 @@ export function BrewTimer({
     const marked = splitBrewTimer(age);
     if (!marked || marked.splitMs === null || !before) return;
     feel('split');
-    fill.current?.(timedFields(marked));
+    fill.current?.(splitTime(timedFields(marked)));
     setSaid(`${splitLabel} at ${spokenTime(marked.splitMs)}`);
     if (before.splitMs === null) return;
     toast(`${splitLabel} moved to ${clockText(marked.splitMs)}`, {
@@ -108,7 +114,7 @@ export function BrewTimer({
         label: 'Undo',
         onClick: () => {
           const restored = restoreSplit(before);
-          if (restored) fill.current?.(timedFields(restored));
+          if (restored) fill.current?.(splitTime(timedFields(restored)));
         },
       },
     });
@@ -120,7 +126,8 @@ export function BrewTimer({
     haptics.toggle();
     setSaid('Timer reset');
     const filled = timedFields(gone);
-    fill.current?.(Object.fromEntries(Object.keys(filled).map((field) => [field, null])));
+    const fields = Object.keys({ ...filled, ...(wasPaused(gone) && { brewTimeSeconds: null }) });
+    fill.current?.(Object.fromEntries(fields.map((field) => [field, null])));
     toast('Timer reset', {
       ...TOAST,
       action: {
@@ -137,7 +144,7 @@ export function BrewTimer({
   const marked = timer?.splitMs ?? null;
   const note = forgotten
     ? 'Still running. Was it forgotten?'
-    : marked !== null
+    : marked !== null && splitLabel
       ? `${splitLabel} ${clockText(marked)}`
       : timer && !running
         ? 'Paused'

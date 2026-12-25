@@ -26,8 +26,9 @@ const KINDS: { value: Archetype; label: string }[] = [
 function BrewPage() {
   const brew = Route.useSearch();
   const timed = useBrewTimer()?.archetype;
-  const [picked, setPicked] = useState<Archetype>('espresso');
-  const archetype = timed ?? picked;
+  const [archetype, setArchetype] = useState<Archetype>(timed ?? 'espresso');
+  // What the timer is for stays picked after it is reset.
+  if (timed && timed !== archetype) setArchetype(timed);
   return (
     <BrewFrame timer={<BrewTimer archetype={archetype} brew={brew} />}>
       <SegmentedChoice
@@ -35,7 +36,7 @@ function BrewPage() {
         options={KINDS}
         value={archetype}
         onChange={(kind) => {
-          setPicked(kind);
+          setArchetype(kind);
           moveBrewTimer({ archetype: kind });
         }}
       />

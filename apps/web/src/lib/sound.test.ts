@@ -204,12 +204,14 @@ it('lets go of what has rung, and of the audio once idle', async () => {
 it('keeps the audio from the start of a shot until its cue at 25 s, which has no tap', async () => {
   const { playSound } = await load();
   playSound('start', true);
-  await vi.advanceTimersByTimeAsync(25_000);
+  await vi.advanceTimersByTimeAsync(8000);
+  playSound('split', true);
+  await vi.advanceTimersByTimeAsync(17_000);
   expect(only().suspend).not.toHaveBeenCalled();
   resume = () => Promise.reject(new Error('Needs a tap'));
   playSound('reached', true);
   await settle();
-  expect(fundamentals(only())).toHaveLength(3);
+  expect(fundamentals(only())).toHaveLength(4);
 });
 
 it('plays a cue asked for as the finger lands once it lifts, which lets audio start', async () => {

@@ -78,6 +78,8 @@ const native = Capacitor.isNativePlatform();
 let context: AudioContext | null = null;
 let noise: { of: AudioContext; buffer: AudioBuffer } | null = null;
 let idle: ReturnType<typeof setTimeout> | undefined;
+/** Until when the audio is kept, by `performance.now()`. */
+let keptUntil = 0;
 
 function audio(): AudioContext | null {
   if (context && context.state !== 'closed') return context;
@@ -166,11 +168,13 @@ function strike(audio: AudioContext, { cutoff, voices }: Sound) {
   }
 }
 
+/** Lets go of the audio `after` this long, or later if a cue before this one asked for more. */
 function letGoSoon(audio: AudioContext, after: number) {
   clearTimeout(idle);
+  keptUntil = Math.max(keptUntil, performance.now() + after);
   idle = setTimeout(() => {
     if (audio.state === 'running') void audio.suspend().catch(() => {});
-  }, after);
+  }, keptUntil - performance.now());
 }
 
 /** Resolves once the audio runs, whoever got it to. */

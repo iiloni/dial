@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
 import type { TimedFields } from '@/lib/brewClock';
-import { getBrewTimer, startBrewTimer } from '@/lib/brewTimer';
+import { getBrewTimer, moveBrewTimer, startBrewTimer } from '@/lib/brewTimer';
 import { BrewTimer } from './BrewTimer';
 
 const mocks = vi.hoisted(() => ({ feel: vi.fn() }));
@@ -58,7 +58,7 @@ it('times a shot with its first drip, and fills both in', () => {
   expect(screen.getByText('First drip 6.2')).toBeInTheDocument();
   wait(22_200);
   land('Pause');
-  expect(filled.at(-1)).toEqual({ preInfusionSeconds: 6.2, brewTimeSeconds: 28.4 });
+  expect(filled.at(-1)).toEqual({ brewTimeSeconds: 28.4 });
   expect(digits()).toBe('28.4');
   expect(mocks.feel.mock.calls.flat()).toEqual(['start', 'split', 'pause']);
   wait(5000);
@@ -114,6 +114,40 @@ it('resets with Undo, and takes back and returns what it had filled in', () => {
   fireEvent.click(button('Undo'));
   expect(filled.at(-1)).toEqual({ brewTimeSeconds: 10 });
   expect(digits()).toBe('10.0');
+});
+
+it('takes back the time of an earlier pause when it is reset while it runs', () => {
+  const { filled } = open();
+  land('Start');
+  wait(1000);
+  land('Pause');
+  wait(1000);
+  land('Resume');
+  vi.setSystemTime(Date.now() + 25 * 3_600_000);
+  fireEvent(document, new Event('visibilitychange'));
+  wait(1000);
+  tap('Discard');
+  expect(filled.at(-1)).toEqual({ brewTimeSeconds: null });
+});
+
+it('takes a lone click on Reset, as some screen readers send', () => {
+  open();
+  tap('Start');
+  land('Pause');
+  fireEvent.pointerUp(button('Resume'));
+  wait(1000);
+  fireEvent.click(button('Reset'), { detail: 1 });
+  expect(getBrewTimer()).toBeNull();
+});
+
+it('drops the split of another archetype', () => {
+  open();
+  land('Start');
+  wait(2000);
+  land('First drip');
+  act(() => void moveBrewTimer({ archetype: 'pour_over' }));
+  expect(screen.getByText('Brew time')).toBeInTheDocument();
+  expect(getBrewTimer()).toMatchObject({ splitMs: null, archetype: 'pour_over' });
 });
 
 it('moves the first drip to a second tap, with Undo', () => {

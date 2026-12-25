@@ -19,9 +19,9 @@ Start in `lib/brewClock.ts`. It holds the state and all the arithmetic, takes th
 ## Using it
 
 - **In the logger:** `<BrewTimer archetype brew onFill />`. `brew` is the search of `/brew` that leads back to it. `onFill` gets only the fields that changed,
-  in seconds: the split at once, `brewTimeSeconds` at each pause, and null for each at Reset. Undo gives them again, maybe after the logger has closed, so
+  in seconds: the split at once, `brewTimeSeconds` at each pause, and null for each it had filled in at Reset. Undo gives them again, maybe after the logger has closed, so
   it has to write to the draft and not to a component's state. Leave the timer out when a saved brew is edited: it is the draft's.
-- **The bag, brewer or address changes while it runs:** `moveBrewTimer({ archetype, brew })`. The timer keeps its own copy of both, for the label, the cue and the dock.
+- **The bag, brewer or address changes while it runs:** `moveBrewTimer({ archetype, brew })`. Another archetype drops the split. The timer keeps its own copy of both, for the label, the cue and the dock.
 - **Save:** `pauseBrewTimer()`, which returns null if it was not running, then `timedFields(getBrewTimer())` and its `pausedAt` for `brewedAt`. Then
   `resetBrewTimer()`, which returns the timer; Save's Undo gives that to `restoreBrewTimer`.
 - **A change from elsewhere** starts from the stored timer, so it can find nothing to do and return null. Another tab may have been faster.
