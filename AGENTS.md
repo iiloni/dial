@@ -184,7 +184,7 @@ fail when one was edited only here. `docs/rules/shared-files.md` says how to cha
 
 ## Shipping and operating
 
-Read `docs/backups.md`, and `docs/releases.md` and `docs/deployment.md` once they exist, before changing
+Read `docs/backups.md`, and once they exist `docs/releases.md` and `docs/deployment.md`, before changing
 releases or production operations. The owner chose an operator-owned combined Compose directory with
 separate app databases/Electric instances and decoupled image updates. Never remove the shared Postgres
 volume to roll back Dial. Publishing releases, pushing tags, creating repository secrets and changing
@@ -193,8 +193,7 @@ entry, never chat; never commit signing keys.
 
 ## Keeping this file small
 
-Every session loads this file, so it changes only when a rule for every task does. `check` fails above 200
-lines or 16 KB. A rule for one area goes in `docs/rules/`, a feature's description in `docs/code/` with the
-change that needs it, and a procedure in its page in `docs/`. Nothing an agent needs may live only in one
-agent's folder, and `AGENTS.md` files are not nested: Codex and Antigravity don't load one below the folder
-they start in.
+Every session loads this file, so it changes only when a rule for every task does. `check` fails
+above 200 lines or 16 KB. A rule for one area goes in `docs/rules/`, a feature's description
+in `docs/code/` with the change that needs it, and a procedure in its page in `docs/`. Nothing an agent
+needs may live only in one agent's folder. Don't nest `AGENTS.md` files: Codex and Antigravity miss them.
