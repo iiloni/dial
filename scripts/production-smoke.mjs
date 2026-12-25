@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const project = `dial_smoke_${randomBytes(6).toString('hex')}`;
@@ -15,14 +16,18 @@ const work = mkdtempSync(join(tmpdir(), 'dial-production-'));
 const secret = () => randomBytes(32).toString('hex');
 const envFile = join(work, '.env');
 const override = join(work, 'override.yaml');
+const settings = {
+  DIAL_IMAGE: image,
+  BETTER_AUTH_URL: 'https://dial.example.com',
+  BETTER_AUTH_SECRET: secret(),
+  POSTGRES_PASSWORD: secret(),
+  ELECTRIC_SECRET: secret(),
+};
+// Compose takes a shell variable over the file, and dev.sh exports the development secrets.
+const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(key in settings)));
 writeFileSync(
   envFile,
-  `${Object.entries({
-    DIAL_IMAGE: image,
-    BETTER_AUTH_URL: 'https://dial.example.com',
-    POSTGRES_PASSWORD: secret(),
-    ELECTRIC_SECRET: secret(),
-  })
+  `${Object.entries(settings)
     .map(([key, value]) => `${key}=${value}`)
     .join('\n')}\n`,
   { mode: 0o600 },
@@ -44,6 +49,7 @@ const compose = [
 function run(args, { capture = false, allowFailure = false } = {}) {
   const result = spawnSync('docker', args, {
     cwd: root,
+    env,
     encoding: 'utf8',
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
   });
@@ -74,9 +80,65 @@ try {
     health.headers.get('content-security-policy'),
     "default-src 'none'; frame-ancestors 'none'",
   );
-  for (const missing of ['/api', '/api/nothing', '/assets/missing.js']) {
-    assert.equal((await fetch(base + missing)).status, 404, missing);
+  assert.equal((await fetch(`${base}/assets/missing.js`)).status, 404);
+
+  const api = (path, { token, headers, body, method = body ? 'POST' : 'GET' } = {}) =>
+    fetch(`${base}/api/${path}`, {
+      method,
+      headers: {
+        'X-Dial-Protocol': String(API_PROTOCOL_VERSION),
+        'Content-Type': 'application/json',
+        Origin: 'https://dial.example.com',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      body: body && JSON.stringify(body),
+    });
+  const signUp = (name, headers) =>
+    api('auth/sign-up/email', {
+      headers,
+      body: { name, email: `${name}@example.com`, password: secret() },
+    });
+  const sql = (query) =>
+    dc([...['exec', '-T', 'postgres', 'psql', '-U', 'dial', '-d', 'dial', '-At', '-c'], query], {
+      capture: true,
+    });
+  for (const missing of ['', 'nothing']) {
+    assert.equal((await api(missing)).status, 404, `/api/${missing}`);
   }
+  const move = { method: 'PATCH', body: { timeZone: 'Asia/Tokyo' } };
+  assert.equal((await api('bar', move)).status, 401);
+  const newer = { 'X-Dial-Protocol': String(API_PROTOCOL_VERSION + 1) };
+  assert.equal((await api('bar', { ...move, headers: newer })).status, 426);
+
+  // The first account is the admin. After it, registration is closed to anyone uninvited.
+  const first = await signUp('first', { 'X-Dial-Time-Zone': 'Europe/Berlin' });
+  assert.equal(first.status, 200, await first.clone().text());
+  assert.equal((await first.json()).user.role, 'admin');
+  const admin = first.headers.get('set-auth-token');
+  const refused = await signUp('refused');
+  assert.equal(refused.status, 403);
+  assert.equal(
+    (await refused.json()).message,
+    'This server is not accepting new accounts. Ask its admin for an invite.',
+  );
+  const { token: invite } = await (await api('admin/invites', { token: admin, body: {} })).json();
+  let invited = await signUp('invited', { 'X-Dial-Invite': invite });
+  // Sign-ups are limited in production, and this makes several in a row.
+  while (invited.status === 429) {
+    await new Promise((settled) => setTimeout(settled, 2000));
+    invited = await signUp('invited', { 'X-Dial-Invite': invite });
+  }
+  assert.equal(invited.status, 200, await invited.clone().text());
+  const member = invited.headers.get('set-auth-token');
+  assert.equal((await api('admin/users', { token: member })).status, 403);
+  const moved = await api('bar', { ...move, token: member });
+  assert.equal(typeof (await moved.json()).txid, 'number');
+  const zones = sql(
+    'SELECT u.email, b.time_zone FROM bars b JOIN bar_members m ON m.bar_id = b.id ' +
+      'JOIN "user" u ON u.id = m.user_id ORDER BY u.email',
+  );
+  assert.equal(zones, 'first@example.com|Europe/Berlin\ninvited@example.com|Asia/Tokyo');
 
   const page = await fetch(base);
   const html = await page.text();
@@ -92,13 +154,7 @@ try {
   assert.equal(asset.status, 200);
   assert.match(asset.headers.get('content-type') ?? '', /javascript/);
 
-  const migrations = dc(
-    [
-      ...['exec', '-T', 'postgres', 'psql', '-U', 'dial', '-d', 'dial', '-At', '-c'],
-      'SELECT to_regclass($$drizzle.__drizzle_migrations$$)',
-    ],
-    { capture: true },
-  );
+  const migrations = sql('SELECT to_regclass($$drizzle.__drizzle_migrations$$)');
   assert.equal(migrations, 'drizzle.__drizzle_migrations');
   // Docker's stop signal reaches the server, which exits by itself instead of being killed.
   dc(['stop', 'app']);
@@ -108,7 +164,7 @@ try {
   await new Promise((settled) => setImmediate(settled));
   assert.ok(!interrupted, 'interrupted');
   console.log(
-    'PASS: production build, boot, migrations, health, web app, security headers and shutdown.',
+    'PASS: production build, boot, migrations, health, accounts, invites, the protocol gate, web app, security headers and shutdown.',
   );
 } catch (error) {
   dc(['logs', '--tail', '80'], { allowFailure: true });

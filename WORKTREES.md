@@ -45,9 +45,10 @@ URLs use the machine's Tailscale MagicDNS name when Tailscale is running (for ex
 interfaces; set `DIAL_DEV_BIND_ADDRESS=127.0.0.1` in `.env.worktree` and recreate the stack
 to keep one local-only.
 
-`up` also runs the seed script, with the profile `demo` (default), `basic` or `none`. It has no
-tables to fill yet. Rerun it with `./scripts/dev.sh seed [demo|basic|none]`; it must stay idempotent
-and never overwrite existing data.
+`up` also runs the seed script, with the profile `demo` (default), `basic` or `none`. `basic`
+makes the admin's account, `demo` a regular user's as well ([logins](DEVELOPMENT.md#start-the-app)).
+Rerun it with `./scripts/dev.sh seed [demo|basic|none]`; it must stay idempotent and never overwrite
+existing data.
 
 ## Create a worktree
 

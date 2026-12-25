@@ -1,0 +1,39 @@
+# Accounts: where the code is
+
+Accounts, invites, user administration, the hidden bar and a user's own settings. Decisions: ADR 0002 (the
+bar) and ADR 0001 (what is Throw's and Bounce's). Rules: [accounts.md](../rules/accounts.md).
+
+## On the server
+
+Paths are in `apps/server/src`.
+
+| File | Has |
+| --- | --- |
+| `auth.ts` | Better Auth with bearer tokens, `REGISTRATION` and invites at signup, the first account as admin, and the hooks that make the bar |
+| `lib/bars.ts` | The bar and its membership, made in the account's transaction with the zone of `X-Dial-Time-Zone` |
+| `lib/requireUser.ts`, `requireAdmin.ts`, `requireBar.ts` | Who is asking. `requireBar` also gives the route its bar |
+| `lib/invites.ts`, `routes/invites.ts` | Invite links: one account each, for 7 days |
+| `routes/admin.ts` | Users: role, password reset, deletion |
+| `routes/bar.ts`, `routes/userSettings.ts` | The two synced rows an account has from the start |
+| `lib/txid.ts` | `currentTxid`, read in the same transaction as the write |
+| `db/seed.ts` | The development logins |
+
+**Every synced table takes its `updatedAt` from `syncedUpdatedAt`** (`db/schema.ts`). It moves on every update, by
+at least a millisecond, so an edit that changes nothing else still reaches the devices and its `txid` arrives.
+`expectEditTouchesRow` (`testing/server.ts`) checks that for a route; `startTestServer` there runs the app against a
+database of its own.
+
+The shapes of requests and rows are in `packages/shared/src`: `bars.ts`, `invites.ts`, `users.ts`, `userSettings.ts` and
+`sync.ts`.
+
+## On the web
+
+Paths are in `apps/web/src`. Start in `lib/auth.ts`: the accounts signed in on the device, which one this tab shows, and
+its token. `lib/accounts.ts` builds switching and signing out on it, across tabs and offline. `lib/authRedirect.ts`
+says where a signed-out visitor goes, and `lib/admin.ts` has the calls of the admin's pages.
+
+- `routes/login.tsx` signs in, signs up, opens invite links and adds an account.
+- `routes/_app.tsx` lets only a signed-in user in. `_app/index.tsx` is a placeholder until the app has its shell.
+- `routes/_app/settings/admin.tsx` lets only an admin in; `admin/users.tsx` holds `UserManagement` and `UserInvites`.
+- `components/AccountSwitcher` is the avatar button, its list and the sign-out question.
+- `lib/compatibility.ts` sends the protocol with every request and stops at a 426.

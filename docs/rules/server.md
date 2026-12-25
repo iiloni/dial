@@ -14,6 +14,9 @@ paths:
   a pseudo-terminal, such as tmux, to answer. Commit the
   generated SQL, snapshot and journal. Only one agent changes the schema at a time (Drizzle
   migrations are numbered; see `WORKTREES.md`).
+- Every synced table uses `syncedUpdatedAt` for its `updatedAt`, and every write answers `currentTxid` from its own
+  transaction. Test an edit with `expectEditTouchesRow` (`src/testing/server.ts`). Which answers may be null is in
+  `docs/data-model.md`.
 - Integration tests that need Postgres read `DIAL_TEST_POSTGRES`, which is set only inside a stack.
   Name these files `*.integration.test.ts`: CI runs just those in Docker, on the first Android shard.
   The local `./scripts/dev.sh check` runs all tests against the stack.
