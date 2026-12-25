@@ -39,7 +39,7 @@ A change that brings in the first code of an area adds its rules file and row he
 | Server, database | `apps/server` | `server.md` | |
 | Accounts, the hidden bar | sign-in, users, invites and accounts in `apps/server` and `apps/web` | `accounts.md` | `accounts.md` |
 | Gear, the cellar | grinders, brewers, coffees, bags and portions in both apps and `packages/shared` | `cellar.md` | `cellar.md` |
-| Brews, caffeine | brews and caffeine entries in both apps and `packages/shared` | `brews.md` | `brews.md` |
+| Brews, caffeine | brews and caffeine entries in both apps and `packages/shared` | `brews.md` | `brews.md`, `caffeine.md` |
 | Server backups | `apps/server/src/backups`, the Backups page, `scripts/backup.sh` | `backups.md` | `backups.md` |
 | Sync, offline | the lib and routes folders of both apps, `sw.ts`, `patches`, `packages/shared` | `sync.md` | `sync.md` |
 | Shared code, the engine | `packages/shared` | `engine.md` | `engine.md` |
@@ -184,17 +184,17 @@ fail when one was edited only here. `docs/rules/shared-files.md` says how to cha
 
 ## Shipping and operating
 
-Read `docs/backups.md`, and `docs/releases.md` and `docs/deployment.md` once they exist, before
-changing releases or production operations. The owner chose an operator-owned combined Compose directory
-with separate app databases/Electric instances and decoupled image updates. Never remove
-the shared Postgres volume to roll back Dial. Publishing releases, pushing tags, creating
-repository secrets and changing repository settings each require specific owner approval.
-Collect credentials only through private secret entry, never chat; never commit signing keys.
+Read `docs/backups.md`, and `docs/releases.md` and `docs/deployment.md` once they exist, before changing
+releases or production operations. The owner chose an operator-owned combined Compose directory with
+separate app databases/Electric instances and decoupled image updates. Never remove the shared Postgres
+volume to roll back Dial. Publishing releases, pushing tags, creating repository secrets and changing
+repository settings each require specific owner approval. Collect credentials only through private secret
+entry, never chat; never commit signing keys.
 
 ## Keeping this file small
 
-Every session loads this file, so it changes only when a rule for every task does. `check` fails
-above 200 lines or 16 KB. A rule for one area goes in `docs/rules/`, a feature's description
-in `docs/code/` with the change that needs it, and a procedure in its page in `docs/`. Nothing an
-agent needs may live only in one agent's folder, and `AGENTS.md` files are not nested: Codex and
-Antigravity don't load one below the folder they start in.
+Every session loads this file, so it changes only when a rule for every task does. `check` fails above 200
+lines or 16 KB. A rule for one area goes in `docs/rules/`, a feature's description in `docs/code/` with the
+change that needs it, and a procedure in its page in `docs/`. Nothing an agent needs may live only in one
+agent's folder, and `AGENTS.md` files are not nested: Codex and Antigravity don't load one below the folder
+they start in.

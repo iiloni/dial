@@ -42,6 +42,7 @@ export function Stepper({
   value,
   onChange,
   step,
+  next = (from, direction) => from + direction * step,
   unit,
   min = 0,
   max = Number.POSITIVE_INFINITY,
@@ -56,6 +57,8 @@ export function Stepper({
   value: number | null;
   onChange: (value: number) => void;
   step: number;
+  /** Where a tap goes from a number, when its steps are not all the same size. */
+  next?: (from: number, direction: 1 | -1) => number;
   /** After the number, such as "g". */
   unit?: string;
   min?: number;
@@ -74,8 +77,8 @@ export function Stepper({
   latest.current = value;
   const shown = draft ?? (value === null ? '' : format(value, digits, trim ? 0 : digits));
 
-  function set(next: number) {
-    const kept = roundTo(Math.min(max, Math.max(min, next)), digits);
+  function set(wanted: number) {
+    const kept = roundTo(Math.min(max, Math.max(min, wanted)), digits);
     if (kept === latest.current) return false;
     latest.current = kept;
     onChange(kept);
@@ -86,7 +89,7 @@ export function Stepper({
     const typed = draft === null ? null : parse(draft);
     setDraft(null);
     const from = typed ?? latest.current;
-    const moved = set(from === null ? start : from + direction * step);
+    const moved = set(from === null ? start : next(from, direction));
     if (moved) haptics.selection();
     return moved;
   }
