@@ -84,12 +84,13 @@ export function BrewForm({
   }
   // One that was unlocked stays where it is, under the finger: setting it can make it the main one.
   const main = essential.filter((field) => field === plan?.field && !isUnlocked(field));
-  const fields = (shown: readonly BrewField[]) => (
+  const fields = (shown: readonly BrewField[], isInStep = false) => (
     <BrewFields
       fields={shown}
       lockOf={lockOf}
       onUnlock={unlock}
       hasRatio={plan === null}
+      isInStep={isInStep}
       draft={draft}
       values={values}
       grinder={grinder}
@@ -102,7 +103,7 @@ export function BrewForm({
       <div ref={box} className="flex flex-col gap-3">
         {plan && onAnswer && (
           <StepCard plan={plan} onAnswer={onAnswer}>
-            {main.length > 0 && fields(main)}
+            {main.length > 0 && fields(main, true)}
           </StepCard>
         )}
         {fields(

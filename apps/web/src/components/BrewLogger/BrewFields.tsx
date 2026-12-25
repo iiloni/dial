@@ -49,7 +49,8 @@ export type LockOf = (field: GuidedField, value: string) => string | null;
 /**
  * The fields of a brew, one under another, each a name with what is known about it and a large
  * stepper. `held` is what its bag or portion has for it. Those that `lockOf` gives a reason for are
- * shown as they are, until `onUnlock`.
+ * shown as they are, until `onUnlock`. `isInStep` is for the one in the step card, whose headline says
+ * where its value comes from.
  */
 export function BrewFields({
   fields,
@@ -61,6 +62,7 @@ export function BrewFields({
   lockOf,
   onUnlock,
   hasRatio = true,
+  isInStep = false,
 }: {
   fields: readonly BrewField[];
   draft: BrewDraft;
@@ -71,13 +73,14 @@ export function BrewFields({
   lockOf?: LockOf;
   onUnlock?: (field: GuidedField) => void;
   hasRatio?: boolean;
+  isInStep?: boolean;
 }) {
   const temperature = useTemperature();
   const { archetype, last } = draft;
   const ratio = ratioOf(archetype, values);
   const strength = strengthOf(archetype, values);
   const fromLast = (field: BrewField) =>
-    draft.recommended === field && !isTyped(draft, field) && 'From the last shot';
+    !isInStep && draft.recommended === field && !isTyped(draft, field) && 'From the last shot';
   /** Under a time: how long the last one took while it is empty, and minutes once it has them. */
   const timeHint = (seconds: number | null, before: number | null) =>
     seconds === null
@@ -147,7 +150,7 @@ export function BrewFields({
         (draft.burrsSwapped
           ? 'Burrs swapped since this brew'
           : draft.recommended === 'grindSetting'
-            ? 'From the last shot'
+            ? fromLast('grindSetting')
             : values.grindSetting === null && !draft.brew.edit && 'No history yet')),
     yieldGrams: [archetype === 'espresso' && hasRatio && ratioHint, fromLast('yieldGrams')]
       .filter(Boolean)
@@ -324,7 +327,8 @@ export function NumberRow({
   children: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(68%,17rem))] items-center gap-3">
+    // In a narrow step card the stepper takes more of it, so that its buttons stay wide enough.
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(68%,17rem))] items-center gap-3 @max-[17rem]/step:grid-cols-[minmax(0,1fr)_75%]">
       <div className="min-w-0 pl-1">
         {/* The stepper names itself. */}
         <p aria-hidden className="font-medium leading-tight">

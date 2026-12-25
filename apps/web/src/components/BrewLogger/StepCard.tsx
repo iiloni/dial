@@ -83,7 +83,9 @@ export function StepCard({
           </Button>
         </div>
       )}
-      {children && <div className={cn(isGuarded && 'pointer-events-none')}>{children}</div>}
+      {children && (
+        <div className={cn('@container/step', isGuarded && 'pointer-events-none')}>{children}</div>
+      )}
     </section>
   );
 }

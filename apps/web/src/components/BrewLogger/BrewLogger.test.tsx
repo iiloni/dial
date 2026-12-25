@@ -709,8 +709,9 @@ describe('How did it taste?', () => {
     cleanup();
     await open(espresso);
     expect(field('Grind').value).toBe('4.5');
+    // The headline says it, so the field under it does not.
     expect(screen.getByText('Grind coarser: 4.5')).toBeVisible();
-    expect(screen.getByText('From the last shot')).toBeVisible();
+    expect(screen.queryByText('From the last shot')).toBeNull();
   });
 
   it('keeps the recipe with Not now, and gives no advice for other brewers', async () => {
