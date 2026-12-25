@@ -637,6 +637,18 @@ it('keeps writes in memory where there is no IndexedDB', async () => {
   }
 });
 
+it('tells a connection from a shape that is answered again', () => {
+  const detector = createOnlineDetector();
+  const connection = vi.fn();
+  const stop = detector.onConnection(connection);
+  mocks.back();
+  expect(connection).not.toHaveBeenCalled();
+  window.dispatchEvent(new Event('online'));
+  expect(connection).toHaveBeenCalled();
+  stop();
+  detector.dispose();
+});
+
 it.each([
   ['the session is back', () => updateSyncStatus({ signedOut: false })],
   ['the server is', () => mocks.back()],

@@ -8,6 +8,7 @@ import {
 } from '@dial/shared';
 import { getAuthToken } from './auth';
 import { getServerUrl } from './serverUrl';
+import { tryAgainSoon } from './shapeRetry';
 import { getSyncStatus, subscribeToSyncStatus, updateSyncStatus } from './syncStatus';
 
 export class CompatibilityError extends Error {
@@ -20,8 +21,17 @@ export class CompatibilityError extends Error {
   }
 }
 
+/** The server, or something in front of it, answered the check with an error. */
+class CheckError extends Error {
+  constructor(readonly response: Response) {
+    super('Could not check API compatibility');
+  }
+}
+
 let checkedUntil = 0;
 let checking: Promise<void> | null = null;
+/** The last check got no answer it could use. */
+let unreachable = false;
 
 /** The bootstrap endpoint is stable and public, including when data requests are blocked. */
 export function checkCompatibility(force = false): Promise<void> {
@@ -33,7 +43,7 @@ export function checkCompatibility(force = false): Promise<void> {
     });
     // Every Dial server has this route. Without it, this is a proxy whose server is restarting, or
     // something else. Nothing is sent, and it is asked again.
-    if (!response.ok) throw new Error('Could not check API compatibility');
+    if (!response.ok) throw new CheckError(response);
     const range = protocolRangeSchema.safeParse(await response.json());
     // A malformed bootstrap response is retryable, never a Zod write-validation failure.
     if (!range.success) throw new Error('Could not verify API compatibility');
@@ -41,9 +51,16 @@ export function checkCompatibility(force = false): Promise<void> {
       incompatibility: protocolCompatibility(API_PROTOCOL_VERSION, range.data),
     });
     checkedUntil = Date.now() + 60_000;
-  })().finally(() => {
-    checking = null;
-  });
+    if (unreachable) tryAgainSoon();
+    unreachable = false;
+  })()
+    .catch((error: unknown) => {
+      unreachable = true;
+      throw error;
+    })
+    .finally(() => {
+      checking = null;
+    });
   return checking;
 }
 
@@ -163,6 +180,10 @@ export function onServerBack(listener: () => void) {
   return () => void backListeners.delete(listener);
 }
 
+/** An error that says when to come back, as the server's own does while it restores a backup. */
+const saysWhen = ({ status, headers }: Response) =>
+  (status === 429 || status >= 500) && headers.has('retry-after');
+
 /** What Electric's client handles without giving up: a new log (409), and what it tries again. */
 const recoverable = (status: number) => status === 409 || status === 429 || status >= 500;
 
@@ -210,14 +231,22 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
         await pause(1000, signal);
         continue;
       }
+      // The check is answered at once, a shape request only when there are rows.
+      if (response.status >= 500 && !saysWhen(response)) checkedUntil = 0;
       return await shapeAnswer(response);
     } catch (error) {
+      if (error instanceof CheckError && saysWhen(error.response)) {
+        isAway = true;
+        // Electric's client waits that long. Its body is not needed, and other streams share it.
+        return new Response(null, error.response);
+      }
       if (!(error instanceof CompatibilityError)) {
         // The server could not be reached, or something else answered for it. Writes cannot say
         // so while the one ahead of them waits for this stream to bring it back (`pushWrites`).
         if (!signal?.aborted) {
           isAway = true;
           updateSyncStatus({ offline: true });
+          checkedUntil = 0;
         }
         throw error;
       }

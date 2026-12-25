@@ -26,6 +26,7 @@ steps to add or change a collection, the known limits and how to test.
 - **Rows the server changes besides the request's own are made inside `predict`**, in every collection they are in. The server
   must change each of them in the same transaction, `updated_at` included, or the device waits for a `txid` that never streams.
 - Every write to a synced table is made inside `db.transaction`, a single statement, a background job and a clean-up too.
+  `db/walNudge.ts` covers no other write, which could then reach devices about 20 seconds late.
 - A row read from a collection also has the collection's own `$` fields. Parse it with its schema before you keep or compare it.
 - A collection is one file in `lib/synced/`, found by where it is. Nothing lists them.
 - `lib/collections` and `lib/synced/*` open the account's data as they load. Import them only from components that the router
@@ -45,6 +46,8 @@ steps to add or change a collection, the known limits and how to test.
 ## Shapes and storage
 
 - Every answer of the shape proxy says `Cache-Control: no-store`, errors too, and the device asks with `cache: 'no-store'`.
+- Only a connection, the compatibility check or a stream that was away itself may call `tryAgainSoon`, never `onServerBack`:
+  a shape that syncs must not hurry one that keeps failing.
 - Electric names a shape's rows by its key columns, so `bar_id` is synced where it is part of the key. Devices drop it.
 - New columns in a shape need a higher `version` of its collection. A collection's `id` never changes.
 - `patches/` has two fixes to the SQLite persistence. A collection that a higher `version` resets must also forget where it was in

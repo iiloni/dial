@@ -1,6 +1,6 @@
 {
   "source": "iiloni/foundation",
-  "commit": "73c6b0a27f3e34fa29fecc5ad3a6bf3ce019f495",
+  "commit": "b6bfa46f1fdfb97cf311141842a259fff0ef460e",
   "app": {
     "slug": "dial",
     "name": "Dial",
@@ -9,12 +9,17 @@
     "records": "brews"
   },
   "files": {
+    "apps/server/src/db/walNudge.integration.test.ts": "d6161b5ded2bb00767363b3b428b75b2cfc806e2cfa1c07bcf7d67b94b1a996d",
+    "apps/server/src/db/walNudge.test.ts": "f80c41774c1098ce2e18f21a9286e89fa9d6a2d2ab0e94d67e99aebb0079a554",
+    "apps/server/src/db/walNudge.ts": "40ee39d8d4ff33fe2aa64c93e7c4eb14ed4bdbd8e929d4e5b46ec0c5d7de104a",
     "apps/web/android/app/src/main/java/org/iloni/acme/HapticFeedbackPlugin.java": "8a5b39c1c4822fb55dbcac773f1483ea14818b378facc3c93731b8f86f1ab631",
     "apps/web/android/app/src/main/java/org/iloni/acme/ResumeRepaint.java": "b2dec8619584571133009c389026293b46943db8fb963690be2e8df5ed30e9d5",
     "apps/web/android/app/src/test/java/org/iloni/acme/ResumeRepaintTest.java": "e49e2e0ab6f5d49d9555bfa6d21db50a8d908f7ef9d95e734a74f69ec5b94d85",
     "apps/web/src/base.css": "390152ec205e2bbf4395638a54606e0f2c2f616c64a57edb816a64993a834164",
     "apps/web/src/lib/motion.test.ts": "963f7c6bb68b6944afb418707282d5f24042741805534eb540460af6f425086a",
     "apps/web/src/lib/motion.ts": "4ca1257aeb37d5bce6e8f25c1feef7fc1b04537ec8f63b9879f6a52b59588c7d",
+    "apps/web/src/lib/shapeRetry.test.ts": "b0e9e5992f45f6e96e31f4dd5b651ec0f2b5e2c9484ef60a3602742a641293ba",
+    "apps/web/src/lib/shapeRetry.ts": "8a9056a31b6b18b35ff4007beda54c83b2513f42e86166e727f0d15d14120633",
     "e2e/fixtures.ts": "f37295dcdc4afda6da44854f35dd01ef5c2ea9666f011381119c4b94e66f9efd",
     "scripts/change-scope.ts": "389020aa6a73a33559712e2555f4106dc2659a9a1c2f00c377a11256203744e1",
     "scripts/changelog.ts": "0ac95e4773175add8dba204153b449a1567670d93a361f41eae81d0b9d190507",

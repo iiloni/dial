@@ -828,7 +828,11 @@ async function openNativeDatabase(
  * Whether writes can be sent: the device has a connection, and the server and this app speak
  * one protocol. The Android app asks the system rather than the WebView's `navigator.onLine`.
  */
-export function createOnlineDetector(): OnlineDetector & { isConnected: () => boolean } {
+export function createOnlineDetector(): OnlineDetector & {
+  isConnected: () => boolean;
+  /** As `subscribe`, but not for a shape that is answered again. */
+  onConnection: (listener: () => void) => () => void;
+} {
   const network = Capacitor.isNativePlatform()
     ? new NativeOnlineDetector()
     : new WebOnlineDetector();
@@ -842,16 +846,22 @@ export function createOnlineDetector(): OnlineDetector & { isConnected: () => bo
     blocked = Boolean(next.incompatibility);
     if (signedIn || blocked !== wasBlocked) network.notifyOnline();
   });
-  // Without these the outbox waits for its next try, by then up to a minute away.
-  const stopListening = onServerBack(() => network.notifyOnline());
   return {
     isOnline: () => network.isOnline() && !blocked,
     isConnected: () => network.isOnline(),
-    subscribe: (listener) => network.subscribe(listener),
+    subscribe: (listener) => {
+      const stopNetwork = network.subscribe(listener);
+      // Without these the outbox waits for its next try, by then up to a minute away.
+      const stopServer = onServerBack(listener);
+      return () => {
+        stopNetwork();
+        stopServer();
+      };
+    },
+    onConnection: (listener) => network.subscribe(listener),
     notifyOnline: () => network.notifyOnline(),
     dispose: () => {
       unsubscribe();
-      stopListening();
       network.dispose();
     },
   };

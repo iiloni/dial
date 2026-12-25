@@ -17,6 +17,7 @@ import { registerLocalData } from './localData';
 import { createOnlineDetector, outboxName } from './localStore';
 import { OutboxLeader } from './outboxLeader';
 import type { LogPosition } from './shapeLog';
+import { tryAgainSoon } from './shapeRetry';
 import {
   database,
   outbox,
@@ -518,6 +519,10 @@ window.addEventListener('offline', updateConnection);
 onlineDetector.subscribe(() => {
   updateConnection();
   if (unread) readOutbox().catch(() => {});
+});
+// Not when a shape is answered again: one that syncs must not hurry one that keeps failing.
+onlineDetector.onConnection(() => {
+  if (onlineDetector.isConnected()) tryAgainSoon();
 });
 
 await executor.waitForInit();
