@@ -60,18 +60,27 @@ test('an unchanged espresso takes four taps offline, and Undo brings it back', a
   // From the Bar: Pull, Start, Save and the taste.
   await pullKenya(page);
   await button(page, 'Start').click();
-  await expect.poll(() => page.getByRole('timer').textContent()).toMatch(/^1\./);
+  // Some of a shot. How much depends on how busy the machine is.
+  await expect
+    .poll(async () => Number(await page.getByRole('timer').textContent()))
+    .toBeGreaterThan(1);
   await button(page, 'Save').click();
   await expect(page).toHaveURL(/\/$/);
   await answer(page, 'Balanced');
   await question(page).getByRole('button', { name: 'Done' }).click();
   await expect(question(page)).toHaveCount(0);
   await expect(card(page, 'Kenya').getByText('214 g')).toBeVisible();
+  const saved = await page.evaluate(async () => {
+    const { brewLogs } = await import(/* @vite-ignore */ '/src/lib/synced/brewLogs.ts');
+    const rows = [...brewLogs.values()] as { previousBrewId: string; brewTimeSeconds: number }[];
+    return rows.find(({ previousBrewId }) => previousBrewId)?.brewTimeSeconds;
+  });
+  expect(saved).toBeGreaterThanOrEqual(1);
 
   await toast(page, 'Brew saved').getByRole('button', { name: 'Undo' }).click();
   await expect(page).toHaveURL(/\/brew/);
   await expect(button(page, 'Resume')).toBeVisible();
-  await expect(field(page, 'Shot time')).toHaveValue(/^1/);
+  await expect(field(page, 'Shot time')).toHaveValue(String(saved));
   await button(page, 'Back').click();
   await expect(card(page, 'Kenya').getByText('232 g')).toBeVisible();
   await button(page, 'Resume').click();
