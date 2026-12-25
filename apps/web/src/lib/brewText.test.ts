@@ -37,6 +37,7 @@ describe('a recipe', () => {
       '18 g → 160 g + 80 g ice · 4.3 · 29 s',
       shot({ ...pour, waterWeightGrams: 160, iceWeightGrams: 80 }),
     ],
+    ['18 g → 80 g ice · 4.3 · 29 s', shot({ ...pour, waterWeightGrams: null, iceWeightGrams: 80 })],
     [
       '18 g → 240 g · 16 h',
       shot({ ...pour, archetype: 'immersion', grindSetting: null, steepTimeSeconds: 57_600 }),
@@ -77,6 +78,21 @@ describe('what to know before the next', () => {
     expect(row({ yieldGrams: 40 }, { recommended: 'yieldGrams' })).toBe('Next: 40 g in the cup');
     expect(row({ doseGrams: 17.5 }, { recommended: 'doseGrams' })).toBe('Next: 17.5 g of coffee');
     expect(row({}, { burrsSwapped: true })).toBe('Burrs swapped since');
+  });
+
+  it('is all of what is different, not only the first', () => {
+    const more = { yieldGrams: 40 };
+    expect(row({ grindSetting: 4.8, ...more }, { recommended: 'yieldGrams' })).toBe(
+      'Next: 4.8 · 40 g in the cup',
+    );
+    expect(row(more, { burrsSwapped: true, recommended: 'yieldGrams' })).toBe(
+      'Burrs swapped since · Next: 40 g in the cup',
+    );
+    expect(row({ grindSetting: null })).toBe('Set the grind anew');
+    const prediction = { recommendedGrind: 7, basisLabel: 'Same coffee · 1 brew' };
+    expect(row({ grindSetting: 7 }, { prediction: prediction as NextBrew['prediction'] })).toBe(
+      'Start at 7 · Same coffee · 1 brew',
+    );
   });
 
   it('is where to start a new pair', () => {

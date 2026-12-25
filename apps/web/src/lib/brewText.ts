@@ -35,10 +35,11 @@ function poured(brew: Recipe) {
   const { yieldGrams, waterWeightGrams, iceWeightGrams } = brew;
   if (brew.archetype === 'espresso') return yieldGrams === null ? null : gramsText(yieldGrams);
   const water = waterWeightGrams ?? (brew.archetype === 'custom' ? yieldGrams : null);
-  if (water === null) return null;
-  return iceWeightGrams
-    ? `${gramsText(water)} + ${gramsText(iceWeightGrams)} ice`
-    : gramsText(water);
+  const parts = [
+    water === null ? null : gramsText(water),
+    iceWeightGrams ? `${gramsText(iceWeightGrams)} ice` : null,
+  ].filter((part) => part !== null);
+  return parts.length === 0 ? null : parts.join(' + ');
 }
 
 /** The time that matters to it: how long an immersion steeped, and the whole time of the rest. */
@@ -64,20 +65,29 @@ export function recipeText(brew: Recipe) {
 export const brewVerb = (archetype: Archetype) => (archetype === 'espresso' ? 'Pull' : 'Brew');
 
 /**
- * What to know before the next brew of a pair, or null when it is the same again: the change that
- * was accepted for it, a grind that reads differently since the zero was adjusted, or where to
- * start a pair that is new.
+ * What to know before the next brew of a pair, or null when it is the same again: everything that
+ * Brew fills in otherwise than the last one, or where to start a pair that is new.
  */
 export function nextText({ last, next }: BrewerRow) {
   const { values, prediction, burrsSwapped, recommended } = next;
-  if (prediction)
-    return `Start at ${settingText(prediction.recommendedGrind)} · ${prediction.basisLabel}`;
-  if (!last) return 'No history yet';
-  if (burrsSwapped) return 'Burrs swapped since';
-  if (recommended === 'doseGrams') return `Next: ${gramsText(values.doseGrams)} of coffee`;
-  if (recommended === 'yieldGrams' && values.yieldGrams !== null)
-    return `Next: ${gramsText(values.yieldGrams)} in the cup`;
-  if (values.grindSetting !== null && values.grindSetting !== last.grindSetting)
-    return `Next: ${settingText(values.grindSetting)}`;
-  return null;
+  const start =
+    prediction && `Start at ${settingText(prediction.recommendedGrind)} · ${prediction.basisLabel}`;
+  if (!last) return start ?? 'No history yet';
+
+  const { grindSetting, doseGrams, yieldGrams } = values;
+  const changes: string[] = [];
+  if (!prediction && grindSetting !== null && grindSetting !== last.grindSetting)
+    changes.push(settingText(grindSetting));
+  if (recommended === 'doseGrams') changes.push(`${gramsText(doseGrams)} of coffee`);
+  if (recommended === 'yieldGrams' && yieldGrams !== null)
+    changes.push(`${gramsText(yieldGrams)} in the cup`);
+  // Its grinder is gone, and nothing says where the other one starts.
+  const isUnset = grindSetting === null && last.grindSetting !== null;
+  const said = [
+    start,
+    burrsSwapped ? 'Burrs swapped since' : null,
+    isUnset ? 'Set the grind anew' : null,
+    changes.length > 0 ? `Next: ${changes.join(' · ')}` : null,
+  ].filter((part) => part !== null);
+  return said.length === 0 ? null : said.join(' · ');
 }

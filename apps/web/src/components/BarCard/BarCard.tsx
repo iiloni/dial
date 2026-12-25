@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { BagWeight, WeightBar } from '@/components/WeightBar/WeightBar';
 import { finishBag } from '@/lib/bagActions';
 import type { BarBag } from '@/lib/barView';
-import { gramsText } from '@/lib/cellarText';
+import { beansText } from '@/lib/cellarText';
 import { openDetail, openedDetail } from '@/lib/detailView';
 import { haptics } from '@/lib/haptics';
 import { moneyText } from '@/lib/money';
@@ -73,8 +73,7 @@ export function BarLine({
         {!expanded && (
           <>
             <span className="shrink-0 font-semibold tabular-nums">
-              {counter > 0 ? gramsText(counter) : 'Empty'}
-              {frozen > 0 && <span className="sr-only"> and {gramsText(frozen)} frozen</span>}
+              {counter > 0 || frozen > 0 ? beansText(counter, frozen) : 'Empty'}
             </span>
             <span className="@max-sm:hidden">
               <FreshnessBadge facts={facts} />

@@ -2,11 +2,12 @@ import type { Bag, Brewer } from '@dial/shared';
 import { describe, expect, it } from 'vitest';
 import { barOrder, brewerFor, brewToStart } from './barOrder';
 
-const bag = (id: string, status: Bag['status'] = 'active', openedDate: string | null = null) => ({
-  id,
-  status,
-  openedDate,
-});
+const bag = (
+  id: string,
+  status: Bag['status'] = 'active',
+  openedDate: string | null = null,
+  roastDate: string | null = null,
+) => ({ id, status, openedDate, roastDate });
 const brewer = (
   id: string,
   archetype: Brewer['archetype'] = 'pour_over',
@@ -81,6 +82,11 @@ describe("what the dock's Brew starts with", () => {
     const first = (...bags: ReturnType<typeof bag>[]) => brewToStart(bags, brewers, []).bag;
     expect(first(jar, resting, ...open)).toBe('new');
     expect(first(jar, resting)).toBe('resting');
+    // As the page lists them: the one to use up is first, however late it was added.
+    const [young, old] = ['2026-12-20', '2026-12-01'].map((roasted) =>
+      bag(roasted, 'resting', null, roasted),
+    );
+    expect(first(resting, young as typeof jar, old as typeof jar)).toBe('2026-12-01');
     expect(first(jar)).toBe('jar');
     expect(brewToStart([jar], brewers, [])).toEqual({ bag: 'jar', brewer: 'v60' });
   });

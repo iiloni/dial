@@ -4,7 +4,7 @@ import type { Instant } from '@dial/shared/engine/days';
 import type { BrewHistory } from '@dial/shared/engine/history';
 import { type NextBrew, nextBrew } from '@dial/shared/engine/nextBrew';
 import { type BagFacts, historyBag } from './bagFacts';
-import { barOrder, brewerFor } from './barOrder';
+import { barOrder, brewerFor, byRoast } from './barOrder';
 
 /** How many brewers a card has rows for. The rest are behind Another brewer. */
 const MOST_ROWS = 3;
@@ -93,8 +93,6 @@ export function barView({
     frozen: inOrder('frozen'),
     resting: bags
       .filter(({ bag }) => bag.status === 'resting')
-      .sort(({ bag: a }, { bag: b }) =>
-        (a.roastDate ?? '~') + a.id < (b.roastDate ?? '~') + b.id ? -1 : 1,
-      ),
+      .sort((a, b) => byRoast(a.bag, b.bag)),
   };
 }

@@ -4,7 +4,7 @@ import type { BrewSearch } from './brewSearch';
 /** What the Bar puts first, and what Brew starts with (docs/spec.md, "Bar"). */
 
 type Made = { bagId: string; brewerId: string };
-type OnBar = Pick<Bag, 'id' | 'status' | 'openedDate'>;
+type OnBar = Pick<Bag, 'id' | 'status' | 'openedDate' | 'roastDate'>;
 type Used = Pick<Brewer, 'id' | 'archetype' | 'isDefaultForArchetype' | 'archivedAt' | 'createdAt'>;
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -22,6 +22,10 @@ export function barOrder(brews: readonly Made[]) {
     byText(b.openedDate ?? '', a.openedDate ?? '') ||
     byText(b.id, a.id);
 }
+
+/** Unopened bags: the oldest roast first, which is the one to use up. Undated ones follow. */
+export const byRoast = (a: Pick<OnBar, 'id' | 'roastDate'>, b: Pick<OnBar, 'id' | 'roastDate'>) =>
+  byText(a.roastDate ?? '~', b.roastDate ?? '~') || byText(a.id, b.id);
 
 /**
  * The brewer for a bag it was not chosen for: the one last used with it, else the default of the
@@ -66,7 +70,9 @@ export function brewToStart(
   if (latest) return { bag: latest.bagId, brewer: latest.brewerId };
   const order = barOrder(brews);
   for (const status of PAGE_ORDER) {
-    const [first] = bags.filter((bag) => bag.status === status).sort(order);
+    const [first] = bags
+      .filter((bag) => bag.status === status)
+      .sort(status === 'resting' ? byRoast : order);
     if (!first) continue;
     const brewer = brewerFor(
       brews.filter(({ bagId }) => bagId === first.id),

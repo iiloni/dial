@@ -2,8 +2,8 @@ import { DUO, DUO_BETWEEN, PAGE_SIZES } from './devices';
 import { expect, type Page, test } from './fixtures';
 import { APP_LOAD_TIMEOUT, disconnect, expectAgreement, settled, signUp } from './helpers';
 
-// The Bar as someone uses it in the morning. What it picks and says for every kind of history is in
-// `BarPage.test.tsx`, and in `nextBrew.test.ts` of the engine.
+// The Bar as someone uses it in the morning. What it picks and says for every kind of history is in the
+// tests of its parts, and in `nextBrew.test.ts` of the engine.
 
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: typeof name === 'string' });
@@ -54,7 +54,7 @@ const stock = (page: Page, { bags }: Stock) =>
           brewTimeSeconds: 29,
           tasteBucket: 'balanced',
         });
-      if (frozen) freezeBag(bagId, frozen);
+      if (frozen) freezeBag(bagId, { weightGrams: frozen });
     }
     const portions = [...freezeIntervals.values()] as { id: string; bagId: string }[];
     return { ids, portions: portions.map(({ id, bagId }) => ({ id, bagId })), machine, v60 };

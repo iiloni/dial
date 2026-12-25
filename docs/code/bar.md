@@ -25,8 +25,11 @@ Start in `routes/_app/-pages/BarPage.tsx`. It draws what `barView` returns and a
   logger works it out again from the rows, and a reload or another device gives the same.
 - **`brewHistory` is made again when a row changes**, and once a minute with the ages. It sorts and groups at once, which takes some milliseconds for
   thousands of brews. It works out the age of each brew only for a prediction, and once for each grinder and archetype. Ask one history many times; don't make one for each card.
+- **`isAwaited` of `useBrewHistory` holds the page back** until there are bags and brewers, or the server says there are none. What a bar may have none of, such as
+  grinders or brews, gets half a second.
+- **One timer, one brew.** `useOpenBrew` resets a paused timer that belongs to another brew, and `useStartBrew` goes on with a paused one.
 - `lib/brewPage.ts` is loaded before sign-in, by the page transitions. What reads synced rows is in `startBrew.ts` for that reason.
 - A bag whose counter is empty while some is frozen has the status `frozen`, so an empty card has nothing to thaw.
 
-`BarPage.test.tsx` has every state of the page, with a bar in memory from `test/barRows.tsx`. `e2e/bar.spec.ts` checks that it leads to the right brew, and that one
+The tests of the page and its parts draw the whole page, with a bar in memory from `test/barRows.tsx`. `e2e/bar.spec.ts` checks that it leads to the right brew, and that one
 open bag needs no scrolling at any size of `e2e/devices.ts`.

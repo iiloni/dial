@@ -104,7 +104,7 @@ The home page answers "what am I brewing?".
 
 In Guided the first bag's card is full size, and the others are one line each that expands.
 
-The dock's **Brew** starts with the bag and brewer of the latest brew whose bag is not finished and whose brewer is not archived. Otherwise it
+The dock's **Brew** goes back to a brew whose timer runs or is paused. Without one it starts with the bag and brewer of the latest brew whose bag is not finished and whose brewer is not archived. Otherwise it
 takes the first bag on the page and the brewer last used with it, else a default brewer (the first of espresso, pour-over, immersion,
 stovetop and custom that has one), else the oldest. **Brew from frozen** picks the brewer the same way. Pickers leave out finished bags and
 archived gear.

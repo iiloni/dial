@@ -1,11 +1,12 @@
 import type { Archetype } from '@dial/shared';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrewFrame } from '@/components/BrewFrame/BrewFrame';
 import { BrewTimer } from '@/components/BrewTimer/BrewTimer';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { SegmentedChoice } from '@/components/SegmentedChoice/SegmentedChoice';
 import { Button } from '@/components/ui/button';
+import { isSameBrew } from '@/lib/brewPage';
 import { brewSearchSchema } from '@/lib/brewSearch';
 import { recipeText } from '@/lib/brewText';
 import { moveBrewTimer, useBrewTimer } from '@/lib/brewTimer';
@@ -29,11 +30,18 @@ const KINDS: { value: Archetype; label: string }[] = [
 function BrewPage() {
   const search = Route.useSearch();
   const { facts, brewer, next, isAwaited } = useNextBrew(search);
-  const timed = useBrewTimer()?.archetype;
+  const timer = useBrewTimer();
+  const timed = timer?.archetype;
   const [picked, setPicked] = useState<Archetype>(timed ?? 'espresso');
   // What the timer is for stays picked after it is reset.
   if (timed && timed !== picked) setPicked(timed);
   const archetype = brewer?.archetype ?? picked;
+  // One that was started before the brewer was known is of this kind too.
+  const isOwn = timer !== null && isSameBrew(timer.brew, search);
+  useEffect(() => {
+    if (brewer && isOwn && timed !== brewer.archetype)
+      moveBrewTimer({ archetype: brewer.archetype });
+  }, [brewer, isOwn, timed]);
   return (
     <BrewFrame timer={<BrewTimer archetype={archetype} brew={search} />}>
       {facts && brewer && next ? (
