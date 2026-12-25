@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { EditBrewerSheet, NewBrewerSheet } from '@/components/BrewerForm/BrewerSheets';
 import { LogSheet } from '@/components/BurrLog/LogSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
@@ -11,10 +11,7 @@ import { useGrinders, useLogEntry } from '@/lib/grinders';
 import { useHeld } from '@/lib/useHeld';
 
 /** The forms and questions about grinders, their log and brewers. `CellarSheets` draws them. */
-export function GearSheets({ sheet, wanted }: { sheet: GearSheet; wanted: boolean }) {
-  // It has to be there before it opens, to slide in.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+export function GearSheets({ sheet, open }: { sheet: GearSheet; open: boolean }) {
   const { grinders, isLoading: grindersLoading } = useGrinders();
   const { brewers, isLoading: brewersLoading } = useBrewers();
   const asked = 'id' in sheet ? sheet.id : '';
@@ -29,7 +26,7 @@ export function GearSheets({ sheet, wanted }: { sheet: GearSheet; wanted: boolea
 
   // Another device deleted what it is about.
   const gone =
-    wanted &&
+    open &&
     !(grindersLoading || brewersLoading || logLoading) &&
     asked !== '' &&
     !grinderNow &&
@@ -38,7 +35,7 @@ export function GearSheets({ sheet, wanted }: { sheet: GearSheet; wanted: boolea
     if (gone) closeCellarSheet();
   }, [gone]);
 
-  const props = { open: ready && wanted, onClose: closeCellarSheet };
+  const props = { open, onClose: closeCellarSheet };
   switch (sheet.kind) {
     case 'newGrinder':
       return <NewGrinderSheet {...props} restored={sheet.draft} />;

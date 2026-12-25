@@ -47,6 +47,24 @@ describe('stepping', () => {
     expect(field()).toHaveValue('18.2');
   });
 
+  it('takes steps of different sizes where told to', () => {
+    render(
+      <Example
+        initial={1}
+        digits={2}
+        trim
+        next={(from, by) => from + by * (from > 1 ? 1 : 0.25)}
+      />,
+    );
+    fireEvent.click(less());
+    expect(field()).toHaveValue('0.75');
+    fireEvent.click(more());
+    fireEvent.click(more());
+    expect(field()).toHaveValue('1.25');
+    fireEvent.click(more());
+    expect(field()).toHaveValue('2.25');
+  });
+
   it('leaves out zero decimals where asked', () => {
     render(<Example trim digits={1} step={5} initial={250} />);
     expect(field()).toHaveValue('250');
