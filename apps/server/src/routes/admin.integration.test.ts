@@ -346,7 +346,9 @@ describe.skipIf(!testPostgres)('admin API against Postgres', { timeout: 30_000 }
     );
 
     it('ends the unused invites of an admin who no longer is one, keeping the used', async () => {
+      env.REGISTRATION = 'open';
       const inviter = await account('Inviter');
+      env.REGISTRATION = 'closed';
       await act(`users/${inviter.id}/role`, 'PATCH', { role: 'admin' });
       const issueAs = async () =>
         createInviteResponseSchema.parse(
