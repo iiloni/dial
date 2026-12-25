@@ -159,6 +159,9 @@ test('a brew shows the shots that led to it, and Delete brings everything back w
     );
   };
   const before = await server();
+  const undone = async () =>
+    (await serverRows(page.request, account, 'brewLogs')).find(({ id }) => id === brews[1]);
+  const written = (await undone())?.updatedAt;
 
   await rows(page).first().click();
   const shots = page.getByRole('list', { name: 'Shots' }).getByRole('button');
@@ -180,6 +183,13 @@ test('a brew shows the shots that led to it, and Delete brings everything back w
   await toast(page, 'Deleted').getByRole('button', { name: 'Undo' }).click();
   await expect(shots).toHaveCount(3);
   await reconnect();
+  // The device shows what the server had before the delete, so they also agree before either write
+  // has arrived. The restore is the last one.
+  await expect(async () => {
+    const row = await undone();
+    expect(row?.updatedAt).not.toEqual(written);
+    expect(row?.deletedAt).toBeNull();
+  }).toPass({ timeout: APP_LOAD_TIMEOUT });
   await expectAgreement(page, account, collections);
   expect(await server()).toEqual(before);
 
