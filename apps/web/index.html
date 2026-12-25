@@ -19,6 +19,17 @@
       body { margin: 0; background: light-dark(oklch(0.965 0.008 85), oklch(0.205 0.01 70)); }
     </style>
     <script>
+      // The Android app may have been closed before its last changes were stored. Put back what it
+      // was left with, before anything reads it (see src/lib/storageCopy.ts).
+      try {
+        const copy = JSON.parse(window.DialStorageCopy?.read(location.origin) ?? 'null');
+        if (copy && copy['dial-storage-copy'] !== localStorage.getItem('dial-storage-copy')) {
+          localStorage.clear();
+          for (const key in copy) localStorage.setItem(key, copy[key]);
+        }
+      } catch {}
+    </script>
+    <script>
       // Apply the saved theme before first paint (see src/lib/theme.ts).
       try {
         const theme = JSON.parse(localStorage.getItem('dial-theme') ?? 'null');

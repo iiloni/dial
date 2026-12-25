@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
             else launchScreen.finish();
         });
         mainThread.postDelayed(launchTimeout, LAUNCH_TIMEOUT_MS);
+        registerPlugin(StorageCopyPlugin.class);
         registerPlugin(LaunchScreenPlugin.class);
         registerPlugin(HapticFeedbackPlugin.class);
         registerPlugin(RingerModePlugin.class);

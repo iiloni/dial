@@ -327,6 +327,19 @@
      */
     scroll-padding: calc(var(--safe-top) + var(--header-height) + 0.5rem) 0 var(--page-bottom);
   }
+
+  /*
+   * Holding a control a moment too long selected its label, and the phone's Copy toolbar then took
+   * the next tap.
+   */
+  button,
+  label,
+  [role="button"],
+  [role="radio"],
+  [role="tab"],
+  [role="option"] {
+    user-select: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

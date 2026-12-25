@@ -53,6 +53,9 @@ inputs, and dev has none. CI compiles and unit-tests the debug builds of all thr
 - **Data.** Rows are in a native SQLite database per account. The outbox, the session and preferences stay in the
   WebView's storage. [sync.md](sync.md#in-the-android-app) has what differs. Backups exclude all of it: a restored
   database would not match its outbox or session.
+- **The last changes.** A WebView writes `localStorage` to the disk up to a minute late, and swiping the app away loses the
+  rest. `lib/storageCopy.ts` gives `StorageCopy` a copy as the app is left, and `index.html` puts it back at the next start
+  if the WebView's own is older.
 - **Connection.** The system says whether there is one, not `navigator.onLine`. A network without the internet counts,
   because the server can be at home.
 - **Server.** `/setup` asks for the server's address, or takes an invite link, which names one. It can be changed from the
@@ -95,12 +98,15 @@ one with a foldable's profile for step 6.
    as it was, and `adb logcat` shows no new `MainActivity`.
 7. Start the timer and leave the phone alone for longer than its screen timeout. The screen stays on, and goes off as
    usual once the timer is paused.
-8. Force-stop and open the app. The launch screen gives way to the rows, with no loading text or empty page in between.
+8. Save a brew and swipe the app away at once. Opened again, the dock says Brew, not Resume. With the timer running, it
+   still runs.
+9. Force-stop and open the app. The launch screen gives way to the rows, with no loading text or empty page in between.
    Check painted frames (a screen recording), not the DOM.
-9. Leave the app for a minute and return. The page is there at once, in both themes.
-10. In Settings > Appearance, choose each app icon. The launcher shows one Dial entry with the chosen icon, and
+10. Leave the app for a minute and return. The page is there at once, in both themes.
+11. In Settings > Appearance, choose each app icon. The launcher shows one Dial entry with the chosen icon, and
     launching from it shows that icon on the launch screen.
 
 An emulator draws with software, where the launch screen's animation alone can hold the page up past the three seconds.
+Android 16 with a foldable's profile takes 4 GB whatever `-memory` says; `-qemu -m 3072` at the end holds it to 3.
 Turn animations off to tell that from a real delay: `adb shell settings put global animator_duration_scale 0`, and `1` to
 restore them. If the emulator crashes or hangs while drawing, try `-gpu swangle_indirect`. Neither says how a phone paints.

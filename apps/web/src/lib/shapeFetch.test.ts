@@ -40,6 +40,17 @@ describe('development shape transport', () => {
     }
   });
 
+  it('polls from a bundled app of a development server, and from no other build', async () => {
+    vi.stubEnv('DEV', false);
+    await shapeFetch(liveUrl);
+    expect(new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.get('live')).toBe('true');
+    vi.stubEnv('DIAL_DEV_SERVER_URL', 'http://dial.example');
+    const pending = shapeFetch(liveUrl);
+    await vi.advanceTimersByTimeAsync(1000);
+    await pending;
+    expect(new URL(String(fetcher.mock.calls[1]?.[0])).searchParams.has('live')).toBe(false);
+  });
+
   it('preserves Request auth, cancellation, headers and offsets without mutating the input', async () => {
     const controller = new AbortController();
     const input = new Request(`${liveUrl}&live_sse=true&experimental_live_sse=true&cursor=abc`, {
