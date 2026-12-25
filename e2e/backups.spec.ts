@@ -36,6 +36,16 @@ test('admins make, download, upload and delete backups and change the daily sche
   page,
   isMobile,
 }) => {
+  if (!isMobile) {
+    // Off to begin with, also when a run that failed left it on.
+    const off = await page.request.put('/api/admin/backups/schedule', {
+      headers: await adminHeaders(page.request),
+      data: { enabled: false, time: '03:00', timeZone: 'UTC', keep: 7 },
+    });
+    expect(off.ok()).toBeTruthy();
+    // Signing in for that left the admin's cookie.
+    await page.context().clearCookies();
+  }
   await page.goto('/login');
   await signIn(page, { email: 'admin@example.com' }, 'adminadmin');
   await expect(page).not.toHaveURL(/login/, { timeout: APP_LOAD_TIMEOUT });
@@ -118,6 +128,7 @@ test('admins make, download, upload and delete backups and change the daily sche
   if (isMobile) return;
   const schedule = page.getByRole('region', { name: 'Automatic backups' });
   const enabled = schedule.getByRole('switch', { name: 'Back up every day' });
+  await expect(enabled).not.toBeChecked();
   await enabled.click();
   await expect(schedule.getByLabel('Backup time', { exact: true })).toBeVisible();
   const keepField = schedule.getByLabel('Backups to keep', { exact: true });
