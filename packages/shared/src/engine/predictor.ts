@@ -1,5 +1,5 @@
 import type { Archetype, Process, RoastLevel, TasteBucket } from '../lists';
-import { type BurrEvent, baselineAt, currentBaseline, stitch } from './burrs';
+import { type BurrEvent, burrHistory } from './burrs';
 import type { Instant } from './days';
 import { TASTE_WEIGHTS } from './defaults';
 import { type GrinderScale, snap } from './scale';
@@ -139,7 +139,7 @@ export function predictGrind({
   events: readonly BurrEvent[];
   brews: readonly PredictorBrew[];
 }): GrindPrediction | null {
-  const current = currentBaseline(grinder.id, events);
+  const burrs = burrHistory(grinder.id, events);
   const samples = brews.flatMap((brew): Sample[] => {
     const { grindSetting, brewedAt } = brew;
     if (
@@ -147,13 +147,12 @@ export function predictGrind({
       brew.groundFrozen ||
       grindSetting === null ||
       brew.grinderId !== grinder.id ||
-      brew.archetype !== target.archetype ||
-      baselineAt(grinder.id, brewedAt, events) !== current
+      brew.archetype !== target.archetype
     ) {
       return [];
     }
-    const reading = { grinderId: grinder.id, brewedAt, grindSetting };
-    return [{ ...brew, grind: stitch(reading, events).adjusted }];
+    const { adjusted, baseline } = burrs.stitch({ brewedAt, grindSetting });
+    return baseline === burrs.currentBaseline ? [{ ...brew, grind: adjusted }] : [];
   });
 
   for (const feedingMatched of [true, false]) {

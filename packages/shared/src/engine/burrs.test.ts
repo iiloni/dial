@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../testRandom';
-import { type BurrEvent, baselineAt, currentBaseline, stitch } from './burrs';
+import { type BurrEvent, burrHistory, stitch } from './burrs';
 import { roundTo } from './rounding';
 
 const adjust = (occurredAt: string | number, zeroOffsetDelta: number | null): BurrEvent => ({
@@ -59,12 +59,12 @@ describe('stitch', () => {
       adjusted: 10,
       baseline: 0,
     });
-    expect(currentBaseline('g', [...history, ...others])).toBe(1);
+    expect(burrHistory('g', [...history, ...others]).currentBaseline).toBe(1);
   });
 
   it('works with no events', () => {
     expect(stitch(brew('2026-11-01T12:00:00Z', 10), []).adjusted).toBe(10);
-    expect(currentBaseline('g', [])).toBe(0);
+    expect(burrHistory('g', []).currentBaseline).toBe(0);
   });
 
   it('gives the logged value when it is translated back, for any history', () => {
@@ -79,7 +79,7 @@ describe('stitch', () => {
       const logged = brew(random.int(0, 1000), raw);
       const there = stitch(logged, events);
       expect(there.raw).toBe(raw);
-      expect(there.baseline).toBe(baselineAt('g', logged.brewedAt, events));
+      expect(there.baseline).toBe(burrHistory('g', events).baselineAt(logged.brewedAt));
 
       // Undo every adjustment of the brew's baseline: the zero is where it was when it was logged.
       const undone = events.map((event) => ({

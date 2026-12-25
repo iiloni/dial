@@ -53,7 +53,9 @@ is null for a bag without a `roastDate`.
 All beans of a bag share a roast date, so the lots differ only in `F`:
 
 1. Every portion has a start `s = max(roast, frozenAt)` and, once thawed, an end `e = max(s, thawedAt)`, as day
-   numbers. Everything is looked at as of `T = max(roast, at)`, and what happened after `T` is ignored.
+   numbers. Everything is looked at as of `T = max(roast, at)`, and what happened after `T` is ignored. Which of two events
+   came first is always read from their instants, not their day numbers, which go back in the hour that repeats. `F` is at
+   most `elapsed`.
 2. A **portion** had the counter's `F` when it was frozen, and gains a day per day since:
    `F(portion, t) = F(counter, s) + (min(t, e) − s)`. Before `s` it is the counter's.
 3. The **counter** starts at 0. A thawed portion mixes into it by weight. In the order of `e`, then `id`, for every
@@ -95,7 +97,8 @@ F = 20 + 0.5 × (30 − 20) = 25, not 50, and the age is 40 − 0.92 × 25 = **1
 **Which age is shown.** A bag shows its counter's age. A bag whose `status` is `frozen` shows that of its open portion
 with beans in it that has the earliest `frozenAt`, then `id`. A brew's age is that of
 [its source](data-model.md#which-balance-a-brew-takes-from) at `brewedAt`: for a `groundFrozen` brew with a portion,
-the portion's, also when that has been thawed since. Badges show `fix6(age)` rounded down to whole days, details with 1
+the portion's, also when that has been thawed since. If it had been thawed by `brewedAt`, its beans were on the counter, and
+the brew's age is the counter's. Badges show `fix6(age)` rounded down to whole days, details with 1
 decimal.
 
 ## Freshness
@@ -129,8 +132,7 @@ adjusted = roundTo(raw + Σ zeroOffsetDelta, 2)
 ```
 
 over the `adjust_zero` events of that baseline with `brewedAt < occurredAt`. A null delta counts as 0, and the events of other
-grinders are ignored. Raw values are
-never changed, and both are returned as `{ raw, adjusted, baseline }`. The current baseline is the one with every swap.
+grinders are ignored. Raw values are never changed, and both are returned as `{ raw, adjusted, baseline }`. The current baseline is the one with every swap.
 A reading is never translated across a swap.
 
 **Example.** Zero adjusted by +1.5 on Nov 5 12:00, burrs swapped on Nov 20, zero adjusted by −0.4 on Dec 1, by +0.2 on

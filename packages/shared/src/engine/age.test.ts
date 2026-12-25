@@ -160,14 +160,52 @@ describe('effective age: edges', () => {
   });
 });
 
+describe('effective age: the hour that repeats', () => {
+  // The clocks go back from 02:00 to 01:00 at 06:00 UTC, so 05:50 UTC is 01:50 and 06:10 is 01:10.
+  const age = (portions: AgedPortion[], at: string, lot = 'counter') =>
+    beanAge({ roastDate: '2026-09-01', portions, at, zone, lot })!;
+  const whole = (id: string, frozenAt: string, thawedAt: string | null): AgedPortion => ({
+    id,
+    frozenAt,
+    thawedAt,
+    thawShare: thawedAt === null ? null : 1,
+  });
+  const thawed = whole('p', '2026-09-11T04:00:00.000Z', '2026-11-01T05:50:00.000Z');
+
+  it('keeps a thaw that has just happened', () => {
+    expect(age([thawed], '2026-11-01T05:55:00.000Z').effective).toBeCloseTo(14.09, 2);
+    expect(age([thawed], '2026-11-01T06:10:00.000Z').effective).toBeCloseTo(14.06, 2);
+  });
+
+  it('freezes what was thawed before it, and not what is thawed after it', () => {
+    const at = '2026-11-02T05:00:00.000Z';
+    const after = whole('q', '2026-11-01T06:10:00.000Z', null);
+    expect(age([thawed, after], at, 'q').frozen).toBeCloseTo(51.08 + 0.95, 1);
+    const later = { ...thawed, thawedAt: '2026-11-01T06:20:00.000Z' };
+    expect(age([later, after], at, 'q').frozen).toBeCloseTo(0.95, 1);
+  });
+
+  it('never makes beans younger than new', () => {
+    const portions = [whole('p', '2026-11-01T04:00:00.000Z', '2026-11-01T05:50:00.000Z')];
+    const input = { roastDate: '2026-11-01', portions, zone, lot: 'counter' };
+    expect(effectiveAge({ ...input, at: '2026-11-01T06:01:00.000Z' })).toBeGreaterThan(0);
+  });
+});
+
 describe('effective age: random bags', () => {
   const HOUR = 3_600_000;
+  const REPEAT = Date.parse('2026-11-01T06:00:00.000Z');
   const roast = Date.parse('2026-08-01T00:00:00.000-04:00');
   const random = seededRandom(12);
+  /** A time in the months after the roast, and often one around the hour that repeats. */
+  const time = (from: number, hours: number) => {
+    const near = REPEAT + random.int(-12, 12) * (HOUR / 6);
+    return near > from && random.chance(0.2) ? near : from + random.int(0, hours) * HOUR;
+  };
   const bags = Array.from({ length: 300 }, () => {
     const portions = Array.from({ length: random.int(1, 6) }, (_, index): AgedPortion => {
-      const frozenAt = roast + random.int(-48, 24 * 150) * HOUR;
-      const thawedAt = random.chance(0.7) ? frozenAt + random.int(0, 24 * 90) * HOUR : null;
+      const frozenAt = time(roast - 48 * HOUR, 24 * 150);
+      const thawedAt = random.chance(0.7) ? time(frozenAt, 24 * 90) : null;
       return {
         id: `p${index}`,
         frozenAt,
@@ -175,9 +213,8 @@ describe('effective age: random bags', () => {
         thawShare: thawedAt === null ? null : random.pick([0, 1, random.next()]),
       };
     });
-    const instants = Array.from({ length: 10 }, () => roast + random.int(0, 24 * 260) * HOUR);
-    // By local time, which is what ages are counted in: it goes back once a year.
-    instants.sort((a, b) => localDay(a, zone) - localDay(b, zone));
+    const instants = Array.from({ length: 10 }, () => time(roast, 24 * 260));
+    instants.sort((a, b) => a - b);
     return { portions, instants, lots: ['counter', ...portions.map(({ id }) => id)] };
   });
   const at = (portions: AgedPortion[], instant: number, lot: string) =>
@@ -187,19 +224,20 @@ describe('effective age: random bags', () => {
     let compared = 0;
     for (const { portions, instants, lots } of bags) {
       const thaws = portions.flatMap(({ thawedAt }) =>
-        thawedAt === null ? [] : [localDay(thawedAt, zone)],
+        thawedAt === null ? [] : [Number(thawedAt)],
       );
       for (const lot of lots) {
         // Beans are on the counter until their portion is frozen, and by themselves from then on.
         const own = portions.find(({ id }) => id === lot);
-        const leftCounter = own ? localDay(own.frozenAt, zone) : Number.POSITIVE_INFINITY;
+        const leftCounter = own ? Number(own.frozenAt) : Number.POSITIVE_INFINITY;
         const ages = instants.map((instant) => at(portions, instant, lot).effective);
         for (let index = 1; index < instants.length; index += 1) {
-          const from = localDay(instants[index - 1]!, zone);
-          const to = Math.min(localDay(instants[index]!, zone), leftCounter);
-          if (thaws.some((thaw) => from < thaw && thaw <= to)) continue;
+          const from = instants[index - 1]!;
+          const to = instants[index]!;
+          if (thaws.some((thaw) => from < thaw && thaw <= Math.min(to, leftCounter))) continue;
           compared += 1;
-          expect(ages[index]).toBeGreaterThanOrEqual(ages[index - 1]! - 1e-9);
+          const goesBack = from < REPEAT && REPEAT <= to ? 1 / 24 : 0;
+          expect(ages[index]).toBeGreaterThanOrEqual(ages[index - 1]! - goesBack - 1e-9);
         }
       }
     }
@@ -211,6 +249,7 @@ describe('effective age: random bags', () => {
     for (const { portions, instants, lots } of bags) {
       for (const instant of instants) {
         const now = localDay(instant, zone);
+        const repeated = instant >= REPEAT ? 1 / 24 : 0;
         const spans = portions
           .map(({ frozenAt, thawedAt }) => ({
             from: Math.max(start, localDay(frozenAt, zone)),
@@ -226,7 +265,7 @@ describe('effective age: random bags', () => {
         for (const lot of lots) {
           const { elapsed, frozen, effective } = at(portions, instant, lot);
           expect(frozen).toBeGreaterThanOrEqual(0);
-          expect(frozen).toBeLessThanOrEqual(anyFrozen + 1e-9);
+          expect(frozen).toBeLessThanOrEqual(anyFrozen + repeated + 1e-9);
           expect(effective).toBeGreaterThanOrEqual(0.08 * elapsed - 1e-9);
           expect(effective).toBeLessThanOrEqual(elapsed + 1e-9);
         }
@@ -260,9 +299,14 @@ describe('which lot', () => {
     expect(shownLot('finished', portions)).toBe('counter');
   });
 
-  it('takes a brew from its portion only when it was ground frozen', () => {
-    expect(brewLot({ groundFrozen: true, freezeIntervalId: 'a' })).toBe('a');
-    expect(brewLot({ groundFrozen: true, freezeIntervalId: null })).toBe('counter');
-    expect(brewLot({ groundFrozen: false, freezeIntervalId: null })).toBe('counter');
+  it('takes a brew from its portion when it was ground frozen before the thaw', () => {
+    const brew = (day: string, freezeIntervalId: string | null, groundFrozen = true) =>
+      brewLot({ brewedAt: local(day), groundFrozen, freezeIntervalId }, portions);
+    expect(brew('2026-11-10', 'a')).toBe('a');
+    expect(brew('2026-11-19', 'thawed')).toBe('thawed');
+    expect(brew('2026-11-20', 'thawed')).toBe('counter');
+    expect(brew('2026-11-10', 'gone')).toBe('counter');
+    expect(brew('2026-11-10', null)).toBe('counter');
+    expect(brew('2026-11-10', null, false)).toBe('counter');
   });
 });

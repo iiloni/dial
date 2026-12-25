@@ -38,35 +38,38 @@ export function beanAge({ roastDate, portions, at, zone, lot }: AgeInput): BeanA
   if (roastDate === null) return null;
   const roast = dayNumber(roastDate);
   const now = Math.max(roast, localDay(at, zone));
+  const atMs = instantMs(at);
 
-  const stays = portions.map((portion) => {
-    const start = Math.max(roast, localDay(portion.frozenAt, zone));
-    const end =
-      portion.thawedAt === null
-        ? Number.POSITIVE_INFINITY
-        : Math.max(start, localDay(portion.thawedAt, zone));
-    return { id: portion.id, thawShare: portion.thawShare, start, end };
-  });
+  // Instants say what came first, and local days only how long it took: local time runs backwards
+  // in the hour that repeats, where it would undo a thaw that has just happened.
+  const stays = portions
+    .map(({ id, frozenAt, thawedAt, thawShare }) => {
+      const thawedMs = thawedAt === null ? Number.POSITIVE_INFINITY : instantMs(thawedAt);
+      const thawed = thawedAt !== null && thawedMs <= atMs;
+      const start = Math.max(roast, localDay(frozenAt, zone));
+      const end = thawed ? localDay(thawedAt, zone) : now;
+      const days = Math.max(0, end - start);
+      return { id, thawShare, frozenMs: instantMs(frozenAt), thawedMs, thawed, days };
+    })
+    .filter(({ frozenMs }) => frozenMs <= atMs);
 
   // The counter's F from each thaw on, oldest first.
-  const mixes: { from: number; frozen: number }[] = [];
-  const counterAt = (day: number) => mixes.findLast(({ from }) => from <= day)?.frozen ?? 0;
-  const portionAt = (stay: { start: number; end: number }, day: number) =>
-    counterAt(Math.min(stay.start, day)) + Math.max(0, Math.min(day, stay.end) - stay.start);
+  const mixes: { fromMs: number; frozen: number }[] = [];
+  const counterAt = (ms: number) => mixes.findLast(({ fromMs }) => fromMs <= ms)?.frozen ?? 0;
 
   const thawed = stays
-    .filter(({ start, end }) => start < end && end <= now)
-    .sort((a, b) => a.end - b.end || byText(a.id, b.id));
-  for (const stay of thawed) {
-    const counter = counterAt(stay.end);
+    .filter((stay) => stay.thawed && stay.days > 0)
+    .sort((a, b) => a.thawedMs - b.thawedMs || byText(a.id, b.id));
+  for (const { frozenMs, thawedMs, thawShare, days } of thawed) {
+    const counter = counterAt(thawedMs);
     // A portion froze before it thawed, so every mix its own F depends on is already in the list.
-    const frozen = counter + (stay.thawShare ?? 0) * (portionAt(stay, stay.end) - counter);
-    mixes.push({ from: stay.end, frozen });
+    const own = counterAt(frozenMs) + days;
+    mixes.push({ fromMs: thawedMs, frozen: counter + (thawShare ?? 0) * (own - counter) });
   }
 
   const own = stays.find(({ id }) => id === lot);
-  const frozen = own ? portionAt(own, now) : counterAt(now);
   const elapsed = now - roast;
+  const frozen = Math.min(elapsed, own ? counterAt(own.frozenMs) + own.days : counterAt(atMs));
   return { elapsed, frozen, effective: elapsed - (1 - FROZEN_RATE) * frozen };
 }
 
@@ -89,7 +92,17 @@ export function shownLot(status: BagStatus, portions: Parameters<typeof firstOpe
   return (status === 'frozen' && firstOpenPortion(portions)?.id) || 'counter';
 }
 
-/** The lot a brew was ground from, whose age at `brewedAt` is the brew's. */
-export function brewLot(brew: { groundFrozen: boolean; freezeIntervalId: string | null }): Lot {
-  return (brew.groundFrozen && brew.freezeIntervalId) || 'counter';
+/**
+ * The lot a brew was ground from, whose age at `brewedAt` is the brew's. A portion that had been
+ * thawed by then was on the counter.
+ */
+export function brewLot(
+  brew: { brewedAt: Instant; groundFrozen: boolean; freezeIntervalId: string | null },
+  portions: readonly Pick<AgedPortion, 'id' | 'thawedAt'>[],
+): Lot {
+  if (!brew.groundFrozen) return 'counter';
+  const brewed = instantMs(brew.brewedAt);
+  const portion = portions.find(({ id }) => id === brew.freezeIntervalId);
+  if (!portion) return 'counter';
+  return portion.thawedAt === null || brewed < instantMs(portion.thawedAt) ? portion.id : 'counter';
 }
