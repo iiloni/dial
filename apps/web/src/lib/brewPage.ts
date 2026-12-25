@@ -28,7 +28,12 @@ let leftAt = Number.NEGATIVE_INFINITY;
 export const noteLoggerLeft = () => {
   leftAt = performance.now();
 };
-export const hasJustLeft = () => performance.now() - leftAt < BOUNCE_MS;
+/**
+ * Whether the touch being handled is such a one. By when the finger landed: a slow phone is still
+ * drawing the next page then, and gets round to it late.
+ */
+export const hasJustLeft = () =>
+  (window.event?.timeStamp ?? performance.now()) - leftAt < BOUNCE_MS;
 
 /**
  * Opens the logger for a bag and brewer. While a timer runs, it leads back to the brew that is being

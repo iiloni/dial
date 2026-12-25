@@ -7,7 +7,16 @@ import {
   RouterProvider,
   useSearch,
 } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TasteSheet } from '@/components/TasteQuestion/TasteSheet';
@@ -109,8 +118,15 @@ async function open(search: Search) {
 
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** A tap by the test's clock, which events do not follow by themselves. */
+const tap = (name: string | RegExp) =>
+  act(async () => {
+    const event = createEvent.click(button(name));
+    Object.defineProperty(event, 'timeStamp', { value: performance.now() });
+    fireEvent(button(name), event);
+  });
 const press = async (name: string | RegExp) => {
-  await act(async () => void fireEvent.click(button(name)));
+  await tap(name);
   // Two presses closer than this are one wet finger's.
   await wait(500);
 };
@@ -581,7 +597,7 @@ describe('How did it taste?', () => {
     const { espresso, last } = kenya();
     await open(espresso);
     await save();
-    await act(async () => void fireEvent.click(button('Skip')));
+    await tap('Skip');
     expect(tasteQuestion.get()).not.toBeNull();
     await wait(500);
     await press('Skip');

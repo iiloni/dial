@@ -4,7 +4,7 @@ import { bagOf, emptyBar, gear, pull, showAtBar } from '@/test/barRows';
 import { draft } from '@/test/brewDraft';
 import { getBrewDraft, putBrewDraft } from './brewDraft';
 import { typeInto } from './brewForm';
-import { noteLoggerLeft, useOpenBrew } from './brewPage';
+import { hasJustLeft, noteLoggerLeft, useOpenBrew } from './brewPage';
 import type { BrewSearch } from './brewSearch';
 import { getBrewTimer, pauseBrewTimer, resetBrewTimer, startBrewTimer } from './brewTimer';
 import { useStartBrew } from './startBrew';
@@ -107,6 +107,29 @@ it('does not open what a second touch of Save lands on', async () => {
   clock.mockRestore();
   await act(async () => openBrew(last));
   expect(address().path).toBe('/brew');
+});
+
+it('goes by when a touch landed, not by when it is handled', () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  noteLoggerLeft();
+  clock.mockReturnValue(3000);
+  const touch = (timeStamp: number) => {
+    const event = new Event('click');
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+    let ignored: boolean | undefined;
+    const target = new EventTarget();
+    target.addEventListener('click', () => {
+      vi.stubGlobal('event', event);
+      ignored = hasJustLeft();
+      vi.unstubAllGlobals();
+    });
+    target.dispatchEvent(event);
+    return ignored;
+  };
+  expect([touch(1200), touch(1500)]).toEqual([true, false]);
+  clock.mockReturnValue(-10_000);
+  noteLoggerLeft();
+  clock.mockRestore();
 });
 
 it('goes on with a paused brew from the dock, unless its bag is gone', async () => {

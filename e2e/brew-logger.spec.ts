@@ -42,7 +42,9 @@ async function answer(page: Page, taste: string) {
 async function skip(page: Page) {
   await expect(question(page)).toBeVisible();
   await expect(async () => {
-    await question(page).getByRole('button', { name: 'Skip' }).click({ timeout: 1000 });
+    // The try before may have closed it, only slower than this waits.
+    if ((await question(page).count()) > 0)
+      await question(page).getByRole('button', { name: 'Skip' }).click({ timeout: 1000 });
     await expect(question(page)).toHaveCount(0, { timeout: 1000 });
   }).toPass();
 }
@@ -83,6 +85,9 @@ test('a double tap on Save is one brew, and answers nothing', async ({ page }) =
   const { account } = await openBar(page, [KENYA]);
   await pullKenya(page);
   await button(page, 'Save').dblclick();
+  // The second tap must not have closed it either, which takes a moment to see.
+  await expect(question(page)).toBeVisible();
+  await page.waitForTimeout(1000);
   await expect(question(page)).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await expect(question(page).getByRole('button', { pressed: true })).toHaveCount(0);
