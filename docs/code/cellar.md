@@ -72,11 +72,8 @@ asked.
   thawed. Undoing the thaw of a part leaves two portions, since portions are never merged: the beans and their age are right.
 - **A price is in the currency of Settings**, and one that is there already keeps its own.
 
-A bag with brews can't be deleted, and `BagView` says so (`hasBrews`). What else needs brews is not here yet, and goes here:
-
-| What | Where |
-| --- | --- |
-| A bag's brews, and its real cost per cup (`docs/algorithms.md`) | `BagView`, after `Portions` and in the rows of Details |
+A bag with brews can't be deleted, and `BagView` says so (`hasBrews`). It shows the latest of them, with a link to all in
+[History](brews.md#history-and-an-open-brew), and what a cup really cost (`lib/useCupCosts.ts`), which `BagRow` shows too.
 
 ### The Gear tab, grinders, their log and brewers
 
@@ -89,7 +86,7 @@ Start in `components/Gear/Gear.tsx` for the lists, and `components/GearSheets/Ge
 | `lib/gearView.ts` | The order of the lists, and which one is the default where there is another to pick |
 | `lib/gearActions.ts` | What one tap does, with its toast and Undo: add, archive, make the default, log, take out of the log. `removeGear` never deletes what has brews |
 | `lib/logPreview.ts` | What an entry that is not saved yet does: how the last brew it moves then reads, and which brews a swap takes. It uses the engine's `burrHistory` |
-| `lib/brews.ts` | `useBrewsWith('grinderId', id)`: the brews made with a grinder or a brewer |
+| `lib/brews.ts` | `useBrewsWith('grinderId', id)`: the brews made with a grinder or a brewer, or of a bag. `components/LatestBrews` shows the last of them in each view |
 | `components/GrinderForm`, `components/BrewerForm` | The forms, each with its `…Draft.ts`. `commonBrewers.ts` has the brewers to start from |
 | `components/BurrLog` | The log in a grinder's view, and `LogSheet`, one form for both types and for correcting an entry |
 | `components/GrinderView`, `components/BrewerView`, `components/GearActions` | The open views, and what they share |

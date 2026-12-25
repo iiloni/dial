@@ -25,7 +25,7 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
   `usePageView`, not from the address, and start nothing on mount that should wait for a visit.
 - **A tab in a main page.** Add its name to `PAGE_VIEWS` (`lib/pageView.ts`) and its panel to the page's `PageTabs`. The first tab has no `view` in the address.
   Leave a tab out of `tabs` to hide it.
-- **What a kind of address opens.** In `components/DetailHost/detailViews.tsx`, replace `missing('bag')` with `lazy(() => import(…))`. The component gets the `id` and
+- **What a kind of address opens.** In `components/DetailHost/detailViews.tsx`, add the kind to `DETAIL_VIEWS` with `lazy(() => import(…))`. The component gets the `id` and
   returns a `DetailView`, as `BagView` does; it returns `MissingDetail` once its rows have loaded without it. Open one with `openDetail({ kind, id })` from an event handler and
   close with `closeDetail()`. Opening one from another takes its place, so Back closes both at once.
   A main page opened beside it, from the dock or by shortcut (`lib/openTab.ts`), keeps it open.

@@ -12,7 +12,7 @@ Start in `routes/_app/-pages/BarPage.tsx`. It draws what `barView` returns and a
 | `lib/barOrder.ts` | The order of the bags, the brewer for a bag (`brewerFor`), and what the dock's Brew starts with (`brewToStart`) |
 | `lib/brewPage.ts`, `lib/startBrew.ts` | `useOpenBrew` opens the logger for a bag and brewer, or goes back to the brew whose timer runs. `useStartBrew` is the dock's Brew and `B`, and goes on with an unsaved brew |
 | `lib/brewText.ts` | A recipe in one line, and what to know before the next brew |
-| `components/BarCard` | `BarCard`, `BarLine` for Guided, and `BrewerRow.tsx` with the button that brews |
+| `components/BarCard` | `BarCard`, `BarLine` for Guided, and `BrewerRow.tsx` with the button that brews. Its last recipe opens [that brew](brews.md#history-and-an-open-brew) |
 | `components/BrewerPicker`, `FrozenBags`, `RestingBags`, `SetupSteps` | The other parts of the page |
 | `components/CaffeineChip` | Today's caffeine. The sheet behind its + is `CaffeineQuickAdd` ([caffeine.md](caffeine.md)) |
 | `lib/undoToast.ts` | A toast with Undo |

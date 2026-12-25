@@ -396,6 +396,27 @@ swings between two settings for good.
 A session is every brew that leads back to the same first brew through `previousBrewId`, in the order of `brewedAt`, then `id`. Deleted
 brews are followed but not shown, and "the first brew of the session" is the first one shown.
 
+### From one shot to the next
+
+Each shot of a session is compared with the one shown before it, also when it was cloned from an earlier one. `grindChange` takes the
+two readings from [`stitch`](#burr-baselines-and-zero-offsets):
+
+- `other_grinder` when they were ground on two grinders, and `burrs_swapped` when the burrs were swapped in between: such settings say
+  nothing about each other;
+- otherwise `by`, the difference of the adjusted readings to 2 decimals, and whether that is `finer` or `coarser` on this grinder. `zeroMoved`
+  says that the difference of the raw readings is another one, because the zero was adjusted in between;
+- nothing when either has no grind, or the grinder is gone.
+
+On a scale where lower is finer, with the zero moved by +0.5 between the shots where it says so:
+
+| From | To | Zero moved | Change |
+| --- | --- | --- | --- |
+| 4.3 | 4.1 | | 0.2 finer |
+| 4.3 | 4.8 | +0.5 | The same grind |
+| 4.3 | 4.6 | +0.5 | 0.2 finer |
+
+The other differences are of the values as they are shown: 28.4 s and 31.6 s read 28 s and 32 s, and are 4 s apart.
+
 ## Cloning a brew
 
 `nextBrew({ bag, brewer, history, at, from })` fills the logger when Brew is tapped, and tells the Bar what to say before that.

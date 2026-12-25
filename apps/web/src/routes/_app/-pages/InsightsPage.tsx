@@ -1,7 +1,6 @@
-import { NotebookPen } from 'lucide-react';
 import { Caffeine } from '@/components/Caffeine/Caffeine';
 import { Drift } from '@/components/Drift/Drift';
-import { EmptyState } from '@/components/EmptyState/EmptyState';
+import { History } from '@/components/History/History';
 import { Page } from '@/components/Page/Page';
 import { PageTabs } from '@/components/PageTabs/PageTabs';
 import { usePageView } from '@/lib/pageView';
@@ -19,11 +18,7 @@ export default function InsightsPage() {
         onChange={setView}
         tabs={[
           { value: 'caffeine', label: 'Caffeine', panel: <Caffeine /> },
-          {
-            value: 'history',
-            label: 'History',
-            panel: <EmptyState icon={NotebookPen} title="No brews yet" />,
-          },
+          { value: 'history', label: 'History', panel: <History /> },
           ...(hasDrift ? [{ value: 'drift' as const, label: 'Drift', panel: <Drift /> }] : []),
         ]}
       />

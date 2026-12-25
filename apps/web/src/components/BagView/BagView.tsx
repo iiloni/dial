@@ -1,4 +1,5 @@
 import type { Bag } from '@dial/shared';
+import { costPerCup } from '@dial/shared/engine/cost';
 import {
   Check,
   type LucideIcon,
@@ -16,13 +17,13 @@ import { MissingDetail } from '@/components/DetailHost/detailViews';
 import { DetailRows, NotesCard } from '@/components/DetailRows/DetailRows';
 import { DetailView } from '@/components/DetailView/DetailView';
 import { IconButton } from '@/components/IconButton/IconButton';
+import { LatestBrews } from '@/components/LatestBrews/LatestBrews';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { Button } from '@/components/ui/button';
 import { BagWeight, WeightBar } from '@/components/WeightBar/WeightBar';
 import { finishBag, openBag, reopenBag } from '@/lib/bagActions';
 import type { BagFacts } from '@/lib/bagFacts';
-import { hasBrews } from '@/lib/brewRefs';
-import { useBrews } from '@/lib/brews';
+import { useBrewsWith } from '@/lib/brews';
 import { openCellarSheet } from '@/lib/cellarSheets';
 import {
   agoText,
@@ -45,6 +46,7 @@ type Shown = { facts: BagFacts; zone: string; today: string };
 export default function BagView({ id }: DetailViewProps) {
   const { bags, zone, isRowAwaited } = useCellar();
   const today = useToday();
+  const { brews } = useBrewsWith('bagId', id);
   const facts = useOpenRow(
     id,
     bags.find(({ bag }) => bag.id === id),
@@ -52,6 +54,7 @@ export default function BagView({ id }: DetailViewProps) {
   if (!facts) return isRowAwaited ? null : <MissingDetail kind="bag" />;
   const { bag, coffee } = facts;
   const shown = { facts, zone, today };
+  const cupCents = costPerCup(bag, brews);
   const date = (value: string | null) =>
     value && `${dateText(value, today)} · ${agoText(value, today)}`;
   return (
@@ -87,6 +90,7 @@ export default function BagView({ id }: DetailViewProps) {
       <Actions facts={facts} />
       <Age {...shown} />
       <Portions {...shown} />
+      <LatestBrews ofBag brews={brews} filters={{ bags: [id] }} />
       <DetailRows
         title="Details"
         rows={[
@@ -95,19 +99,18 @@ export default function BagView({ id }: DetailViewProps) {
           ['Opened', date(bag.openedDate)],
           ['Finished', bag.finishedAt && instantText(bag.finishedAt, zone, today)],
           ['Price', bag.priceCents !== null && moneyText(bag.priceCents, bag.currency)],
+          ['Cost per cup', cupCents !== null && moneyText(cupCents, bag.currency)],
         ]}
       />
       <NotesCard>{bag.notes}</NotesCard>
-      <Delete bag={bag} />
+      <Delete bag={bag} hasBrews={brews.length > 0} />
     </DetailView>
   );
 }
 
 /** Deletes a bag that nothing was brewed from, or says why it stays. */
-function Delete({ bag: { id, status } }: { bag: Bag }) {
-  // Drawn again as brews come and go.
-  useBrews();
-  if (hasBrews('bagId', id))
+function Delete({ bag: { id, status }, hasBrews }: { bag: Bag; hasBrews: boolean }) {
+  if (hasBrews)
     return (
       <p className="text-balance px-4 text-center text-muted-foreground text-sm">
         This bag has brews, so it can't be deleted.

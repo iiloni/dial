@@ -15,7 +15,7 @@ import {
   updateBagSchema,
   updateFreezeIntervalSchema,
 } from '@dial/shared';
-import { useLiveQuery } from '@tanstack/react-db';
+import { eq, useLiveQuery } from '@tanstack/react-db';
 import { uuidv7 } from 'uuidv7';
 import { forgetInBrews, refuseWhileBrewed, removeBrewsOf } from './brewRefs';
 import { write } from './collections';
@@ -37,6 +37,15 @@ export function useBags() {
     q.from({ bag: bags }).orderBy(({ bag }) => bag.id, 'desc'),
   );
   return { bags: data, isLoading };
+}
+
+/** One bag. Undefined when there is none, or none yet while it is loading. */
+export function useBag(id: string) {
+  const { data, isLoading } = useLiveQuery(
+    (q) => q.from({ bag: bags }).where(({ bag }) => eq(bag.id, id)),
+    [id],
+  );
+  return { bag: data?.[0], isLoading };
 }
 
 /** The frozen portions of every bag, thawed and empty ones too, in the order they were frozen. */

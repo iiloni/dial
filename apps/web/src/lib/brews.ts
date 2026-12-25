@@ -44,22 +44,28 @@ export function useBrews() {
   return { brews: data, isLoading };
 }
 
+const NONE: BrewLog[] = [];
+
 /**
- * The brews made with a grinder or a brewer, newest first, without the deleted ones. While
- * `isAwaited`, there may be more: having none is not known yet.
+ * The same in no order, for what opens while something slides: it reads the collection as it is,
+ * where ordering thousands of brews in a query of its own takes many frames on a slow phone.
  */
-export function useBrewsWith(what: 'grinderId' | 'brewerId', id: string) {
-  const { data, isLoading } = useLiveQuery(
-    (q) =>
-      q
-        .from({ brew: brewLogs })
-        .where(({ brew }) => eq(brew[what], id))
-        .orderBy(({ brew }) => brew.brewedAt, 'desc')
-        .orderBy(({ brew }) => brew.id, 'desc'),
-    [what, id],
-  );
+export function useAllBrews() {
+  const { data, isLoading } = useLiveQuery(() => brewLogs);
+  return { brews: data ?? NONE, isLoading };
+}
+
+/**
+ * The brews of a bag, or made with a grinder or a brewer, newest first, without the deleted ones.
+ * While `isAwaited`, there may be more: having none is not known yet.
+ */
+export function useBrewsWith(what: 'bagId' | 'grinderId' | 'brewerId', id: string) {
+  const { brews: all, isLoading } = useAllBrews();
   const isAwaited = useAwaitingSync(isLoading, 0);
-  const brews = useMemo(() => data.filter(({ deletedAt }) => deletedAt === null), [data]);
+  const brews = useMemo(
+    () => newestFirst(all.filter((brew) => brew[what] === id && brew.deletedAt === null)),
+    [all, what, id],
+  );
   return { brews, isAwaited };
 }
 
@@ -71,6 +77,10 @@ export function useBrew(id: string) {
   );
   return { brew: data?.[0], isLoading };
 }
+
+/** In the order of `useBrews`. */
+export const newestFirst = (brews: readonly BrewLog[]) =>
+  [...brews].sort((a, b) => (a.brewedAt + a.id < b.brewedAt + b.id ? 1 : -1));
 
 function onDevice<T>(row: T | undefined, what: string): T {
   if (!row) throw new Error(`That ${what} is not on this device.`);

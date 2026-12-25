@@ -6,6 +6,7 @@ import { DetailRows } from '@/components/DetailRows/DetailRows';
 import { DetailView } from '@/components/DetailView/DetailView';
 import { ArchivedCard, DefaultMark, PutAway } from '@/components/GearActions/GearActions';
 import { IconButton } from '@/components/IconButton/IconButton';
+import { LatestBrews } from '@/components/LatestBrews/LatestBrews';
 import { useBrewers } from '@/lib/brewers';
 import { useBrewsWith } from '@/lib/brews';
 import { openCellarSheet } from '@/lib/cellarSheets';
@@ -65,6 +66,7 @@ export default function BrewerView({ id }: DetailViewProps) {
         ]}
       />
       <DetailRows title="Caffeine" rows={[['It gets out of the beans', extractionText(brewer)]]} />
+      <LatestBrews brews={brews} filters={{ brewers: [id] }} />
       <PutAway
         kind="brewer"
         id={id}

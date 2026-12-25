@@ -1,8 +1,8 @@
 # Brews and caffeine: where the code is
 
 Brew logs, what each takes from the cellar, and everything a user drank. Fields and what each write does are in
-[the data model](../data-model.md#brew), and the rules are in [brews.md](../rules/brews.md). The caffeine page has [its own map](caffeine.md), and
-[the Bar](bar.md) shows the last and the next brew of each bag, and
+[the data model](../data-model.md#brew), and the rules are in [brews.md](../rules/brews.md). The caffeine page has [its own map](caffeine.md).
+[The Bar](bar.md) shows the last and the next brew of each bag, [History](#history-and-an-open-brew) all of them, and
 [the brew logger](brew-logger.md) makes and edits them.
 
 ## Shared
@@ -38,16 +38,48 @@ Paths are in `apps/web/src/lib`.
 
 | File | Has |
 | --- | --- |
-| `brews.ts` | `useBrews`, `useBrew`, `logBrew`, `updateBrew`, `deleteBrew` and `restoreBrew` |
-| `caffeine.ts` | `useCaffeineEntries`, and what adds, changes, deletes and restores a drink. `updateCaffeineEntry` sets the servings of a brew |
+| `brews.ts` | `useBrews`, `useAllBrews`, `useBrewsWith`, `useBrew`, `logBrew`, `updateBrew`, `deleteBrew` and `restoreBrew` |
+| `caffeine.ts` | `useCaffeineEntries`, `useCaffeineEntry` for the entry of a brew, and what adds, changes, deletes and restores a drink. `updateCaffeineEntry` sets the servings of a brew |
 | `brewRefs.ts` | The device's half of the server's `brewRefs.ts`, and `hasBrews`, which tells a screen when to offer Archive instead of Delete. Used by the deletes in `bags.ts`, `brewers.ts` and `grinders.ts` |
 | `synced/brewLogs.ts`, `synced/caffeineEntries.ts` | The collections |
 
 A brew is one request. Its bag, portion and entry are changed inside `predict`, and the change waits until the `txid` of the answer
 has streamed in each of those collections. The row on the device has `servings` until then, which is how the create request gets it.
 
+### History and an open brew
+
+Paths are in `apps/web/src`. Start in `components/History/History.tsx` for the list and `components/BrewView/BrewView.tsx` for a brew.
+
+| File | Has |
+| --- | --- |
+| `lib/historyView.ts`, `lib/historyFilters.ts` | The filters, the brews by day and what can be filtered by. The filters stay on the device for each account |
+| `components/History` | The page: `HistoryList` draws the days, `HistoryFilterSheet` the filters |
+| `components/BrewRow`, `components/Rating` | A brew in a list |
+| `components/LatestBrews` | The last three brews of a bag, a grinder or a brewer, with the way to all of them in History |
+| `components/BrewView` | The open brew, with `BrewSession` for the shots around it |
+| `lib/sessionText.ts` | What changed from one shot to the next in words, from the engine's `grindChange` |
+| `lib/historyText.ts` | A brew's day, time, age, cost and caffeine in words |
+| `lib/brewActions.ts` | `removeBrew`: Delete with its Undo |
+| `lib/showHistory.ts` | `useShowHistory` opens the page narrowed to some filters, such as one bag |
+| `lib/useCupCosts.ts` | What a cup of each bag really cost, in words |
+
+- **A row and an open brew read the brew's `snapshot…` fields only.** The bag gives the currency and the link to it. The filters use today's names,
+  since they pick by id.
+- **The list draws only the days near the screen**, with TanStack Virtual. It takes the scroll from the page surface (`usePageSurface`), because
+  another page can hold the window's while the pager moves. It keeps the heights it measured for a return to the page, and through a
+  change of width it holds the day at the top, or that of the open brew, in place. Only the page that is active may set the window's
+  scroll. Don't give a row a height of its own.
+- **`useBrews` sorts, which takes long with thousands of brews.** A view that needs them all in any order reads `useAllBrews`, and those of one bag,
+  grinder or brewer come from `useBrewsWith`.
+- **A taste that was skipped is asked for by the logger's sheet** (`askTaste`), so what follows an answer is in one place.
+- A brew opens from History, its bag, grinder and brewer, the Bar's last recipe, a session, and the sheet of what was drunk of it (`DrinkSheet`).
+- **A session leads back through deleted shots and shows none of them.** Each shot is compared with the one shown before it.
+
 ## Tests
 
 `brewWrites.test.ts` has the data model's worked example and random writes in random order. `brews.integration.test.ts` covers repeats,
 races, late writes, refusals, other bars and other members. `brews.test.ts` covers what the device sends, and
 `e2e/brews-sync.spec.ts` that both agree: offline, with lost answers, from two devices and after a refusal.
+
+`e2e/history.spec.ts` checks History: a brew after everything it names was renamed, a session, Delete and Undo offline against the server's rows, the
+filters, and 3,000 brews with a fold. `historyView.test.ts` and `sessionText.test.ts` have the filters and the words.

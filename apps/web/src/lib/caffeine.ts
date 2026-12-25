@@ -5,7 +5,7 @@ import {
   type UpdateCaffeineEntry,
   updateCaffeineEntrySchema,
 } from '@dial/shared';
-import { useLiveQuery } from '@tanstack/react-db';
+import { eq, useLiveQuery } from '@tanstack/react-db';
 import { uuidv7 } from 'uuidv7';
 import { getSignedInUser } from './auth';
 import { write } from './collections';
@@ -25,6 +25,15 @@ export function useCaffeineEntries() {
       .orderBy(({ entry }) => entry.id, 'desc'),
   );
   return { entries: data, isLoading };
+}
+
+/** One drink. A brew's has the brew's id, and is not there for a brew of another member. */
+export function useCaffeineEntry(id: string) {
+  const { data, isLoading } = useLiveQuery(
+    (q) => q.from({ entry: caffeineEntries }).where(({ entry }) => eq(entry.id, id)),
+    [id],
+  );
+  return { entry: data?.[0], isLoading };
 }
 
 /** Adds a drink from outside. Returns its id. A brew's entry is made by `logBrew`. */
