@@ -165,11 +165,13 @@ jobs:
     if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope != 'specs'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: &e2e-shards
+    strategy:
       fail-fast: false
       matrix:
-        # Add shards as the suite grows. The aggregate jobs below keep their names.
-        shard: [1, 2]
+        # Playwright splits by the number of tests, not by their time. Add shards as the suite
+        # grows, so that a slow runner stays far from the limit above. The aggregate jobs below
+        # keep their names.
+        shard: [1, 2, 3, 4, 5]
     env:
       PROJECT: desktop
     steps: &e2e-steps
@@ -242,7 +244,11 @@ jobs:
     if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope != 'specs'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: *e2e-shards
+    strategy:
+      fail-fast: false
+      matrix:
+        # Fewer than desktop, which also runs the tests that set their own window sizes.
+        shard: [1, 2]
     env:
       PROJECT: android
     steps: *e2e-steps
