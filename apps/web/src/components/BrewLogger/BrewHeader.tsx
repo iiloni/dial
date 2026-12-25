@@ -4,16 +4,9 @@ import { type ReactNode, useState } from 'react';
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import type { BagFacts } from '@/lib/bagFacts';
 import { beansText } from '@/lib/cellarText';
+import { ARCHETYPE_NAMES } from '@/lib/gearText';
 import { haptics } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
-
-export const ARCHETYPE_NAMES = {
-  espresso: 'Espresso',
-  pour_over: 'Pour-over',
-  immersion: 'Immersion',
-  stovetop: 'Stovetop',
-  custom: 'Custom',
-} as const;
 
 type Part = 'bag' | 'brewer' | 'grinder';
 type Row = { id: string | null; name: string; line: string };
