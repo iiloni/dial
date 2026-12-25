@@ -1,10 +1,10 @@
 ---
 paths:
   - "apps/server/src/{auth,context}.ts"
-  - "apps/server/src/lib/{bars,invites,requireAdmin,requireBar,requireUser,clientIp}.ts"
-  - "apps/server/src/routes/{admin,invites}.ts"
-  - "apps/web/src/lib/{auth,accounts,authRedirect,admin}.ts"
-  - "apps/web/src/components/{AccountSwitcher,UserInvites,UserManagement}/**"
+  - "apps/server/src/lib/{bars,invites,deleteUser,passwordAttempts,requireAdmin,requireBar,requireUser,clientIp}.ts"
+  - "apps/server/src/routes/{account,admin,invites}.ts"
+  - "apps/web/src/lib/{account,auth,accounts,authRedirect,admin}.ts"
+  - "apps/web/src/components/{AccountSettings,AccountSwitcher,UserInvites,UserManagement}/**"
 ---
 
 # Accounts and the hidden bar
@@ -17,6 +17,8 @@ paths:
 - A test for a new route shows that a second account can neither read nor change its rows.
 - An account belongs to a tab, not to the device: `/u/<n>` in the address says which. Read the token and the
   signed-in user through `lib/auth.ts`, never from storage directly.
+- The server always keeps an admin: what deletes or demotes one runs after `lockAdminMutation` and asks `isOnlyAdmin`.
+- Never answer a session's token, and ask for the password again before what cannot be undone.
 - What the device keeps of an account goes when its session does. The comment at the top of `accounts.ts`
   lists the places.
 - Development stacks run with `REGISTRATION: open`, because seeding and the E2E tests make accounts.

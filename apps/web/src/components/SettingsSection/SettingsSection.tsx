@@ -35,18 +35,25 @@ type RowProps = {
   icon?: LucideIcon;
   label: ReactNode;
   description?: ReactNode;
+  /**
+   * Lets the description take several lines, and puts a wide control, such as a stepper, under
+   * the label where there is no room beside it.
+   */
+  roomy?: boolean;
   /** The row's control, at its end. */
   children?: ReactNode;
 };
 
 /** One setting: its name (and a line about it) with its control at the end. */
-export function SettingsRow({ icon: Icon, label, description, children }: RowProps) {
+export function SettingsRow({ icon: Icon, label, description, roomy, children }: RowProps) {
   return (
-    <div className="flex min-h-14 items-center gap-3 px-4 py-3">
+    <div className={cn('flex min-h-14 items-center gap-3 px-4 py-3', roomy && 'flex-wrap')}>
       {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{label}</p>
-        {description && <p className="truncate text-muted-foreground text-sm">{description}</p>}
+      <div className={cn('min-w-0 flex-1', roomy && 'basis-28')}>
+        <p className="wrap-anywhere font-medium">{label}</p>
+        {description && (
+          <p className={cn('text-muted-foreground text-sm', !roomy && 'truncate')}>{description}</p>
+        )}
       </div>
       {children}
     </div>

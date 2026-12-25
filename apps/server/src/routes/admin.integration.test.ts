@@ -310,7 +310,9 @@ describe.skipIf(!testPostgres)('admin API against Postgres', { timeout: 30_000 }
       expect(winner.role).toBe('user');
       const text = await (await act('invites')).text();
       expect(text).not.toContain(token);
-      expect(invitesResponseSchema.parse(JSON.parse(text)).invites).toContainEqual(
+      const listed = invitesResponseSchema.parse(JSON.parse(text));
+      expect(listed.registration).toBe(mode);
+      expect(listed.invites).toContainEqual(
         expect.objectContaining({
           id: invite.id,
           usedAt: expect.any(String),

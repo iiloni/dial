@@ -22,7 +22,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { AdminRequestError, adminApi, formatDay, formatMoment } from '@/lib/admin';
+import { adminApi, formatDay, formatMoment } from '@/lib/admin';
+import { ServerRequestError } from '@/lib/serverRequest';
 import { cn } from '@/lib/utils';
 import { nameOf, type UserAction, UserActionSurface } from './UserActionSurface';
 
@@ -68,7 +69,7 @@ export function UserManagement({ currentUserId, onAccessDenied }: Props) {
             },
             (error: unknown) => {
               if (abort.signal.aborted) return;
-              if (error instanceof AdminRequestError && error.accessDenied) {
+              if (error instanceof ServerRequestError && error.accessDenied) {
                 onAccessDenied();
                 return;
               }
@@ -229,10 +230,9 @@ function RoleBadge({ role }: { role: UserRole }) {
   return (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center rounded-full px-2.5 font-medium text-xs',
-        role === 'admin'
-          ? 'bg-accent text-accent-foreground'
-          : 'bg-foreground/[0.07] text-muted-foreground',
+        // Outlined as `Badge` is: the accent is neutral here, so a fill in it does not show.
+        'inline-flex h-6 shrink-0 items-center rounded-full border border-current/35 px-2.5 font-medium text-xs',
+        role === 'admin' ? 'text-primary' : 'text-muted-foreground',
       )}
     >
       {ROLE_NAMES[role]}

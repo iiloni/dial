@@ -5,8 +5,9 @@ import { toast } from 'sonner';
 import { ManagementSurface } from '@/components/ManagementSurface/ManagementSurface';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { AdminRequestError, adminApi } from '@/lib/admin';
+import { adminApi } from '@/lib/admin';
 import { haptics } from '@/lib/haptics';
+import { ServerRequestError } from '@/lib/serverRequest';
 import { holdUpdateReload } from '@/lib/useUpdateReloadBlocked';
 
 export type UserAction =
@@ -117,13 +118,13 @@ export function UserActionSurface({
         onClose();
       }
     } catch (failure) {
-      if (failure instanceof AdminRequestError && failure.accessDenied) {
+      if (failure instanceof ServerRequestError && failure.accessDenied) {
         onClose();
         onAccessDenied();
         return;
       }
       setError(
-        failure instanceof AdminRequestError && failure.status !== 0
+        failure instanceof ServerRequestError && failure.status !== 0
           ? failure.message
           : 'Could not reach the Dial server. Check your connection and try again.',
       );

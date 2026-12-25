@@ -24,7 +24,14 @@ export const inviteSchema = z.object({
 });
 export type Invite = z.infer<typeof inviteSchema>;
 
-export const invitesResponseSchema = z.object({ invites: z.array(inviteSchema) });
+/** Whether anyone who reaches the server may make an account, or only with an invite. */
+export const registrationSchema = z.enum(['open', 'closed']);
+export type Registration = z.infer<typeof registrationSchema>;
+
+export const invitesResponseSchema = z.object({
+  registration: registrationSchema,
+  invites: z.array(inviteSchema),
+});
 export type InvitesResponse = z.infer<typeof invitesResponseSchema>;
 
 export const createInviteSchema = z.object({ label: z.string().trim().max(100).default('') });

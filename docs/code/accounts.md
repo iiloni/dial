@@ -1,6 +1,6 @@
 # Accounts: where the code is
 
-Accounts, invites, user administration, the hidden bar and a user's own settings. Decisions: ADR 0002 (the
+Accounts, invites, user administration and the hidden bar. A user's settings are in [the settings map](settings.md). Decisions: ADR 0002 (the
 bar) and ADR 0001 (what is Throw's and Bounce's). Rules: [accounts.md](../rules/accounts.md).
 
 ## On the server
@@ -14,6 +14,8 @@ Paths are in `apps/server/src`.
 | `lib/requireUser.ts`, `requireAdmin.ts`, `requireBar.ts` | Who is asking. `requireBar` also gives the route its bar |
 | `lib/invites.ts`, `routes/invites.ts` | Invite links: one account each, for 7 days |
 | `routes/admin.ts` | Users: role, password reset, deletion |
+| `routes/account.ts` | The user's own sessions and the deletion of their account, with `lib/passwordAttempts.ts` against guessing |
+| `lib/deleteUser.ts` | Deleting an account with its bar, for both routes |
 | `routes/bar.ts`, `routes/userSettings.ts` | The two synced rows an account has from the start |
 | `lib/txid.ts` | `currentTxid`, read in the same transaction as the write |
 | `db/seed.ts` | The development logins, and the gear and [cellar](cellar.md) of `db/demo.ts` |
@@ -23,7 +25,7 @@ at least a millisecond, so an edit that changes nothing else still reaches the d
 `expectEditTouchesRow` (`testing/server.ts`) checks that for a route; `startTestServer` there runs the app against a
 database of its own.
 
-The shapes of requests and rows are in `packages/shared/src`: `bars.ts`, `invites.ts`, `users.ts`, `userSettings.ts` and
+The shapes of requests and rows are in `packages/shared/src`: `account.ts`, `bars.ts`, `invites.ts`, `users.ts`, `userSettings.ts` and
 `sync.ts`.
 
 ## On the web
@@ -36,6 +38,7 @@ says where a signed-out visitor goes, and `lib/admin.ts` has the calls of the ad
 - `routes/_app.tsx` lets only a signed-in user in, and shows [the app shell](app-shell.md).
 - `routes/_app/settings/admin.tsx` lets only an admin in; `admin/users.tsx` holds `UserManagement` and `UserInvites`. `lib/settings.ts` lists
   them for admins only.
+- `components/AccountSettings` is the user's own account, at `/settings/account`.
 - `components/AccountSwitcher` is the avatar button, its list and the sign-out question.
 - What the device keeps of an account's rows and unsent changes is in the [sync map](sync.md). `lib/accounts.ts` deletes it
   with the session.

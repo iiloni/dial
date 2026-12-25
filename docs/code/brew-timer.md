@@ -13,7 +13,7 @@ Start in `lib/brewClock.ts`. It holds the state and all the arithmetic, takes th
 | `components/BrewTimer` | The timer in `BrewFrame` |
 | `components/TimerDigits` | The digits, here and in the dock |
 | `lib/instantPress.ts` | Buttons that act as the finger lands, and ignore a wet one's second touch |
-| `lib/feedback.ts`, `lib/sound.ts` | `feel(cue)`: a haptic and a synthesized sound. `lib/soundSetting.ts` says whether there is sound |
+| `lib/feedback.ts`, `lib/sound.ts` | `feel(cue)`: a haptic and a synthesized sound. `lib/soundSetting.ts` and `lib/hapticsSetting.ts` say whether the user wants them |
 | `lib/wakeLock.ts` | Keeping the screen on |
 
 ## Using it

@@ -1,4 +1,12 @@
-import { Coffee, type LucideIcon, Palette, Users } from 'lucide-react';
+import {
+  CircleUserRound,
+  Coffee,
+  type LucideIcon,
+  MoonStar,
+  Palette,
+  RefreshCw,
+  Users,
+} from 'lucide-react';
 import { hasAdminRole } from './admin';
 import { authClient } from './auth';
 import { trimPath } from './dockState';
@@ -18,7 +26,10 @@ export function useAdminAccess() {
  */
 export const SETTINGS_PAGES = [
   { path: '/settings/bar', label: 'Bar', icon: Coffee, section: 'You' },
+  { path: '/settings/caffeine', label: 'Caffeine', icon: MoonStar, section: 'You' },
   { path: '/settings/appearance', label: 'Appearance', icon: Palette, section: 'You' },
+  { path: '/settings/account', label: 'Account', icon: CircleUserRound, section: 'You' },
+  { path: '/settings/update', label: 'Update', icon: RefreshCw, section: 'You' },
   { path: '/settings/admin/users', label: 'Users', icon: Users, section: 'Admin' },
 ] as const satisfies ReadonlyArray<{
   path: string;
