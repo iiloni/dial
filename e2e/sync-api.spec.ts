@@ -1,13 +1,83 @@
-import { expect, test } from './fixtures';
-import { createAccount, readShape, serverRows, sql, type TestAccount } from './helpers';
+import { type APIRequestContext, expect, test } from './fixtures';
+import {
+  type CollectionId,
+  createAccount,
+  readShape,
+  serverRows,
+  type TestAccount,
+} from './helpers';
 
 // What the server and the real Electric say together. `apps/server` covers the rest of the proxy.
 
+/** Ids are a bar's own, so every account can have the same ones. */
+const ID = '019bd4c0-0000-7000-8000-000000000001';
+const FROZEN = '2026-11-01T08:00:00.000Z';
+
+type Create = [path: string, data: object];
+/** What makes a row of each kind, after the rows it needs. */
+const GRINDER: Create = [
+  'grinders',
+  { id: ID, name: 'Niche', scaleMin: 0, scaleMax: 40, scaleStep: 1 },
+];
+const COFFEE: Create = ['coffees', { id: ID, name: 'Kenya' }];
+const BAG: Create = ['bags', { id: ID, coffeeId: ID, initialWeightGrams: 250, currency: 'EUR' }];
+const PORTION: Create = [
+  'freeze-intervals',
+  { id: ID, bagId: ID, frozenAt: FROZEN, weightGrams: 100 },
+];
+
 /** Every route that edits a synced row, with an edit of it. A new one belongs here. */
-const EDITS = [
+const EDITS: {
+  path: string;
+  shape: CollectionId;
+  data: Record<string, unknown>;
+  /** Creates, for what the server does not make by itself. */
+  after?: Create[];
+}[] = [
   { path: 'bar', shape: 'bars', data: { timeZone: 'Asia/Seoul' } },
   { path: 'user-settings', shape: 'userSettings', data: { caffeineDailyLimitMg: 300 } },
-] as const;
+  { path: `grinders/${ID}`, shape: 'grinders', data: { isDefault: true }, after: [GRINDER] },
+  {
+    path: `burr-zero-events/${ID}`,
+    shape: 'burrZeroEvents',
+    data: { note: 'Kony' },
+    after: [
+      GRINDER,
+      ['burr-zero-events', { id: ID, grinderId: ID, eventType: 'swap_burrs', occurredAt: FROZEN }],
+    ],
+  },
+  {
+    path: `brewers/${ID}`,
+    shape: 'brewers',
+    data: { defaultWaterTempC: 93.5 },
+    after: [['brewers', { id: ID, name: 'V60', archetype: 'pour_over' }]],
+  },
+  {
+    path: `coffees/${ID}`,
+    shape: 'coffees',
+    data: { origins: ['Peru', 'Kenya'], tastingNotes: ['Plum "jam"'] },
+    after: [COFFEE],
+  },
+  {
+    path: `bags/${ID}`,
+    shape: 'bags',
+    data: { remainingWeightGrams: 99.5, roastDate: '2026-10-20' },
+    after: [COFFEE, BAG],
+  },
+  {
+    path: `freeze-intervals/${ID}`,
+    shape: 'freezeIntervals',
+    data: { frozenAt: FROZEN, thawedAt: '2026-11-20T08:00:00.000Z' },
+    after: [COFFEE, BAG, PORTION],
+  },
+];
+
+async function create(request: APIRequestContext, account: TestAccount, rows: Create[]) {
+  for (const [path, data] of rows) {
+    const response = await request.post(`/api/${path}`, { headers: account.headers, data });
+    expect(response.status(), path).toBe(201);
+  }
+}
 
 /**
  * Longer than Electric takes to stream a commit. Postgres can miss the wake-up for one, and then
@@ -17,11 +87,12 @@ const EDITS = [
 const SOON_MS = 5_000;
 const STREAM_TIMEOUT = 30_000;
 
-for (const { path, shape, data } of EDITS)
-  test(`PATCH /api/${path} streams its txid, and so does the same edit again @api`, async ({
+for (const { path, shape, data, after = [] } of EDITS)
+  test(`PATCH /api/${path.replace(ID, ':id')} streams its txid, and so does the same edit again @api`, async ({
     request,
   }) => {
     const account = await createAccount(request);
+    await create(request, account, after);
     const edit = async () => {
       const response = await request.patch(`/api/${path}`, { headers: account.headers, data });
       expect(response.ok()).toBeTruthy();
@@ -104,37 +175,56 @@ test('an account streams only its own rows @api', async ({ request }) => {
   }
 });
 
-test('rows that one transaction changes in two collections stream with its one txid @api', async ({
+test('a freeze and all that follows it stream the portion and the bag with one txid @api', async ({
   request,
 }) => {
   const account = await createAccount(request);
-  const { headers } = account;
-  await request.patch('/api/user-settings', { headers, data: { bedtime: '21:00' } });
-  const before = {
-    bars: (await readShape(request, 'bars', account)).place,
-    userSettings: (await readShape(request, 'userSettings', account)).place,
+  await create(request, account, [COFFEE, BAG]);
+  const part = ID.replace(/1$/, '2');
+  const thaw = { frozenAt: FROZEN, thawedAt: '2026-11-20T08:00:00.000Z' };
+  const writes: [method: string, path: string, data?: object][] = [
+    ['POST', ...PORTION],
+    [
+      'POST',
+      'freeze-intervals',
+      { ...thaw, frozenAt: undefined, id: part, splitFrom: ID, weightGrams: 30 },
+    ],
+    ['PATCH', `freeze-intervals/${ID}`, thaw],
+    // Again, which moves nothing.
+    ['PATCH', `freeze-intervals/${ID}`, thaw],
+    ['PATCH', `freeze-intervals/${ID}`, { ...thaw, thawedAt: null }],
+    ['DELETE', `freeze-intervals/${ID}`],
+    // Its last portion goes with the bag.
+    ['DELETE', `bags/${ID}`],
+  ];
+  const places = {
+    bags: (await readShape(request, 'bags', account)).place,
+    freezeIntervals: (await readShape(request, 'freezeIntervals', account)).place,
   };
-  // As a brew that moves a grinder's baseline will. No route of the server does it yet.
-  const txid = Number(
-    await sql(
-      `WITH moved AS (
-         UPDATE bars SET time_zone = 'Asia/Seoul', updated_at = now()
-         WHERE id IN (SELECT bar_id FROM bar_members WHERE user_id = '${account.user.id}')
-         RETURNING 1
-       ), touched AS (
-         UPDATE user_settings SET updated_at = now()
-         WHERE user_id = '${account.user.id}' RETURNING 1
-       ) SELECT pg_current_xact_id()::xid FROM moved, touched`,
-    ),
-  );
-  for (const shape of ['bars', 'userSettings'] as const)
-    await expect
-      .poll(
-        async () => {
-          const { messages } = await readShape(request, shape, account, before[shape]);
-          return messages.flatMap(({ headers }) => headers.txids ?? []);
-        },
-        { message: shape, timeout: STREAM_TIMEOUT },
-      )
-      .toContain(txid);
+  for (const [method, path, data] of writes) {
+    const response = await request.fetch(`/api/${path}`, {
+      method,
+      headers: account.headers,
+      data,
+    });
+    const { txid } = await response.json();
+    expect(txid, `${method} ${path}`).toEqual(expect.any(Number));
+    for (const shape of ['bags', 'freezeIntervals'] as const) {
+      const seen = new Set<number>();
+      await expect
+        .poll(
+          async () => {
+            const read = await readShape(request, shape, account, places[shape]);
+            places[shape] = read.place;
+            for (const { headers } of read.messages)
+              for (const streamed of headers.txids ?? []) seen.add(streamed);
+            return seen.has(txid);
+          },
+          { message: `${method} ${path} in ${shape}`, timeout: STREAM_TIMEOUT },
+        )
+        .toBe(true);
+    }
+  }
+  expect(await serverRows(request, account, 'bags')).toEqual([]);
+  expect(await serverRows(request, account, 'freezeIntervals')).toEqual([]);
 });

@@ -18,10 +18,15 @@ describe.skipIf(!testPostgres)('shapes against Postgres', { timeout: 30_000 }, (
 
   const request: TestServer['request'] = (path, options) => server.request(path, options);
 
+  let addDemoCellar: typeof import('../db/demo').addDemoCellar;
+
   /** A row in every synced table, for an account. Add one for each new collection. */
   async function fill(as: TestAccount) {
     // The bar is made with the account.
     await expectTxid(request('user-settings', { method: 'PATCH', body: { sound: false }, as }));
+    await server.db.transaction((tx) =>
+      addDemoCellar(tx, { barId: as.barId, zone: 'UTC', now: new Date() }),
+    );
   }
 
   /** Answers for Electric and records what the server asked it. */
@@ -44,6 +49,7 @@ describe.skipIf(!testPostgres)('shapes against Postgres', { timeout: 30_000 }, (
   beforeAll(async () => {
     server = await startTestServer('shapes');
     ({ sql, shapes } = server);
+    ({ addDemoCellar } = await import('../db/demo'));
     ada = await server.account('Asia/Kathmandu');
     bob = await server.account('Pacific/Chatham');
     await fill(ada);

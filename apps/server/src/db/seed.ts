@@ -2,12 +2,13 @@ import { TIME_ZONE_HEADER } from '@dial/shared';
 import { eq } from 'drizzle-orm';
 import { auth } from '../auth';
 import { sql as connection, db } from './client';
-import { user } from './schema';
+import { addDemoCellar } from './demo';
+import { barMembers, bars, coffees, grinders, user } from './schema';
 
 /**
  * Idempotent development fixtures, chosen by `DIAL_SEED_PROFILE`. `basic` creates the admin
  * account; `demo` adds a regular user, whose bar is in another time zone so that the two are
- * easy to tell apart.
+ * easy to tell apart, and gear and a cellar to a bar that has none.
  */
 const profile = process.env.DIAL_SEED_PROFILE ?? 'none';
 
@@ -29,9 +30,31 @@ async function ensureAccount({ body, timeZone }: (typeof ACCOUNTS)[keyof typeof 
   console.log(`Seeded account ${body.email} / ${body.password}`);
 }
 
+async function ensureCellar({ body }: (typeof ACCOUNTS)[keyof typeof ACCOUNTS]) {
+  await db.transaction(async (tx) => {
+    const [bar] = await tx
+      .select({ id: bars.id, zone: bars.timeZone })
+      .from(user)
+      .innerJoin(barMembers, eq(barMembers.userId, user.id))
+      .innerJoin(bars, eq(bars.id, barMembers.barId))
+      .where(eq(user.email, body.email));
+    if (!bar) return;
+    const used = await Promise.all(
+      [grinders, coffees].map((table) => tx.$count(table, eq(table.barId, bar.id))),
+    );
+    if (used.some((count) => count > 0)) return;
+    await addDemoCellar(tx, { barId: bar.id, zone: bar.zone, now: new Date() });
+    console.log(`Seeded gear and a cellar for ${body.email}`);
+  });
+}
+
 if (profile === 'basic' || profile === 'demo') {
   await ensureAccount(ACCOUNTS.admin);
-  if (profile === 'demo') await ensureAccount(ACCOUNTS.user);
+  if (profile === 'demo') {
+    await ensureAccount(ACCOUNTS.user);
+    await ensureCellar(ACCOUNTS.admin);
+    await ensureCellar(ACCOUNTS.user);
+  }
 } else if (profile !== 'none') {
   throw new Error(`Unknown DIAL_SEED_PROFILE "${profile}". Use none, basic or demo.`);
 }

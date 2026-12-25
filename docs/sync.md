@@ -230,6 +230,9 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - A page that is killed after the server took a change, but before it could note that down, sends it again.
 - A create that is answered with `{ txid: null }` names no transaction to wait for. Its row can be off the
   screen for a moment, until it streams.
+- A delete that takes rows of another collection along (a grinder's log, a bag's portions) waits for them there
+  too. When another device had deleted them all already, they never stream, and the next change is sent up to 30
+  seconds later.
 - A queued change hides what other devices did to the other fields of its row until it is sent.
 - Two tabs that each make a user's first settings change show only their own until both have synced.
 - A second tab's changes are not ordered with those the first has queued.

@@ -16,7 +16,13 @@ import { CLIENT_IP_HEADER, clientIp, proxyList } from './lib/clientIp';
 import { markAnswer, requireCompatibleProtocol } from './lib/protocol';
 import { requestLogger } from './lib/requestLogger';
 import { adminRoutes } from './routes/admin';
+import { bagRoutes } from './routes/bags';
 import { barRoutes } from './routes/bar';
+import { brewerRoutes } from './routes/brewers';
+import { burrZeroEventRoutes } from './routes/burrZeroEvents';
+import { coffeeRoutes } from './routes/coffees';
+import { freezeIntervalRoutes } from './routes/freezeIntervals';
+import { grinderRoutes } from './routes/grinders';
 import { shapeRoutes } from './routes/shapes';
 import { userSettingsRoutes } from './routes/userSettings';
 
@@ -97,7 +103,13 @@ export function createApp() {
     .basePath('/api')
     .get('/health', (c) => c.json({ ok: true } satisfies Health))
     .route('/admin', adminRoutes)
+    .route('/bags', bagRoutes)
     .route('/bar', barRoutes)
+    .route('/brewers', brewerRoutes)
+    .route('/burr-zero-events', burrZeroEventRoutes)
+    .route('/coffees', coffeeRoutes)
+    .route('/freeze-intervals', freezeIntervalRoutes)
+    .route('/grinders', grinderRoutes)
     .route('/shapes', shapeRoutes)
     .route('/user-settings', userSettingsRoutes);
 

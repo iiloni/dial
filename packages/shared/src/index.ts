@@ -1,5 +1,11 @@
+export * from './bags';
 export * from './bars';
+export * from './brewers';
+export * from './coffees';
 export * from './errors';
+export * from './fields';
+export * from './freezeIntervals';
+export * from './grinders';
 export * from './health';
 export * from './invites';
 export * from './lists';
@@ -9,3 +15,4 @@ export * from './sync';
 export * from './text';
 export * from './userSettings';
 export * from './users';
+export * from './weights';
