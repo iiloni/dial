@@ -1,0 +1,139 @@
+name: Promote release
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview_tag:
+        description: Preview tag to promote (vMAJOR.MINOR.PATCH-preview)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# Share the tagging queue so promotions and version bumps cannot race.
+concurrency:
+  group: dial-tag-release
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Require releases to be enabled
+        # Compared in Bash, which unlike Actions expressions minds case: only "true" enables.
+        env:
+          ENABLED: ${{ vars.RELEASES_ENABLED }}
+        run: |
+          if [[ "$ENABLED" != true ]]; then
+            echo '::error::Configure signing secrets and set RELEASES_ENABLED=true before creating a release.'
+            exit 1
+          fi
+      # The action is pinned; inline code comes from the dispatched workflow ref.
+      # No repository checkout or preview-tag code executes in this job.
+      - name: Promote preview tag
+        id: promotion
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          PREVIEW_TAG: ${{ inputs.preview_tag }}
+        with:
+          script: |
+            const preview = process.env.PREVIEW_TAG ?? '';
+            if (preview.length > 128 || preview.trim() !== preview ||
+                !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-preview$/.test(preview)) {
+              throw new Error('Enter a preview tag in the form vMAJOR.MINOR.PATCH-preview.');
+            }
+            const tag = preview.slice(0, -'-preview'.length);
+            const { data: reference } = await github.rest.git.getRef({
+              ...context.repo,
+              ref: `tags/${preview}`,
+            });
+            // Peel annotated tags, including nested ones; lightweight tags already name a commit.
+            let target = reference.object;
+            const visited = new Set();
+            while (target.type === 'tag') {
+              if (visited.has(target.sha)) throw new Error('Preview tag contains a tag cycle.');
+              visited.add(target.sha);
+              const { data: annotation } = await github.rest.git.getTag({
+                ...context.repo,
+                tag_sha: target.sha,
+              });
+              target = annotation.object;
+            }
+            if (target.type !== 'commit') throw new Error('Preview tag must point to a commit.');
+            const { data: object } = await github.rest.git.createTag({
+              ...context.repo,
+              tag,
+              message: `Dial ${tag.slice(1)}`,
+              object: target.sha,
+              type: 'commit',
+              tagger: {
+                name: 'github-actions[bot]',
+                email: '41898282+github-actions[bot]@users.noreply.github.com',
+              },
+            });
+            // createRef fails if the stable tag already exists, without moving it.
+            try {
+              await github.rest.git.createRef({
+                ...context.repo,
+                ref: `refs/tags/${tag}`,
+                sha: object.sha,
+              });
+            } catch (error) {
+              // GitHub does not explain this refusal, so the cause below is an inference
+              // (docs/releases.md). A 403 for another reason, such as a rate limit, and an
+              // existing tag (422) fail without this advice.
+              if (error.status !== 403 || !/not accessible by integration/i.test(error.message)) {
+                throw error;
+              }
+              await core.summary
+                .addRaw([
+                  `## ${tag} was not created`,
+                  '',
+                  'GitHub refused to let this workflow create the tag (403 `Resource not accessible by integration`).',
+                  `The likely cause is that files in \`.github/workflows\` differ between ${preview} and \`main\`.`,
+                  'GitHub does not state the reason, but its built-in Actions token cannot be given permission to change workflow files.',
+                  '',
+                  'This run created no tag and started no release. Rerunning it will not help while the workflow files still differ.',
+                  '',
+                  'To release this commit, create and push the tag from a clone with your own Git credentials:',
+                  '',
+                  '```bash',
+                  'git fetch origin --tags',
+                  `git tag -a -m "Dial ${tag.slice(1)}" ${tag} ${target.sha}`,
+                  `git push origin ${tag}`,
+                  '```',
+                  '',
+                  'Pushing the tag starts the Release workflow, so do not dispatch it as well.',
+                  '',
+                ].join('\n'))
+                .write();
+              throw new Error(
+                `GitHub refused to create ${tag}, probably because workflow files differ between its commit and main. ` +
+                  'No tag was created, and rerunning will not help while they differ. ' +
+                  'Push the tag yourself with the commands in the job summary.',
+                { cause: error },
+              );
+            }
+            core.setOutput('tag', tag);
+            await core.summary
+              .addRaw(`Promoted ${preview} to ${tag} at ${target.sha}.\n`)
+              .addRaw(`If dispatch or builds fail, run Release on ${tag}; the stable tag already exists.\n`)
+              .write();
+      # GITHUB_TOKEN ref creation does not trigger the tag-push workflow.
+      - name: Start stable release builds
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          RELEASE_TAG: ${{ steps.promotion.outputs.tag }}
+        with:
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo,
+              workflow_id: 'release.yml',
+              ref: process.env.RELEASE_TAG,
+            });

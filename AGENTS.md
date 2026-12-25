@@ -45,7 +45,7 @@ A change that brings in the first code of an area adds its rules file and row he
 | Shared code, the engine | `packages/shared` | `engine.md` | `engine.md` |
 | E2E tests | `e2e`, `playwright.config.ts` | `e2e.md` | |
 | Packages, dependencies | `package.json`, lockfile | `packages.md` | |
-| CI, releases | `.github/workflows`, their scripts | `workflows.md` | |
+| CI, releases, deployment | `.github/workflows`, their scripts, `deploy`, the production Compose file | `workflows.md` | |
 | Files shared with the other apps | `foundation.json` and the files it lists | `shared-files.md` | |
 
 Claude Code also loads these files by itself when it reads a matching file, through the
@@ -185,12 +185,11 @@ fail when one was edited only here. `docs/rules/shared-files.md` says how to cha
 
 ## Shipping and operating
 
-Read `docs/backups.md`, and once they exist `docs/releases.md` and `docs/deployment.md`, before changing
-releases or production operations. The owner chose an operator-owned combined Compose directory with
-separate app databases/Electric instances and decoupled image updates. Never remove the shared Postgres
-volume to roll back Dial. Publishing releases, pushing tags, creating repository secrets and changing
-repository settings each require specific owner approval. Collect credentials only through private secret
-entry, never chat; never commit signing keys.
+Read `docs/releases.md`, `docs/deployment.md` and `docs/backups.md` before changing releases or production operations.
+The owner chose an operator-owned combined Compose directory with separate app databases/Electric instances and
+decoupled image updates. Never remove the shared Postgres volume to roll back Dial. Publishing releases, pushing tags,
+creating repository secrets and changing repository settings each require specific owner approval. Collect credentials
+only through private secret entry, never chat; never commit signing keys.
 
 ## Keeping this file small
 

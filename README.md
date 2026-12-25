@@ -8,6 +8,7 @@ Dial is being built. [The spec](docs/spec.md) says what the first version does.
 - [Data model](docs/data-model.md) and [algorithms](docs/algorithms.md)
 - [Branding](docs/branding.md)
 - [Decisions](docs/decisions/)
+- [Running a server](docs/deployment.md), [backups](docs/backups.md) and [releases](docs/releases.md)
 - [Development](DEVELOPMENT.md), [worktrees](WORKTREES.md) and [CI](docs/ci.md)
 - [Agent guide](AGENTS.md)
 

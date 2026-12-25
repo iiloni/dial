@@ -352,7 +352,7 @@ the jobs for that scope or a full suite passed. If approval reused a draft run, 
 the original full test results again. A changed base, tree mismatch, failed latest run or
 missing evidence triggers full CI. An explicit rerun bypasses PR tree reuse.
 
-There is no release workflow yet. When there is, its [CI check](../scripts/wait-for-ci.ts) first looks for a full
+The [Release workflow](releases.md)'s [CI check](../scripts/wait-for-ci.ts) first looks for a full
 pass on the exact tagged commit. Otherwise it waits for pending CI and independently
 checks the approved PR using the same verifier. The tag must point to the squash, with
 the tested tree and single parent. Release recomputes the PR scope from that diff,

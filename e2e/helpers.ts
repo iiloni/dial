@@ -393,6 +393,42 @@ export const expectAgreement = (
       );
   }).toPass({ timeout: SYNC_TIMEOUT });
 
+/**
+ * The changes a device keeps that the server has taken (`lib/takenWrites.ts`), by key. `put` adds
+ * some of its own.
+ */
+export const takenOnDevice = (page: Page, account: TestAccount, put?: Record<string, string>) =>
+  page.evaluate(
+    ([name, put]) =>
+      new Promise<Record<string, string>>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const database = request.result;
+          const transaction = database.transaction('transactions', 'readwrite');
+          const store = transaction.objectStore('transactions');
+          for (const [key, value] of Object.entries(put ?? {})) store.put(value, key);
+          const keys = store.getAllKeys();
+          const values = store.getAll();
+          transaction.oncomplete = () => {
+            database.close();
+            const entries = keys.result.map((key, index) => [String(key), values.result[index]]);
+            resolve(Object.fromEntries(entries.filter(([key]) => key.startsWith('taken:'))));
+          };
+        };
+      }),
+    [`dial-outbox-${account.user.id}`, put] as const,
+  );
+export const takenCount = async (page: Page, account: TestAccount) =>
+  Object.keys(await takenOnDevice(page, account)).length;
+
+/** How many changes wait in the device's outbox, where they outlive the page, to be sent. */
+export const queuedCount = (page: Page, account: TestAccount) =>
+  page.evaluate(async (id) => {
+    const { countQueuedWrites } = await import(/* @vite-ignore */ '/src/lib/localStore.ts');
+    return countQueuedWrites(id);
+  }, account.user.id);
+
 /** Runs a statement in this stack's database, for what no route of the server does. */
 export async function sql(statement: string) {
   const run = promisify(execFile);
@@ -400,7 +436,10 @@ export async function sql(statement: string) {
   return stdout.trim();
 }
 
-/** What the page says about sync: nothing when all is well. */
+/**
+ * What the page says about sync: nothing when all is well. While its shape requests are cut off it
+ * says "Offline", also when every change is sent: wait for `queuedCount` then.
+ */
 export const syncStatus = (page: Page) => page.locator('[data-sync-indicator]').getByRole('status');
 
 /** The page's word that the session has ended. */

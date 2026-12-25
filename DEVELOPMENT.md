@@ -90,5 +90,5 @@ cp .env.example .env   # then fill it in and uncomment COMPOSE_FILE
 docker compose up -d --build --wait
 ```
 
-It serves on port 3300 by default. No image is published yet, so a checkout builds its own. A
-build is on the `dev` channel unless `DIAL_CHANNEL` in `.env` names `stable` or `preview`.
+It serves on port 3300 by default. [Running a server](docs/deployment.md) uses a published image instead. A checkout's build is
+on the `dev` channel unless `DIAL_CHANNEL` in `.env` names `stable` or `preview`.

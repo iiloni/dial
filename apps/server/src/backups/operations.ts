@@ -99,7 +99,7 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
       throw new BackupError(
         'This server’s database was migrated by a newer version of Dial than the one ' +
           'running. Restore with that version, or start this one on an empty database first ' +
-          '(see “Going back after a bad update” in docs/backups.md).',
+          '(see “Going back to an older version” in docs/deployment.md).',
       );
     }
     hasAccounts = users > 0;

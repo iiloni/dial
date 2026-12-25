@@ -37,6 +37,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RingerModePlugin.class);
         registerPlugin(KeyboardInsetsPlugin.class);
         registerPlugin(AppIconsPlugin.class);
+        registerPlugin(AppUpdatesPlugin.class);
         super.onCreate(savedInstanceState);
         // Without a WebView, as while it is being updated, Capacitor says so on a page of its own.
         if (getBridge() == null) {
