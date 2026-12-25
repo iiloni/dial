@@ -6,7 +6,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { finishSignOuts } from './lib/accounts';
 import { onAccountNumberChange, pageAccountGone, routerRewrite } from './lib/auth';
+import { keepScrollAcrossDetails } from './lib/detailView';
 import { loadPage } from './lib/pageLoad';
+import { pageViewTransition } from './lib/pageTransition';
 import { routeTree } from './routeTree.gen';
 import './styles.css';
 
@@ -16,7 +18,9 @@ const router = createRouter({
   // A page of one of several accounts is at `/u/<number>/…` (Throw's ADR 0016); routes never say
   // so. Not a `basepath`, which is fixed: reordering the accounts changes the number.
   rewrite: routerRewrite,
+  defaultViewTransition: pageViewTransition,
 });
+keepScrollAcrossDetails(router);
 
 // A rewrite the router has not seen makes it parse the address again and its links rebuild
 // theirs, now with the account's new number.

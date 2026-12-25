@@ -1,10 +1,7 @@
-import { createFileRoute, Link, Navigate, Outlet } from '@tanstack/react-router';
-import { ChevronLeft } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { AccountSwitcher } from '@/components/AccountSwitcher/AccountSwitcher';
-import { IconButton } from '@/components/IconButton/IconButton';
+import { createFileRoute, Navigate, Outlet } from '@tanstack/react-router';
 import { hasAdminRole } from '@/lib/admin';
 import { authClient } from '@/lib/auth';
+import { DEFAULT_SETTINGS_PATH } from '@/lib/settings';
 
 export const Route = createFileRoute('/_app/settings/admin')({ component: AdminSettings });
 
@@ -16,37 +13,13 @@ export const Route = createFileRoute('/_app/settings/admin')({ component: AdminS
  */
 function AdminSettings() {
   const { data, error, isPending } = authClient.useSession();
-  if (hasAdminRole(data?.user))
-    return (
-      <AdminPage>
-        <Outlet />
-      </AdminPage>
-    );
+  if (hasAdminRole(data?.user)) return <Outlet />;
   if (isPending) return null;
   if (error && !data && error.status !== 401)
     return (
-      <AdminPage>
-        <p role="status" className="px-1 text-muted-foreground text-sm">
-          Connect to the server to open the admin pages.
-        </p>
-      </AdminPage>
+      <p role="status" className="px-1 text-muted-foreground text-sm">
+        Connect to the server to open the admin pages.
+      </p>
     );
-  return <Navigate to="/" replace />;
-}
-
-function AdminPage({ children }: { children: ReactNode }) {
-  return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pt-[calc(var(--safe-top)+0.5rem)] pr-[calc(var(--safe-right)+0.75rem)] pb-[calc(var(--safe-bottom)+2rem)] pl-[calc(var(--safe-left)+0.75rem)]">
-      <header className="flex min-h-11 items-center gap-1">
-        <IconButton label="Back to the start page" tooltipSide="bottom" asChild>
-          <Link to="/">
-            <ChevronLeft className="size-5" />
-          </Link>
-        </IconButton>
-        <h1 className="flex-1 font-display font-semibold text-2xl tracking-tight">Users</h1>
-        <AccountSwitcher />
-      </header>
-      <main>{children}</main>
-    </div>
-  );
+  return <Navigate to={DEFAULT_SETTINGS_PATH} replace />;
 }
