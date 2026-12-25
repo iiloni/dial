@@ -1,0 +1,358 @@
+import { expect, type Page, test } from './fixtures';
+import {
+  APP_LOAD_TIMEOUT,
+  addAccount,
+  changeSettings,
+  createAccount,
+  disconnect,
+  endSession,
+  expectBarOf,
+  expectServer,
+  expectShown,
+  expectStored,
+  keptData,
+  moveBar,
+  newSession,
+  openAccounts,
+  SYNC_TIMEOUT,
+  serverRows,
+  shownRows,
+  signedOut,
+  signIn,
+  signOutAccount,
+  signUp,
+  switchAccount,
+  syncStatus,
+  type TestAccount,
+  WRITES,
+  watchWrites,
+  zoneShown,
+  zoneWrite,
+} from './helpers';
+
+/** Long enough for a write that should never be sent to have been. */
+const QUIET_MS = 4000;
+
+/** What a device keeps for an account while it is signed in. */
+const dataOf = ({ user }: TestAccount) => [
+  `dial-${user.id}.sqlite`,
+  `dial-${user.id}.sqlite-journal`,
+  `dial-${user.id}.sqlite-wal`,
+  `dial-outbox-${user.id}`,
+];
+const keptFor = async (page: Page, account: TestAccount) =>
+  (await keptData(page)).filter((name) => name.includes(account.user.id));
+
+/** The page's rows are the account's, whose settings row (if any) names it, and nobody else's. */
+async function expectOnlyRowsOf(page: Page, account: TestAccount, zone: string) {
+  expect(await shownRows(page, 'bars')).toEqual([expect.objectContaining({ timeZone: zone })]);
+  for (const { userId } of await shownRows(page, 'userSettings'))
+    expect(userId).toBe(account.user.id);
+}
+
+test('accounts on one device never see or send each other’s rows and queued writes', async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const first = await signUp(page, 'Europe/Lisbon');
+  await changeSettings(page, { caffeineDailyLimitMg: 111 });
+  await expectServer(page, first, 'userSettings', { caffeineDailyLimitMg: 111 });
+  await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 111 }]);
+  const reconnect = await disconnect(context, WRITES);
+  await moveBar(page, 'Europe/Oslo');
+
+  // Another account signs in on the same device, with the first one's write still queued.
+  const second = await addAccount(page, 'Asia/Seoul');
+  await expectBarOf(page, second);
+  expect(await shownRows(page, 'userSettings')).toEqual([]);
+  await moveBar(page, 'Asia/Tokyo');
+  await expectOnlyRowsOf(page, second, 'Asia/Tokyo');
+
+  // Both are open side by side when the connection comes back.
+  const tab = await context.newPage();
+  await tab.goto('/u/1/');
+  await expectBarOf(tab, first, 'Europe/Oslo');
+  await expectOnlyRowsOf(tab, first, 'Europe/Oslo');
+  const writes = watchWrites(context);
+  await reconnect();
+  await expectServer(page, first, 'bars', { timeZone: 'Europe/Oslo' });
+  await expectServer(page, second, 'bars', { timeZone: 'Asia/Tokyo' });
+  for (const shown of [tab, page]) await expect(syncStatus(shown)).toHaveCount(0);
+  // The browser's cookie is the second account's all along: the token says whose write it is.
+  // The second's is not the one it signed up with, since it signed in on the page.
+  expect(
+    new Set(writes.map(({ what, token }) => `${what} as first: ${token === first.token}`)),
+  ).toEqual(
+    new Set([
+      `${zoneWrite('Europe/Oslo')} as first: true`,
+      `${zoneWrite('Asia/Tokyo')} as first: false`,
+    ]),
+  );
+  await expectOnlyRowsOf(page, second, 'Asia/Tokyo');
+  await expectOnlyRowsOf(tab, first, 'Europe/Oslo');
+
+  // Nothing of it changes when a page is changed from one account to the other.
+  await tab.close();
+  await switchAccount(page, first);
+  await expectBarOf(page, first, 'Europe/Oslo');
+  await expectOnlyRowsOf(page, first, 'Europe/Oslo');
+  await expectShown(page, 'userSettings', { caffeineDailyLimitMg: 111 });
+  expect(await keptData(page)).toEqual([...dataOf(first), ...dataOf(second)].sort());
+});
+
+test('an account not open in any tab keeps its queue until it is switched to', async ({
+  page,
+  context,
+}) => {
+  const first = await signUp(page);
+  await expectBarOf(page, first);
+  await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
+  const reconnect = await disconnect(context, WRITES);
+  await moveBar(page, 'Europe/Oslo');
+  const second = await addAccount(page);
+  await reconnect();
+  await moveBar(page, 'Asia/Tokyo');
+  await expectServer(page, second, 'bars', { timeZone: 'Asia/Tokyo' });
+  await page.waitForTimeout(QUIET_MS);
+  await expectServer(page, first, 'bars', { timeZone: 'UTC' });
+
+  await switchAccount(page, first);
+  await expectBarOf(page, first, 'Europe/Oslo');
+  await expectServer(page, first, 'bars', { timeZone: 'Europe/Oslo' });
+  await expectServer(page, second, 'bars', { timeZone: 'Asia/Tokyo' });
+});
+
+test('signing in as another account after a session ended leaves its queue alone', async ({
+  page,
+  context,
+}) => {
+  const first = await signUp(page, 'Europe/Lisbon');
+  const second = await createAccount(page.request, 'Asia/Seoul');
+  await changeSettings(page, { caffeineDailyLimitMg: 111 });
+  await expectServer(page, first, 'userSettings', { caffeineDailyLimitMg: 111 });
+  await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 111 }]);
+  await endSession(page.request, first);
+  const notice = signedOut(page);
+  await expect(notice).toBeVisible({ timeout: SYNC_TIMEOUT });
+  await moveBar(page, 'Europe/Oslo');
+
+  const writes = watchWrites(context);
+  await notice.getByRole('button', { name: 'Sign in again' }).click();
+  await expect(page).toHaveURL(/\/login\?redirect=/, { timeout: APP_LOAD_TIMEOUT });
+  // Until here the page may have tried the first account's again, as the first account.
+  for (const { token } of writes.splice(0)) expect(token).toBe(first.token);
+  await signIn(page, second);
+  await expectBarOf(page, second);
+  await page.waitForTimeout(QUIET_MS);
+  await expectOnlyRowsOf(page, second, 'Asia/Seoul');
+  expect(writes).toEqual([]);
+  expect(await serverRows(page.request, second, 'userSettings')).toEqual([]);
+
+  // The first account's data and queue waited for it.
+  await openAccounts(page);
+  await page.getByRole('link', { name: 'Add account' }).click();
+  await expect(page.getByRole('button', { name: /^Back to / })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
+  await signIn(page, first);
+  await expectBarOf(page, first, 'Europe/Oslo');
+  await expectServer(page, await newSession(page.request, first), 'bars', {
+    timeZone: 'Europe/Oslo',
+  });
+  await expectServer(page, second, 'bars', { timeZone: 'Asia/Seoul' });
+  await expect(syncStatus(page)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
+  expect(writes.map(({ what }) => what)).toEqual([zoneWrite('Europe/Oslo')]);
+  expect([first.token, second.token]).not.toContain(writes[0]?.token);
+});
+
+test('signing out warns about unsent changes, then deletes them and the account’s data', async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page, 'Europe/Lisbon');
+  await expectBarOf(page, account);
+  await expectStored(page, 'bars', [{ timeZone: 'Europe/Lisbon' }]);
+  const reconnect = await disconnect(context, WRITES);
+  await moveBar(page, 'Asia/Seoul');
+  await changeSettings(page, { caffeineDailyLimitMg: 111 });
+  await expect(syncStatus(page)).toHaveText('Offline · 2 unsaved');
+  expect(await keptData(page)).toEqual(dataOf(account).sort());
+
+  const askToSignOut = async () => {
+    const list = await openAccounts(page);
+    await list.getByRole('button', { name: `Sign out ${account.email}`, exact: true }).click();
+  };
+  await askToSignOut();
+  const confirm = page.getByRole('dialog', { name: `Sign out ${account.email}?` });
+  await expect(confirm).toContainText(
+    'Signing out deletes 2 changes that have not reached the server.',
+  );
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await page.reload();
+  await expectBarOf(page, account, 'Asia/Seoul');
+
+  await askToSignOut();
+  await confirm.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/, { timeout: APP_LOAD_TIMEOUT });
+  expect(await keptData(page)).toEqual([]);
+
+  const writes = watchWrites(context);
+  await reconnect();
+  await signIn(page, account);
+  await expectBarOf(page, account);
+  await page.waitForTimeout(QUIET_MS);
+  await expectOnlyRowsOf(page, account, 'Europe/Lisbon');
+  expect(await shownRows(page, 'userSettings')).toEqual([]);
+  expect(writes).toEqual([]);
+});
+
+test('signing out where another tab keeps the queue clears both tabs, and only that account', async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const first = await signUp(page, 'Europe/Lisbon');
+  await expectBarOf(page, first);
+  const second = await addAccount(page, 'Asia/Seoul');
+  await expectBarOf(page, second);
+  await expectStored(page, 'bars', [{ timeZone: 'Asia/Seoul' }]);
+
+  // This tab keeps the second account's outbox; the next one shows the same account.
+  const writes = watchWrites(context);
+  const reconnect = await disconnect(context, WRITES);
+  await moveBar(page, 'Asia/Tokyo');
+  const tab = await context.newPage();
+  await tab.goto('/u/2/');
+  await expectBarOf(tab, second);
+  const list = await openAccounts(tab);
+  await list.getByRole('button', { name: `Sign out ${second.email}`, exact: true }).click();
+  const confirm = tab.getByRole('dialog', { name: `Sign out ${second.email}?` });
+  await expect(confirm).toContainText(
+    'Signing out deletes 1 change that has not reached the server.',
+  );
+  await confirm.getByRole('button', { name: 'Sign out', exact: true }).click();
+
+  // Both go on as the account left, with its rows and none of the other's.
+  for (const shown of [tab, page]) {
+    await expectBarOf(shown, first);
+    await expectOnlyRowsOf(shown, first, 'Europe/Lisbon');
+  }
+  await expect.poll(() => keptFor(page, second)).toEqual([]);
+  expect(await keptFor(page, first)).toEqual(dataOf(first).sort());
+
+  writes.length = 0;
+  await reconnect();
+  await page.waitForTimeout(QUIET_MS);
+  expect(writes).toEqual([]);
+  await expectServer(page, first, 'bars', { timeZone: 'Europe/Lisbon' });
+  await expectServer(page, second, 'bars', { timeZone: 'Asia/Seoul' });
+});
+
+test('signing out another account deletes its queue and leaves the one showing alone', async ({
+  page,
+  context,
+}) => {
+  const first = await signUp(page, 'Europe/Lisbon');
+  await expectBarOf(page, first);
+  const reconnect = await disconnect(context, WRITES);
+  await moveBar(page, 'Europe/Oslo');
+  const second = await addAccount(page, 'Asia/Seoul');
+  await moveBar(page, 'Asia/Tokyo');
+  await signOutAccount(page, first);
+  await expect.poll(() => keptFor(page, first)).toEqual([]);
+  await expect(zoneShown(page, 'Asia/Tokyo')).toBeVisible();
+
+  await reconnect();
+  await expectServer(page, second, 'bars', { timeZone: 'Asia/Tokyo' });
+  await page.waitForTimeout(QUIET_MS);
+  await expectServer(page, await newSession(page.request, first), 'bars', {
+    timeZone: 'Europe/Lisbon',
+  });
+});
+
+test('a page still open takes no writes for an account that is signing out', async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page);
+  await expectBarOf(page, account);
+  // What a sign-out in another tab sets first, before it ends the session.
+  await page.evaluate((id) => {
+    localStorage.setItem(`dial-account-removed:${id}`, 'true');
+  }, account.user.id);
+  const writes = watchWrites(context);
+  await expect(moveBar(page, 'Asia/Seoul')).rejects.toThrow(/This account is signing out\./);
+  await expect(page.getByText(/This account is signing out\./).first()).toBeVisible();
+  await expect(zoneShown(page, 'UTC')).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test('a sign-out cut short before the session went is dropped, and has deleted nothing', async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page);
+  await expectBarOf(page, account);
+  await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
+  const reconnect = await disconnect(context, WRITES);
+  await moveBar(page, 'Asia/Seoul');
+  await expect(syncStatus(page)).toHaveText('Offline · 1 unsaved');
+  const mark = `dial-account-removed:${account.user.id}`;
+  // The page closed right after the sign-out was confirmed.
+  await page.evaluate((mark) => localStorage.setItem(mark, 'true'), mark);
+  await page.reload();
+  await expectBarOf(page, account, 'Asia/Seoul');
+  await expect.poll(() => page.evaluate((mark) => localStorage.getItem(mark), mark)).toBeNull();
+  await moveBar(page, 'Asia/Tokyo');
+  await reconnect();
+  await expectServer(page, account, 'bars', { timeZone: 'Asia/Tokyo' });
+});
+
+test('a sign-out cut short after the session went is finished before anything opens', async ({
+  page,
+}) => {
+  const account = await signUp(page);
+  await expectBarOf(page, account);
+  await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
+  expect(await keptData(page)).toEqual(dataOf(account).sort());
+  // The page closed once it had forgotten the session, with the data still there.
+  await page.evaluate((id) => {
+    localStorage.setItem(`dial-account-removed:${id}`, 'true');
+    for (const key of ['dial-auth-token', 'dial-user', 'dial-accounts'])
+      localStorage.removeItem(key);
+  }, account.user.id);
+  await page.reload();
+  await expect(page).toHaveURL(/\/login/, { timeout: APP_LOAD_TIMEOUT });
+  await expect(page.getByLabel('Email')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  expect(await keptData(page)).toEqual([]);
+  const marks = await page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.startsWith('dial-account-removed')),
+  );
+  expect(marks).toEqual([]);
+});
+
+test('the sign-in page opens nobody’s data', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'What a page loads does not depend on the layout.');
+  await signUp(page);
+  const opened: string[] = [];
+  page.on('request', (request) => {
+    if (/\/api\/shapes\/|\/lib\/(syncedC|c)ollections?\.ts/.test(request.url()))
+      opened.push(request.url());
+  });
+  await openAccounts(page);
+  await page.getByRole('link', { name: 'Add account' }).click();
+  await expect(page.getByRole('button', { name: /^Back to / })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
+  // Add account changes the route within the signed-in document, which goes on reading its shapes
+  // until the reload replaces it. Every document from there on is the sign-in page's own.
+  await page.reload({ waitUntil: 'commit' });
+  opened.length = 0;
+  await expect(page.getByRole('button', { name: /^Back to / })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
+  await page.waitForTimeout(2000);
+  expect(opened).toEqual([]);
+});

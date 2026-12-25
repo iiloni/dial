@@ -1,8 +1,13 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { z } from 'zod';
 import { TIME_ZONE_HEADER } from '../packages/shared/src/bars.ts';
+import { parseTimestamptz } from '../packages/shared/src/sync.ts';
+import type { UpdateUserSettings } from '../packages/shared/src/userSettings.ts';
 import {
   type APIRequestContext,
   type APIResponse,
+  type BrowserContext,
   expect,
   type Locator,
   type Page,
@@ -83,6 +88,16 @@ export async function signUp(page: Page, timeZone?: string) {
   return account;
 }
 
+/** The bar's time zone where a page shows it. */
+export const zoneShown = (page: Page, zone: string) =>
+  page.getByText(`Time zone: ${zone}`, { exact: true });
+
+/** The page is the account's and shows its rows: the zone it signed up with, or a later one. */
+export async function expectBarOf(page: Page, account: TestAccount, zone = account.timeZone) {
+  await expectPageOf(page, account);
+  await expect(zoneShown(page, zone)).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+}
+
 /** The headers of a request as the seeded admin. */
 export async function adminHeaders(request: APIRequestContext) {
   const response = await request.post('/api/auth/sign-in/email', {
@@ -141,6 +156,257 @@ export async function signOutAccount(
   await confirm.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(confirm).toBeHidden({ timeout: APP_LOAD_TIMEOUT });
 }
+
+/** Ends an account's session on the server, as an admin's password reset does. */
+export async function endSession(request: APIRequestContext, account: TestAccount) {
+  const ended = await request.post('/api/auth/sign-out', {
+    headers: { ...account.headers, Origin: origin() },
+    data: {},
+  });
+  expect(ended.ok()).toBeTruthy();
+}
+
+/** The account with a session of its own, whatever becomes of the one it had. */
+export async function newSession(request: APIRequestContext, account: TestAccount) {
+  const response = await request.post('/api/auth/sign-in/email', {
+    headers: { Origin: origin() },
+    data: { email: account.email, password: 'password123' },
+  });
+  expect(response.ok()).toBeTruthy();
+  const token = bearerToken(response);
+  return { ...account, token, headers: { Authorization: `Bearer ${token}` } };
+}
+
+/** What a browser keeps for accounts: the names of its databases, whichever kind. */
+export const keptData = (page: Page) =>
+  page.evaluate(async () => {
+    const names: string[] = [];
+    const root = await navigator.storage.getDirectory();
+    for await (const name of root.keys()) names.push(name);
+    for (const { name } of await indexedDB.databases()) names.push(name ?? '');
+    return names.filter((name) => name.startsWith('dial-')).sort();
+  });
+
+/** Long enough for a queued write to be retried and streamed back. */
+export const SYNC_TIMEOUT = 45_000;
+
+/** A collection's id, which is its shape's name too. */
+type CollectionId = 'bars' | 'userSettings';
+type Row = Record<string, unknown>;
+
+/** Moves the page's bar to a zone, through the code its controls use, once it has the bar. */
+export const moveBar = (page: Page, zone: string) =>
+  page.evaluate(async (zone) => {
+    const { bars } = await import(/* @vite-ignore */ '/src/lib/synced/bars.ts');
+    const { setBarTimeZone } = await import(/* @vite-ignore */ '/src/lib/bars.ts');
+    while (bars.size === 0) await new Promise((resolve) => setTimeout(resolve, 50));
+    setBarTimeZone([...bars.keys()][0], zone);
+  }, zone);
+
+/** Changes some of the user's settings, through the code their controls use. */
+export const changeSettings = (page: Page, changes: UpdateUserSettings) =>
+  page.evaluate(async (changes) => {
+    const { updateUserSettings } = await import(/* @vite-ignore */ '/src/lib/userSettings.ts');
+    updateUserSettings(changes);
+  }, changes);
+
+/** A collection's rows as a page has them, unsent changes included. */
+export const shownRows = (page: Page, collection: CollectionId) =>
+  page.evaluate(async (id) => {
+    const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+    const rows = [...syncedCollections.get(id).collection.values()] as Record<string, unknown>[];
+    return rows.map((row) =>
+      Object.fromEntries(Object.entries(row).filter(([field]) => !field.startsWith('$'))),
+    );
+  }, collection);
+
+/** Waits until a page has these fields in a collection's only row. */
+export const expectShown = (page: Page, collection: CollectionId, fields: Row) =>
+  expect
+    .poll(() => shownRows(page, collection), { timeout: SYNC_TIMEOUT })
+    .toEqual([expect.objectContaining(fields)]);
+
+/**
+ * Waits until the device's database has these rows. A streamed row is shown before it is stored,
+ * so going offline right after would test luck.
+ */
+export const expectStored = (page: Page, collection: CollectionId, rows: Row[]) =>
+  expect
+    .poll(
+      () =>
+        page.evaluate(async (id) => {
+          const { syncedCollections } = await import(
+            /* @vite-ignore */ '/src/lib/syncedCollection.ts'
+          );
+          const { adapter } = syncedCollections.get(id).collection.config.persistence;
+          if (typeof adapter.scanRows !== 'function') return 'in memory only';
+          const stored: { value: unknown }[] = await adapter.scanRows(id);
+          return stored.map(({ value }) => value);
+        }, collection),
+      { timeout: APP_LOAD_TIMEOUT },
+    )
+    .toEqual(rows.map((row) => expect.objectContaining(row)));
+
+const shapeMessages = z.array(
+  z.object({
+    key: z.string().optional(),
+    value: z.record(z.string(), z.unknown()).optional(),
+    headers: z.object({
+      operation: z.string().optional(),
+      txids: z.array(z.number()).optional(),
+    }),
+  }),
+);
+const shapeColumns = z.record(z.string(), z.object({ type: z.string() }));
+
+/** Everything a shape has streamed until now, and where its log goes on. */
+export async function readShape(
+  request: APIRequestContext,
+  shape: string,
+  account: Pick<TestAccount, 'headers'>,
+  from?: { offset: string; handle: string },
+) {
+  const messages: z.infer<typeof shapeMessages> = [];
+  let place = from ?? { offset: '-1', handle: '' };
+  let columns: z.infer<typeof shapeColumns> = {};
+  for (let reads = 0; reads < 50; reads++) {
+    const { offset, handle } = place;
+    const query = new URLSearchParams({ offset, ...(handle ? { handle } : {}) });
+    const response = await request.get(`/api/shapes/${shape}?${query}`, {
+      headers: account.headers,
+    });
+    expect(response.ok(), `GET /api/shapes/${shape} answered ${response.status()}`).toBeTruthy();
+    messages.push(...shapeMessages.parse(await response.json()));
+    const headers = response.headers();
+    place = {
+      offset: headers['electric-offset'] ?? offset,
+      handle: headers['electric-handle'] ?? handle,
+    };
+    if (headers['electric-schema'])
+      columns = shapeColumns.parse(JSON.parse(headers['electric-schema']));
+    if ('electric-up-to-date' in headers) return { messages, place, columns };
+  }
+  throw new Error(`The ${shape} shape never caught up`);
+}
+
+/** What a device has for a column's text, by the column's Postgres type. */
+const parsers: Record<string, (value: string) => unknown> = {
+  bool: (value) => value === 't' || value === 'true',
+  int2: Number,
+  int4: Number,
+  float8: Number,
+  json: (value) => JSON.parse(value),
+  jsonb: (value) => JSON.parse(value),
+  timestamptz: parseTimestamptz,
+};
+
+/** A collection's rows as the server streams them to an account, in the form a device has. */
+export async function serverRows(
+  request: APIRequestContext,
+  account: Pick<TestAccount, 'headers'>,
+  collection: CollectionId,
+) {
+  const rows = new Map<string, Row>();
+  const { messages, columns } = await readShape(request, collection, account);
+  for (const { key, value, headers } of messages) {
+    if (!key) continue;
+    if (headers.operation === 'delete') rows.delete(key);
+    else rows.set(key, { ...rows.get(key), ...value });
+  }
+  return [...rows.values()].map((row) =>
+    Object.fromEntries(
+      Object.entries(row).map(([column, value]) => {
+        const field = column.replace(/_(.)/g, (_match, letter: string) => letter.toUpperCase());
+        const parse = parsers[columns[column]?.type ?? ''];
+        return [field, parse && value !== null ? parse(String(value)) : value];
+      }),
+    ),
+  );
+}
+
+/** Waits until the server has these fields in an account's only row of a collection. */
+export const expectServer = (
+  page: Page,
+  account: Pick<TestAccount, 'headers'>,
+  collection: CollectionId,
+  fields: Row,
+) =>
+  expect
+    .poll(() => serverRows(page.request, account, collection), { timeout: SYNC_TIMEOUT })
+    .toEqual([expect.objectContaining(fields)]);
+
+/** Waits until a page has exactly what the server has. */
+export const expectAgreement = (page: Page, account: TestAccount) =>
+  expect(async () => {
+    for (const collection of ['bars', 'userSettings'] as const)
+      expect(await shownRows(page, collection), collection).toEqual(
+        await serverRows(page.request, account, collection),
+      );
+  }).toPass({ timeout: SYNC_TIMEOUT });
+
+/** Runs a statement in this stack's database, for what no route of the server does. */
+export async function sql(statement: string) {
+  const run = promisify(execFile);
+  const { stdout } = await run('./scripts/dev.sh', ['psql', '-At', '-c', statement]);
+  return stdout.trim();
+}
+
+/** What the page says about sync: nothing when all is well. */
+export const syncStatus = (page: Page) => page.locator('[data-sync-indicator]').getByRole('status');
+
+/** The page's word that the session has ended, with its Sign in again. */
+export const signedOut = (page: Page) =>
+  page.locator('[data-sync-indicator]').filter({ hasText: 'Signed out' });
+
+/** Puts off the update the server requires, as a user who carries on offline does. */
+export async function keepWorkingOffline(page: Page) {
+  const prompt = page.getByRole('dialog', { name: 'Update required to sync' });
+  await prompt
+    .getByRole('button', { name: 'Keep working offline' })
+    .click({ timeout: SYNC_TIMEOUT });
+  await expect(prompt).toHaveCount(0);
+}
+
+/**
+ * Cuts a browser off from the API, not from the app's own files: the development server has no
+ * service worker to open the app without them. `scripts/production-offline.mjs` covers that.
+ * Returns what connects it again.
+ *
+ * That keeps the route and lets requests through. Removing it would turn Chromium's request
+ * interception off, which strands the requests a loading page has made meanwhile: a page that
+ * had just navigated never gets its modules, and stays blank.
+ */
+export async function disconnect(context: BrowserContext, url: string | RegExp = '**/api/**') {
+  let connected = false;
+  await context.route(url, (route) =>
+    connected ? route.fallback() : route.abort('connectionrefused'),
+  );
+  return async () => {
+    connected = true;
+  };
+}
+
+/** The requests that write synced rows, and not those that read them or a session. */
+export const WRITES = /\/api\/(?!auth\/|shapes\/|health|compatibility|invites)/;
+
+/** The writes a browser sends, as `bar {"timeZone":"UTC"}`, with the token each is sent with. */
+export function watchWrites(context: BrowserContext) {
+  const writes: { what: string; token: string | undefined }[] = [];
+  context.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (request.method() === 'GET' || !WRITES.test(pathname)) return;
+    writes.push({
+      what: `${pathname.replace('/api/', '')} ${request.postData() ?? ''}`,
+      token: request.headers().authorization?.replace('Bearer ', ''),
+    });
+  });
+  return writes;
+}
+
+/** A write of the bar's zone, as `watchWrites` names it. */
+export const zoneWrite = (timeZone: string) => `bar ${JSON.stringify({ timeZone })}`;
+export const settingsWrite = (changes: UpdateUserSettings) =>
+  `user-settings ${JSON.stringify(changes)}`;
 
 /** Waits for an element to stop moving. */
 export async function settled(target: Locator) {

@@ -164,6 +164,9 @@ case "$command" in
         # HMR timestamps give direct imports in tests a second copy of module state.
         # Start with a fresh Vite process and wait for the API.
         "${compose[@]}" up -d --no-deps --wait --force-recreate app
+        # A table's first shape locks it, which can fail a test's write.
+        "${compose[@]}" exec -T app pnpm --silent --filter @dial/server exec \
+            tsx ../../scripts/prepare-shapes.mjs
         E2E_BASE_URL="http://localhost:$(env_value DIAL_PORT)" \
             pnpm --dir "$repo_root" exec playwright test "$@"
         ;;
@@ -219,7 +222,7 @@ Usage: ./scripts/dev.sh <command>
   seed [demo|basic|none]
                       Re-run idempotent seeding
   check               Lint, typecheck, unit tests and build (in the container)
-  production-smoke    Disposable production build and boot check
+  production-smoke    Disposable production build, boot and offline check
   test [args]         Unit tests (in the container)
   build [channel]     Build all packages (in the container; dev by default, or stable, preview)
   e2e [args]          Playwright from the host (2 or 4 workers; override with E2E_WORKERS)
