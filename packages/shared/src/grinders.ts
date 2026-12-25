@@ -73,6 +73,24 @@ export const updateGrinderSchema = updateSchemaOf({ ...grinderFields, archived: 
 ]).refine(isScale, scaleIssue);
 export type UpdateGrinder = z.infer<typeof updateGrinderSchema>;
 
+type Archivable = { id: string; archivedAt: string | null; createdAt: string };
+
+/** The marked one that is not archived, else the oldest that is not archived, else none. */
+export function pickDefault<T extends Archivable>(
+  rows: readonly T[],
+  isMarked: (row: T) => boolean,
+) {
+  const usable = rows
+    .filter((row) => row.archivedAt === null)
+    .sort((a, b) => (a.createdAt + a.id < b.createdAt + b.id ? -1 : 1));
+  return usable.find(isMarked) ?? usable[0] ?? null;
+}
+
+/** The grinder a new brew starts with. */
+export const defaultGrinder = <T extends Archivable & Pick<Grinder, 'isDefault'>>(
+  grinders: readonly T[],
+) => pickDefault(grinders, ({ isDefault }) => isDefault);
+
 // The Burr & Zero Log.
 
 const burrZeroEventFields = {

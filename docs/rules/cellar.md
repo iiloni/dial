@@ -2,6 +2,8 @@
 paths:
   - "apps/server/src/db/demo.ts"
   - "apps/server/src/lib/cellar.ts"
+  - "apps/web/src/lib/{bags,brewers,coffees,flags,grinders,newRow}.ts"
+  - "apps/web/src/lib/synced/{bags,brewers,burrZeroEvents,coffees,freezeIntervals,grinders}.ts"
   - "apps/server/src/routes/{bags,brewers,burrZeroEvents,coffees,freezeIntervals,grinders}.ts"
   - "packages/shared/src/{bags,brewers,coffees,fields,freezeIntervals,grinders,weights}.ts"
 ---
@@ -18,3 +20,6 @@ paths:
 - Fields that are one field are listed beside their schema (`..._FIELD_GROUPS`, `GRINDER_SCALE_FIELDS`) and given to
   `updateSchemaOf`, which refuses a part of one.
 - A field's schema in `fields` has no `.default()`: an update would set it on every row. Defaults belong in the create schema.
+- On the device, change a bag or a portion only through `lib/bags.ts`, which predicts the bag with the server's functions. A new
+  write there is added to `e2e/cellar-sync.spec.ts`, which compares what the device shows with what the server has.
+- A request says what was asked for (`weightGrams` of a freeze, none for everything), never the weights the device worked out.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { decimalSchema, gramsSchema, updateSchemaOf } from './fields';
-import { archetypeSchema } from './lists';
+import { pickDefault } from './grinders';
+import { type Archetype, archetypeSchema } from './lists';
 import { idSchema, timestampSchema } from './sync';
 import { shortTextSchema } from './text';
 
@@ -29,6 +30,18 @@ export const brewerSchema = z.object({
   updatedAt: timestampSchema,
 });
 export type Brewer = z.infer<typeof brewerSchema>;
+
+type Listed = Pick<
+  Brewer,
+  'id' | 'archetype' | 'isDefaultForArchetype' | 'archivedAt' | 'createdAt'
+>;
+
+/** The brewer of an archetype that a new brew starts with, picked as the default grinder is. */
+export const defaultBrewer = <T extends Listed>(brewers: readonly T[], archetype: Archetype) =>
+  pickDefault(
+    brewers.filter((brewer) => brewer.archetype === archetype),
+    ({ isDefaultForArchetype }) => isDefaultForArchetype,
+  );
 
 export const createBrewerSchema = z
   .object({

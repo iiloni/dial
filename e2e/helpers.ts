@@ -221,7 +221,15 @@ export const keptData = (page: Page) =>
 export const SYNC_TIMEOUT = 45_000;
 
 /** A collection's id, which is its shape's name too. */
-type CollectionId = 'bars' | 'userSettings';
+export type CollectionId =
+  | 'bars'
+  | 'userSettings'
+  | 'grinders'
+  | 'burrZeroEvents'
+  | 'brewers'
+  | 'coffees'
+  | 'bags'
+  | 'freezeIntervals';
 type Row = Record<string, unknown>;
 
 /** Moves the page's bar to a zone, through the code its controls use, once it has the bar. */
@@ -343,7 +351,8 @@ export async function serverRows(
     if (headers.operation === 'delete') rows.delete(key);
     else rows.set(key, { ...rows.get(key), ...value });
   }
-  return [...rows.values()].map((row) =>
+  // A device drops the bar, which is only there as part of the key.
+  return [...rows.values()].map(({ bar_id: _, ...row }) =>
     Object.fromEntries(
       Object.entries(row).map(([column, value]) => {
         const field = column.replace(/_(.)/g, (_match, letter: string) => letter.toUpperCase());
@@ -365,12 +374,18 @@ export const expectServer = (
     .poll(() => serverRows(page.request, account, collection), { timeout: SYNC_TIMEOUT })
     .toEqual([expect.objectContaining(fields)]);
 
+const byId = (rows: Row[]) => rows.sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1));
+
 /** Waits until a page has exactly what the server has. */
-export const expectAgreement = (page: Page, account: TestAccount) =>
+export const expectAgreement = (
+  page: Page,
+  account: TestAccount,
+  collections: readonly CollectionId[] = ['bars', 'userSettings'],
+) =>
   expect(async () => {
-    for (const collection of ['bars', 'userSettings'] as const)
-      expect(await shownRows(page, collection), collection).toEqual(
-        await serverRows(page.request, account, collection),
+    for (const collection of collections)
+      expect(byId(await shownRows(page, collection)), collection).toEqual(
+        byId(await serverRows(page.request, account, collection)),
       );
   }).toPass({ timeout: SYNC_TIMEOUT });
 

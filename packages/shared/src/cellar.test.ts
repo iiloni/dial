@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { createBagSchema, updateBagSchema } from './bags';
-import { createBrewerSchema, updateBrewerSchema } from './brewers';
+import { createBrewerSchema, defaultBrewer, updateBrewerSchema } from './brewers';
 import { createCoffeeSchema, updateCoffeeSchema } from './coffees';
 import { createFreezeIntervalSchema, updateFreezeIntervalSchema } from './freezeIntervals';
 import {
   createBurrZeroEventSchema,
   createGrinderSchema,
+  defaultGrinder,
   suitsBurrEvent,
   updateBurrZeroEventSchema,
   updateGrinderSchema,
@@ -243,5 +244,30 @@ describe('a frozen portion', () => {
       { frozenAt: null, thawedAt: null },
       { bagId: other },
     ]);
+  });
+});
+
+describe('the default', () => {
+  const row = (name: string, isDefault = false, archivedAt: string | null = null) => ({
+    id: name,
+    isDefault,
+    archivedAt,
+    createdAt: `2026-01-0${name}T00:00:00.000Z`,
+  });
+  it('is the marked grinder, else the oldest, and never an archived one', () => {
+    expect(defaultGrinder([row('2'), row('1'), row('3', true)])?.id).toBe('3');
+    expect(defaultGrinder([row('2'), row('1'), row('3', true, at)])?.id).toBe('1');
+    expect(defaultGrinder([row('2'), row('1', false, at)])?.id).toBe('2');
+    expect(defaultGrinder([row('1', true, at)])).toBeNull();
+    expect(defaultGrinder([])).toBeNull();
+  });
+  it('is picked among the brewers of one archetype', () => {
+    const brewers = [
+      { ...row('1'), archetype: 'espresso' as const, isDefaultForArchetype: true },
+      { ...row('2'), archetype: 'pour_over' as const, isDefaultForArchetype: false },
+      { ...row('3'), archetype: 'pour_over' as const, isDefaultForArchetype: true },
+    ];
+    expect(defaultBrewer(brewers, 'pour_over')?.id).toBe('3');
+    expect(defaultBrewer(brewers, 'stovetop')).toBeNull();
   });
 });
