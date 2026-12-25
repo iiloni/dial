@@ -48,4 +48,5 @@ place. Another device keeps its copy until somebody signs out on it.
 
 `DIAL_VERSION` is a build argument of the `Dockerfile`. The web build has it as `import.meta.env.DIAL_VERSION`, and the server
 answers its own with its channel at `GET /api/updates`, whatever protocol the app speaks. Without it the page says "Development build". It compares
-nothing: whether a newer build waits is the service worker's to say (`lib/webUpdates.ts`).
+nothing: whether a newer build waits is the service worker's to say (`lib/webUpdates.ts`). The Android app compares its release with the server's and
+links to the releases page. Its build and Gradle's read the same `DIAL_VERSION`.

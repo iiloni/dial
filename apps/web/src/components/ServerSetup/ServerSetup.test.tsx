@@ -79,6 +79,13 @@ it.each([
   expect(mocks.loadPage).not.toHaveBeenCalled();
 });
 
+it('says that it needs HTTPS', async () => {
+  render(<ServerSetup />);
+  connect('http://192.0.2.10:3300');
+  expect(await screen.findByRole('alert')).toHaveTextContent('starts with https://');
+  expect(fetched).not.toHaveBeenCalled();
+});
+
 it.each(['javascript:alert(1)', 'file:///etc/hosts', 'ftp://dial.example.com', 'http://'])(
   'asks nothing of %s',
   async (text) => {

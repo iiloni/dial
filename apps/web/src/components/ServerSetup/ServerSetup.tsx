@@ -49,9 +49,15 @@ export function ServerSetup({ returnTo }: { returnTo?: string }) {
     const address = parseAddress(text);
     setPending(true);
     setError(null);
-    if (!address || !(await isDialServer(address))) {
+    const isSecure = address?.protocol === 'https:';
+    if (!isSecure || !(await isDialServer(address))) {
       setPending(false);
-      setError('Could not reach a Dial server at that address.');
+      setError(
+        address && !isSecure
+          ? // Android lets this app make no other connections.
+            'The app connects only over HTTPS. Use an address that starts with https://.'
+          : 'Could not reach a Dial server at that address.',
+      );
       return;
     }
     setServerUrl(address.origin);
