@@ -1,0 +1,51 @@
+---
+paths:
+  - "apps/web/src/lib/**"
+  - "apps/web/src/routes/**"
+  - "apps/web/src/sw.ts"
+  - "apps/server/src/db/**"
+  - "apps/server/src/lib/**"
+  - "apps/server/src/routes/**"
+  - "apps/server/drizzle/**"
+  - "packages/shared/src/**"
+  - "patches/**"
+---
+
+# Sync, the outbox and the device's database
+
+**Read [docs/sync.md](../sync.md) before adding or changing a synced collection.** It has how rows and edits travel, the
+steps to add or change a collection, the known limits and how to test.
+
+## Reading and writing
+
+- Read synced rows from their collection and change them only through `write()` (`apps/web/src/lib/collections.ts`), from an
+  operation in `lib/<name>.ts`. The last write wins per field, and every request may arrive twice.
+- **An edit always changes a synced column and answers its real `txid`**, also when every value is what it was.
+  `{ txid: null }` is only for a create that adds nothing and a delete that finds nothing. Setting or clearing `deletedAt` is an
+  edit. Don't send a request that is meant to change nothing.
+- **Rows the server changes besides the request's own are made inside `predict`**, in every collection they are in. The server
+  must change each of them in the same transaction, `updated_at` included, or the device waits for a `txid` that never streams.
+- A row read from a collection also has the collection's own `$` fields. Parse it with its schema before you keep or compare it.
+- A collection is one file in `lib/synced/`, found by where it is. Nothing lists them.
+- `lib/collections` and `lib/synced/*` open the account's data as they load. Import them only from components that the router
+  loads lazily: anything else would open the data on the sign-in page, or before `finishSignOuts` has deleted what a signed-out
+  account left.
+- Anything new that a device keeps per account is named after the user id and deleted in `lib/localData.ts`.
+- Before the app reloads or leaves a page by itself, wait for `prepareToLeavePage()`.
+
+## The outbox and what the server has taken
+
+- A change the server has taken leaves the outbox and is shown by `lib/takenWrites.ts` until its rows are saved. It must never
+  cover a newer row. `docs/sync.md` has how that is decided. Keep `GIVE_UP_MS` at 30 seconds.
+- An IndexedDB change commits before the page does anything else. One that reads first says `'commits later'`.
+- The outbox gives up on errors whose message names a 4xx. Errors it tries again keep their fixed messages
+  (`classifyWriteError`).
+
+## Shapes and storage
+
+- Every answer of the shape proxy says `Cache-Control: no-store`, errors too, and the device asks with `cache: 'no-store'`.
+- Electric names a shape's rows by its key columns, so `bar_id` is synced where it is part of the key. Devices drop it.
+- New columns in a shape need a higher `version` of its collection. A collection's `id` never changes.
+- `patches/` has a fix to the SQLite persistence: a collection that a higher `version` resets must also forget where it was in its
+  shape.
+- An E2E test of sync that sometimes fails is a possible fault in sync, not a flake, until you know why.

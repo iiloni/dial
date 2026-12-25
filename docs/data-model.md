@@ -70,11 +70,9 @@ and the device waits for it in every collection its `write()` changed. For that 
 touches `updatedAt` on every row listed under "also changes", even when the values come out the same,
 and the device changes exactly those rows optimistically, with the shared helpers.
 
-A change that belongs to another row's write sends no request of its own. The device marks the row with a
-device-only `changedBy`, and the request builder answers null when `changedBy` is among the changes. It is
-**a new UUID for every `write()`**, never a row's id: TanStack DB leaves out a field that is set to what it
-already was, so a brew and its Undo with the same mark would send the bag's predicted weight as if a
-person had typed it. An edit a person makes, such as Adjust Weight, leaves `changedBy` alone. Once the
+A change that belongs to another row's write sends no request of its own. The device makes it inside `predict`, which
+`write()` passes to its callback, right after the change that is sent ([sync.md](sync.md#predicted-rows)). A row is either changed
+or predicted in one write, never both. An edit a person makes, such as Adjust Weight, is an ordinary change. Once the
 server has taken the write, its predicted rows are kept as taken under the same `txid`, whichever
 collection they are in.
 
