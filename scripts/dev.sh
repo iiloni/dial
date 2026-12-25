@@ -142,6 +142,9 @@ case "$command" in
     seed)
         "${compose[@]}" exec -T -e "DIAL_SEED_PROFILE=${1:-demo}" app pnpm db:seed
         ;;
+    backup)
+        "${compose[@]}" exec -T app pnpm --silent --filter @dial/server backup "$@"
+        ;;
     check)
         wait_for_turn check
         "${compose[@]}" exec -T app pnpm check
@@ -276,7 +279,8 @@ Usage: ./scripts/dev.sh <command>
   seed [demo|basic|none]
                       Re-run idempotent seeding
   check               Lint, typecheck, unit tests and build (in the container)
-  production-smoke    Disposable production build, boot and offline check
+  backup [args]       Server backup CLI against this worktree's database and .backups/
+  production-smoke    Disposable production build, boot, offline and restore check
   test [args]         Unit tests (in the container)
   build [channel]     Build all packages (in the container; dev by default, or stable, preview)
   e2e [args]          Playwright from the host (2 or 4 workers; override with E2E_WORKERS)

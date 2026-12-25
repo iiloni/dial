@@ -1,7 +1,8 @@
 # Settings: where the code is
 
 The pages under `/settings`: what the user chooses, their account, and the app's version. The frame around them and how to
-add a page are in [the app shell's map](app-shell.md), users and invites in [the accounts map](accounts.md).
+add a page are in [the app shell's map](app-shell.md), users and invites in [the accounts map](accounts.md),
+and Backups in [its own](backups.md).
 
 Paths are in `apps/web/src`.
 

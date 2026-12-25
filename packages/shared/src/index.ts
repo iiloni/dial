@@ -1,4 +1,5 @@
 export * from './account';
+export * from './backups';
 export * from './bags';
 export * from './bars';
 export * from './brewers';

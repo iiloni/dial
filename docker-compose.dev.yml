@@ -16,6 +16,9 @@ services:
       NODE_ENV: development
       # The container runs as the host UID, which may have no home directory in the image.
       HOME: /tmp
+      # Kept in the checkout, ignored by Git, for ./scripts/dev.sh backup.
+      DIAL_BACKUPS_DIR: /workspace/.backups
+      DIAL_UPDATE_BACKUPS: false
       BETTER_AUTH_URL: http://${DIAL_PUBLIC_HOST:-localhost}:${DIAL_PORT:-5173}
       TRUSTED_ORIGINS: http://${DIAL_PUBLIC_HOST:-localhost}:${DIAL_PORT:-5173},http://localhost:${DIAL_PORT:-5173},http://127.0.0.1:${DIAL_PORT:-5173}
       # Seeding and the E2E tests make accounts of their own.

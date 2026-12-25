@@ -13,6 +13,7 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 | [cellar.md](cellar.md) | Grinders, the Burr & Zero Log, brewers, coffees, bags and frozen portions |
 | [brews.md](brews.md) | Brew logs, what they take from the cellar, and the caffeine timeline |
 | [caffeine.md](caffeine.md) | The Caffeine tab, the quick-add, the curve and the parts for charts |
+| [backups.md](backups.md) | Server backups, restoring them and the backup before an update |
 | [engine.md](engine.md) | The calculations in `packages/shared/src/engine` |
 | [sync.md](sync.md) | Synced rows, offline writes, the protocol gate and the installable app |
 | [../android.md](../android.md) | The Android app, and what differs in it |
