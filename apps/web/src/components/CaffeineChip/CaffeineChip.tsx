@@ -3,9 +3,9 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { CaffeineQuickAdd } from '@/components/CaffeineQuickAdd/CaffeineQuickAdd';
 import { IconButton } from '@/components/IconButton/IconButton';
+import { useCaffeinePresets } from '@/lib/caffeinePresets';
 import { mgText } from '@/lib/caffeineText';
 import { haptics } from '@/lib/haptics';
-import { useCaffeinePresets } from '@/lib/caffeinePresets';
 import { useCaffeineToday } from '@/lib/useCaffeineToday';
 import { cn } from '@/lib/utils';
 

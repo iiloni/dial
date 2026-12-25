@@ -1,7 +1,7 @@
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import { drinkPreset } from '@/lib/caffeineActions';
-import { mgText } from '@/lib/caffeineText';
 import { useCaffeinePresets } from '@/lib/caffeinePresets';
+import { mgText } from '@/lib/caffeineText';
 
 /** The user's usual drinks, one tap each: logged as drunk now, with Undo. */
 export function CaffeinePresets({ onAdded }: { onAdded?: () => void }) {
