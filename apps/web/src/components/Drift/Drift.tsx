@@ -7,10 +7,11 @@ import { SearchList } from '@/components/SearchList/SearchList';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { Button } from '@/components/ui/button';
 import { openCellarSheet } from '@/lib/cellarSheets';
-import { ARCHETYPE_NAMES } from '@/lib/cellarText';
+
 import { choose, chooseCoffee, driftChoice } from '@/lib/driftChoice';
 import { bagTexts, leftOutText, shownText, trendTexts } from '@/lib/driftText';
 import type { DriftSubject } from '@/lib/driftView';
+import { ARCHETYPE_NAMES } from '@/lib/gearText';
 import { haptics } from '@/lib/haptics';
 import { useToday } from '@/lib/useCellar';
 import { useDrift } from '@/lib/useDrift';

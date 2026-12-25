@@ -1,11 +1,4 @@
-import type {
-  Archetype,
-  BagStatus,
-  CaffeineClass,
-  Coffee,
-  Process,
-  RoastLevel,
-} from '@dial/shared';
+import type { BagStatus, CaffeineClass, Coffee, Process, RoastLevel } from '@dial/shared';
 import { dayNumber, type Instant, localDate } from '@dial/shared/engine/days';
 import { PEAK_DAYS } from '@dial/shared/engine/defaults';
 import { fix6, roundTo } from '@dial/shared/engine/rounding';
@@ -38,14 +31,6 @@ export const PROCESS_NAMES: Record<Process, string> = {
   anaerobic: 'Anaerobic',
   wet_hulled: 'Wet-hulled',
   other: 'Other',
-};
-
-export const ARCHETYPE_NAMES: Record<Archetype, string> = {
-  espresso: 'Espresso',
-  pour_over: 'Pour-over',
-  immersion: 'Immersion',
-  stovetop: 'Stovetop',
-  custom: 'Custom',
 };
 
 export const CAFFEINE_CLASS_NAMES: Record<CaffeineClass, string> = {

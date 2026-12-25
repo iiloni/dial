@@ -1,6 +1,7 @@
 import { PAGE_SIZES } from './devices';
 import { expect, type Page, test } from './fixtures';
 import { APP_LOAD_TIMEOUT, changeSettings, signUp } from './helpers';
+import { testEverySize } from './sizes';
 
 // The drift chart as someone reads it. What it makes of the rows is tested in `driftView.test.ts`.
 
@@ -205,21 +206,22 @@ test('a coffee leads to its chart, and Back returns to it', async ({ page }) => 
   await expect(page.getByRole('button', { name: /^Grind drift/ })).toBeVisible();
 });
 
-test.describe('the chart in reach at every size', () => {
-  for (const [name, size] of Object.entries(PAGE_SIZES))
-    test(`of ${name}`, async ({ page, isMobile }) => {
-      test.skip(isMobile, 'Sets its own sizes, so once is enough');
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.setViewportSize(size);
-      await signUp(page, undefined, DRIFT);
-      await brewSome(page, DRIFTING);
-      await expect(chart(page)).toBeVisible();
-      const { x, y } = await middleOf(page, 'sour');
-      await page.mouse.move(x, y);
-      await expect(reading(page)).toBeInViewport({ ratio: 0.99 });
-      const sideways = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(sideways).toBe(0);
-    });
+testEverySize('the chart and a reading are', {
+  open: async (page) => {
+    await signUp(page, undefined, DRIFT);
+    await brewSome(page, DRIFTING);
+  },
+  check: async (page) => {
+    await expect(chart(page)).toBeVisible();
+    const { x, y } = await middleOf(page, 'sour');
+    await page.mouse.move(x, y);
+    await expect(reading(page)).toBeInViewport({ ratio: 0.99 });
+    // The reading must not widen the page either.
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways).toBe(0);
+    await page.mouse.move(0, 0);
+    await expect(reading(page)).toHaveCount(0);
+  },
 });

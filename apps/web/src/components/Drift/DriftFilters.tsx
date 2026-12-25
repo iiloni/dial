@@ -4,10 +4,11 @@ import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { SegmentedChoice } from '@/components/SegmentedChoice/SegmentedChoice';
 import { SwitchField } from '@/components/SwitchField/SwitchField';
 import { Switch } from '@/components/ui/switch';
-import { ARCHETYPE_NAMES, plural } from '@/lib/cellarText';
+import { plural } from '@/lib/cellarText';
 import { choose, driftChoice } from '@/lib/driftChoice';
 import { baselineText, type Dates } from '@/lib/driftText';
 import type { DriftMarks, DriftSubject, DriftView } from '@/lib/driftView';
+import { ARCHETYPE_NAMES } from '@/lib/gearText';
 import { haptics } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
