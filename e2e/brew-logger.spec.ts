@@ -7,6 +7,7 @@ import {
   disconnect,
   expectAgreement,
   expectPageOf,
+  expectReachable,
   settled,
   signOutAccount,
   switchAccount,
@@ -219,15 +220,17 @@ testEverySize('The timer, a field and Save are', {
     for (const target of [
       page.getByRole('timer'),
       button(page, 'Start'),
+      // Its label is what a finger hits.
+      page.getByRole('group', { name: 'Dose', exact: true }).locator('label'),
       button(page, 'More dose'),
       button(page, 'Save'),
-    ]) {
-      await settled(target);
-      await expect(target).toBeInViewport({ ratio: 0.99 });
-    }
-    await button(page, 'More dose').click({ trial: true });
+      button(page, 'Back'),
+    ])
+      await expectReachable(page, target);
+    // Down at the last field, Save is still there.
     const last = button(page, 'More servings');
     await last.scrollIntoViewIfNeeded();
-    await last.click({ trial: true });
+    await expectReachable(page, last);
+    await expectReachable(page, button(page, 'Save'));
   },
 });

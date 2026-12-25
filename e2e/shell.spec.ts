@@ -1,6 +1,14 @@
 import { DUO, DUO_BETWEEN, FOLD, PAGE_SIZES, type PageSize } from './devices';
 import { expect, type Locator, type Page, test } from './fixtures';
-import { APP_LOAD_TIMEOUT, disconnect, expectBarOf, settled, signUp, signUpAtBar } from './helpers';
+import {
+  APP_LOAD_TIMEOUT,
+  disconnect,
+  expectBarOf,
+  expectReachable,
+  settled,
+  signUp,
+  signUpAtBar,
+} from './helpers';
 
 // Of a bag no bar has: its view says so, and is a view like any other.
 const BAG = '0199f2aa-0000-7000-8000-000000000001';
@@ -14,20 +22,6 @@ const sheet = (page: Page) => page.getByRole('dialog', { name: 'Bag' });
 async function open(page: Page, path: string, name: string) {
   await page.goto(path);
   await expect(title(page, name)).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
-}
-
-/** Inside the page, clear of what covers it, and at least 44 px each way. */
-async function expectReachable(page: Page, target: Locator, least = 44) {
-  const box = await settled(target);
-  const size = page.viewportSize() as PageSize;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
-  expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);
-  expect(Math.round(box.width)).toBeGreaterThanOrEqual(least);
-  expect(Math.round(box.height)).toBeGreaterThanOrEqual(least);
-  // Nothing lies over its middle.
-  await target.click({ trial: true });
 }
 
 test('the main pages, their tabs and Back', async ({ page }) => {
@@ -333,14 +327,14 @@ for (const [path, targets] of [
       page.getByRole('tab', { name: 'Drift' }),
     ],
   ],
+  // With nothing to brew yet. `brew-logger.spec.ts` has the page with a bag.
   [
     '/brew',
     (page: Page) => [
-      ...inHeader(page),
+      page.getByRole('button', { name: /^Add your brewer/ }),
+      page.getByRole('button', { name: /^Add your bag/ }),
       page.getByRole('button', { name: 'Back' }),
-      page.getByRole('button', { name: 'Start' }),
-      page.getByRole('button', { name: 'Immersion' }),
-      page.getByRole('link', { name: 'Open the Cellar' }),
+      ...inHeader(page),
     ],
   ],
   ['/settings/appearance', (page: Page) => [page.getByRole('button', { name: 'Dark' })]],

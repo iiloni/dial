@@ -129,7 +129,8 @@ export function Stepper({
       )}
     >
       <StepButton {...button} direction={-1} icon={Minus} spent={value !== null && value <= min} />
-      <label className="flex min-w-0 flex-1 cursor-text items-baseline justify-center gap-1 self-center px-1">
+      {/* As tall as the stepper, so that a tap over or under the number types it too. */}
+      <label className="grid min-w-0 flex-1 cursor-text auto-cols-[minmax(0,auto)] grid-flow-col place-content-center items-baseline gap-1 px-1">
         <input
           type="text"
           // The number keyboard of an iPhone has no minus.
