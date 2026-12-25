@@ -20,8 +20,11 @@ and hyphens before `.spec.ts`. Shared code, dependencies, migrations, `dial-bran
 workflows, E2E helpers, mixed application areas, code deletions and renames, unknown paths and
 unreadable diffs all trigger full CI.
 
-Ordinary unit tests run once in `check`. The desktop and mobile projects each have a runner and
-stack of their own, with one Playwright worker, and can be split into shards as they grow. Mobile
+Ordinary unit tests run once in `check`. The desktop and mobile projects are split into shards, each
+with a runner and stack of its own and one Playwright worker. Desktop has more of them, since it also
+runs the tests that set their own window sizes. Playwright splits by the number of tests, not by their
+time, so look at the times in the logs before changing a count. Add a shard when one takes much over
+ten minutes, which leaves a slow runner room before the 30-minute limit. Mobile
 E2E emulates Android in Chromium. The first mobile shard also runs the API project, and the server's
 `*.integration.test.ts` files against Postgres, when required. Playwright logs each test's result and
 duration.
