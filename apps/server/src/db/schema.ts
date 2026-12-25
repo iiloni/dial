@@ -1,7 +1,9 @@
 import type {
   Bag,
   Brewer,
+  BrewLog,
   BurrZeroEvent,
+  CaffeineEntry,
   CaffeinePreset,
   Coffee,
   Grinder,
@@ -341,6 +343,158 @@ export const freezeIntervals = pgTable(
       'freeze_intervals_thaw',
       sql`(${table.thawedAt} IS NULL) = (${table.thawShare} IS NULL)
         AND (${table.thawedAt} IS NULL OR ${table.thawedAt} >= ${table.frozenAt})`,
+    ),
+  ],
+);
+
+/**
+ * A brew. It takes weight from a bag, and has a caffeine entry of the user who logged it
+ * (lib/brews.ts). Deleting one keeps the row.
+ */
+export const brewLogs = pgTable(
+  'brew_logs',
+  {
+    barId: ownBarId(),
+    id: uuid().notNull(),
+    loggedBy: text().references(() => user.id, { onDelete: 'set null' }),
+    brewedAt: instant().notNull(),
+    bagId: uuid().notNull(),
+    /** The bag's. */
+    coffeeId: uuid().notNull(),
+    grinderId: uuid(),
+    brewerId: uuid().notNull(),
+    /** The brewer's. */
+    archetype: text().$type<BrewLog['archetype']>().notNull(),
+    previousBrewId: uuid(),
+    // One field.
+    groundFrozen: boolean().notNull(),
+    freezeIntervalId: uuid(),
+    /** What it really took from the bag or portion. */
+    deductedGrams: doublePrecision().notNull(),
+    temperatureMode: text().$type<BrewLog['temperatureMode']>().notNull(),
+    // One field.
+    drinkStyle: text().$type<BrewLog['drinkStyle']>().notNull(),
+    drinkStyleCustom: text(),
+    doseGrams: doublePrecision().notNull(),
+    grindSetting: doublePrecision(),
+    slowFed: boolean().notNull(),
+    waterTempC: doublePrecision(),
+    yieldGrams: doublePrecision(),
+    waterWeightGrams: doublePrecision(),
+    iceWeightGrams: doublePrecision(),
+    dilutionWaterGrams: doublePrecision(),
+    preInfusionSeconds: doublePrecision(),
+    brewTimeSeconds: doublePrecision(),
+    steepTimeSeconds: doublePrecision(),
+    pressureNote: text(),
+    extractionParams: jsonb().$type<NonNullable<BrewLog['extractionParams']>>(),
+    tasteBucket: text().$type<NonNullable<BrewLog['tasteBucket']>>(),
+    rating: integer(),
+    notes: text(),
+    guidedStep: integer().$type<NonNullable<BrewLog['guidedStep']>>(),
+    guidedRecommendation: jsonb().$type<NonNullable<BrewLog['guidedRecommendation']>>(),
+    guidedAccepted: boolean(),
+    // Only a write to the brew itself sets these.
+    snapshotCoffeeName: text().notNull(),
+    snapshotRoaster: text(),
+    snapshotGrinderName: text(),
+    snapshotBrewerName: text().notNull(),
+    snapshotEffectiveAgeDays: doublePrecision(),
+    snapshotDaysSinceOpened: integer(),
+    /** Whole, and not an integer: a high price over a tiny bag passes the largest one. */
+    snapshotCostCents: doublePrecision(),
+    snapshotEstimatedCaffeineMg: integer().notNull(),
+    deletedAt: instant(),
+    createdAt: createdAt(),
+    updatedAt: syncedUpdatedAt('brew_logs'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.barId, table.id] }),
+    // None cascades: what a brew refers to is only deleted once nothing does (lib/brewRefs.ts).
+    foreignKey({
+      columns: [table.barId, table.bagId],
+      foreignColumns: [bags.barId, bags.id],
+    }),
+    foreignKey({
+      columns: [table.barId, table.coffeeId],
+      foreignColumns: [coffees.barId, coffees.id],
+    }),
+    foreignKey({
+      columns: [table.barId, table.grinderId],
+      foreignColumns: [grinders.barId, grinders.id],
+    }),
+    foreignKey({
+      columns: [table.barId, table.brewerId],
+      foreignColumns: [brewers.barId, brewers.id],
+    }),
+    foreignKey({
+      // Its own name would be longer than Postgres keeps.
+      name: 'brew_logs_freeze_interval_id_fk',
+      columns: [table.barId, table.freezeIntervalId],
+      foreignColumns: [freezeIntervals.barId, freezeIntervals.id],
+    }),
+    foreignKey({
+      columns: [table.barId, table.previousBrewId],
+      foreignColumns: [table.barId, table.id],
+    }),
+    index().on(table.barId, table.bagId),
+    index().on(table.barId, table.coffeeId),
+    index().on(table.barId, table.grinderId),
+    index().on(table.barId, table.brewerId),
+    index().on(table.barId, table.freezeIntervalId),
+    index().on(table.barId, table.previousBrewId),
+    index().on(table.loggedBy),
+    check(
+      'brew_logs_deducted',
+      sql`${table.deductedGrams} >= 0
+        AND (${table.deletedAt} IS NULL OR ${table.deductedGrams} = 0)`,
+    ),
+    check('brew_logs_frozen', sql`${table.freezeIntervalId} IS NULL OR ${table.groundFrozen}`),
+    check(
+      'brew_logs_drink_style',
+      sql`${table.drinkStyleCustom} IS NULL OR ${table.drinkStyle} = 'custom'`,
+    ),
+  ],
+);
+
+/**
+ * What a user drank: a brew they logged, or something from outside. It is theirs alone, also in a
+ * bar with other members: every read filters on `userId`.
+ */
+export const caffeineEntries = pgTable(
+  'caffeine_entries',
+  {
+    barId: ownBarId(),
+    /** A brew's own id, for its entry. */
+    id: uuid().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    source: text().$type<CaffeineEntry['source']>().notNull(),
+    brewLogId: uuid(),
+    consumedAt: instant().notNull(),
+    label: text().notNull(),
+    /** Of one serving. */
+    caffeineMg: integer().notNull(),
+    servings: doublePrecision().notNull(),
+    deletedAt: instant(),
+    createdAt: createdAt(),
+    updatedAt: syncedUpdatedAt('caffeine_entries'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.barId, table.id] }),
+    foreignKey({
+      columns: [table.barId, table.brewLogId],
+      foreignColumns: [brewLogs.barId, brewLogs.id],
+    }).onDelete('cascade'),
+    index().on(table.barId, table.brewLogId),
+    index().on(table.userId),
+    check(
+      'caffeine_entries_brew',
+      sql`CASE ${table.source}
+        WHEN 'brew' THEN ${table.brewLogId} IS NOT NULL AND ${table.brewLogId} = ${table.id}
+        ELSE ${table.brewLogId} IS NULL
+      END`,
     ),
   ],
 );

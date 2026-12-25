@@ -8,7 +8,7 @@ import { barMembers, bars, coffees, grinders, user } from './schema';
 /**
  * Idempotent development fixtures, chosen by `DIAL_SEED_PROFILE`. `basic` creates the admin
  * account; `demo` adds a regular user, whose bar is in another time zone so that the two are
- * easy to tell apart, and gear and a cellar to a bar that has none.
+ * easy to tell apart, and gear, a cellar and some weeks of brews to a bar that has none.
  */
 const profile = process.env.DIAL_SEED_PROFILE ?? 'none';
 
@@ -33,7 +33,7 @@ async function ensureAccount({ body, timeZone }: (typeof ACCOUNTS)[keyof typeof 
 async function ensureCellar({ body }: (typeof ACCOUNTS)[keyof typeof ACCOUNTS]) {
   await db.transaction(async (tx) => {
     const [bar] = await tx
-      .select({ id: bars.id, zone: bars.timeZone })
+      .select({ id: bars.id, zone: bars.timeZone, userId: user.id })
       .from(user)
       .innerJoin(barMembers, eq(barMembers.userId, user.id))
       .innerJoin(bars, eq(bars.id, barMembers.barId))
@@ -43,8 +43,9 @@ async function ensureCellar({ body }: (typeof ACCOUNTS)[keyof typeof ACCOUNTS]) 
       [grinders, coffees].map((table) => tx.$count(table, eq(table.barId, bar.id))),
     );
     if (used.some((count) => count > 0)) return;
-    await addDemoCellar(tx, { barId: bar.id, zone: bar.zone, now: new Date() });
-    console.log(`Seeded gear and a cellar for ${body.email}`);
+    const { id: barId, userId, zone } = bar;
+    await addDemoCellar(tx, { barId, userId, zone, now: new Date() });
+    console.log(`Seeded gear, a cellar and brews for ${body.email}`);
   });
 }
 

@@ -15,6 +15,13 @@
       "when": 1798191367609,
       "tag": "0001_watery_agent_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798198813060,
+      "tag": "0002_naive_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

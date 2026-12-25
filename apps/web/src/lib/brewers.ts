@@ -6,6 +6,7 @@ import {
 } from '@dial/shared';
 import { useLiveQuery } from '@tanstack/react-db';
 import { uuidv7 } from 'uuidv7';
+import { refuseWhileBrewed, removeBrewsOf } from './brewRefs';
 import { write } from './collections';
 import { sinceFlag } from './flags';
 import { type New, newRow } from './newRow';
@@ -51,6 +52,11 @@ export function updateBrewer(id: string, values: UpdateBrewer) {
   });
 }
 
+/** Its deleted brews go with it. Offer it only when `hasBrews` finds no others. */
 export function deleteBrewer(id: string) {
-  return write(() => brewers.delete(id));
+  refuseWhileBrewed('brewerId', id);
+  return write((predict) => {
+    brewers.delete(id);
+    predict(() => removeBrewsOf('brewerId', id));
+  });
 }

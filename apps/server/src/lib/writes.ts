@@ -41,7 +41,7 @@ export async function runWrite(
 /** The status of a create's answer. */
 export const createStatus = ({ txid }: TxidResponse) => (txid === null ? 200 : 201);
 
-/** `archived` as `archivedAt` has it. Set again, it keeps its first time. */
+/** `archived` as `archivedAt` has it, or `deleted`. Set again, it keeps its first time. */
 export function archivedAt(archived: boolean | undefined, column: SQLWrapper) {
   if (archived === undefined) return undefined;
   return archived ? sql`coalesce(${column}, now())` : null;

@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import type { Transaction } from '../db/client';
 import { grinders } from '../db/schema';
 import { lockBar } from '../lib/bars';
+import { forgetInBrews, refuseWhileBrewed } from '../lib/brewRefs';
 import { type BarEnv, requireBar } from '../lib/requireBar';
 import { answerRefusal, archivedAt, createStatus, idParam, refuse, runWrite } from '../lib/writes';
 
@@ -55,13 +56,17 @@ export const grinderRoutes = new Hono<BarEnv>()
     });
     return c.json(answer);
   })
-  /** Its Burr & Zero Log goes with it. */
+  /** Its Burr & Zero Log goes with it. Deleted brews can be kept without it. */
   .delete('/:id', idParam, async (c) => {
+    const barId = c.get('barId');
     const { id } = c.req.valid('param');
     const answer = await runWrite(async (tx) => {
+      await lockBar(tx, barId);
+      await refuseWhileBrewed(tx, barId, 'grinder', id);
+      await forgetInBrews(tx, barId, 'grinder', id);
       const removed = await tx
         .delete(grinders)
-        .where(grinderIn(c.get('barId'), id))
+        .where(grinderIn(barId, id))
         .returning({ id: grinders.id });
       return removed.length ? 'written' : 'nothing';
     });

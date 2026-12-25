@@ -25,6 +25,11 @@ const PORTION: Create = [
   'freeze-intervals',
   { id: ID, bagId: ID, frozenAt: FROZEN, weightGrams: 100 },
 ];
+const BREWER: Create = ['brewers', { id: ID, name: 'V60', archetype: 'pour_over' }];
+const BREW: Create = [
+  'brews',
+  { id: ID, bagId: ID, brewerId: ID, doseGrams: 18, brewedAt: '2026-11-25T07:30:00.000Z' },
+];
 
 /** Every route that edits a synced row, with an edit of it. A new one belongs here. */
 const EDITS: {
@@ -50,7 +55,7 @@ const EDITS: {
     path: `brewers/${ID}`,
     shape: 'brewers',
     data: { defaultWaterTempC: 93.5 },
-    after: [['brewers', { id: ID, name: 'V60', archetype: 'pour_over' }]],
+    after: [BREWER],
   },
   {
     path: `coffees/${ID}`,
@@ -69,6 +74,23 @@ const EDITS: {
     shape: 'freezeIntervals',
     data: { frozenAt: FROZEN, thawedAt: '2026-11-20T08:00:00.000Z' },
     after: [COFFEE, BAG, PORTION],
+  },
+  {
+    path: `brews/${ID}`,
+    shape: 'brewLogs',
+    data: { doseGrams: 20.5, extractionParams: [{ name: 'Bloom', value: '45 "s"' }] },
+    after: [COFFEE, BAG, BREWER, BREW],
+  },
+  {
+    path: `caffeine-entries/${ID}`,
+    shape: 'caffeineEntries',
+    data: { label: 'Tea', caffeineMg: 47, servings: 1.5 },
+    after: [
+      [
+        'caffeine-entries',
+        { id: ID, source: 'custom', label: 'Cola', caffeineMg: 34, consumedAt: FROZEN },
+      ],
+    ],
   },
 ];
 
@@ -175,47 +197,29 @@ test('an account streams only its own rows @api', async ({ request }) => {
   }
 });
 
-test('a freeze and all that follows it stream the portion and the bag with one txid @api', async ({
-  request,
-}) => {
-  const account = await createAccount(request);
-  await create(request, account, [COFFEE, BAG]);
-  const part = ID.replace(/1$/, '2');
-  const thaw = { frozenAt: FROZEN, thawedAt: '2026-11-20T08:00:00.000Z' };
-  const writes: [method: string, path: string, data?: object][] = [
-    ['POST', ...PORTION],
-    [
-      'POST',
-      'freeze-intervals',
-      { ...thaw, frozenAt: undefined, id: part, splitFrom: ID, weightGrams: 30 },
-    ],
-    ['PATCH', `freeze-intervals/${ID}`, thaw],
-    // Again, which moves nothing.
-    ['PATCH', `freeze-intervals/${ID}`, thaw],
-    ['PATCH', `freeze-intervals/${ID}`, { ...thaw, thawedAt: null }],
-    ['DELETE', `freeze-intervals/${ID}`],
-    // Its last portion goes with the bag.
-    ['DELETE', `bags/${ID}`],
-  ];
-  const places = {
-    bags: (await readShape(request, 'bags', account)).place,
-    freezeIntervals: (await readShape(request, 'freezeIntervals', account)).place,
-  };
+type Write = [method: string, path: string, data?: object];
+
+/** Sends each write, and expects its `txid` in every one of the shapes before the next. */
+async function expectOneTxid(
+  request: APIRequestContext,
+  account: TestAccount,
+  shapes: readonly CollectionId[],
+  writes: Write[],
+) {
+  const places = new Map<CollectionId, { offset: string; handle: string }>();
+  for (const shape of shapes) places.set(shape, (await readShape(request, shape, account)).place);
   for (const [method, path, data] of writes) {
-    const response = await request.fetch(`/api/${path}`, {
-      method,
-      headers: account.headers,
-      data,
-    });
+    const { headers } = account;
+    const response = await request.fetch(`/api/${path}`, { method, headers, data });
     const { txid } = await response.json();
     expect(txid, `${method} ${path}`).toEqual(expect.any(Number));
-    for (const shape of ['bags', 'freezeIntervals'] as const) {
+    for (const shape of shapes) {
       const seen = new Set<number>();
       await expect
         .poll(
           async () => {
-            const read = await readShape(request, shape, account, places[shape]);
-            places[shape] = read.place;
+            const read = await readShape(request, shape, account, places.get(shape));
+            places.set(shape, read.place);
             for (const { headers } of read.messages)
               for (const streamed of headers.txids ?? []) seen.add(streamed);
             return seen.has(txid);
@@ -225,6 +229,56 @@ test('a freeze and all that follows it stream the portion and the bag with one t
         .toBe(true);
     }
   }
+}
+
+test('a freeze and all that follows it stream the portion and the bag with one txid @api', async ({
+  request,
+}) => {
+  const account = await createAccount(request);
+  await create(request, account, [COFFEE, BAG]);
+  const part = ID.replace(/1$/, '2');
+  const thaw = { frozenAt: FROZEN, thawedAt: '2026-11-20T08:00:00.000Z' };
+  await expectOneTxid(
+    request,
+    account,
+    ['bags', 'freezeIntervals'],
+    [
+      ['POST', ...PORTION],
+      [
+        'POST',
+        'freeze-intervals',
+        { ...thaw, frozenAt: undefined, id: part, splitFrom: ID, weightGrams: 30 },
+      ],
+      ['PATCH', `freeze-intervals/${ID}`, thaw],
+      // Again, which moves nothing.
+      ['PATCH', `freeze-intervals/${ID}`, thaw],
+      ['PATCH', `freeze-intervals/${ID}`, { ...thaw, thawedAt: null }],
+      ['DELETE', `freeze-intervals/${ID}`],
+      // Its last portion goes with the bag.
+      ['DELETE', `bags/${ID}`],
+    ],
+  );
   expect(await serverRows(request, account, 'bags')).toEqual([]);
   expect(await serverRows(request, account, 'freezeIntervals')).toEqual([]);
+});
+
+test('a brew and all that follows it stream every row it changes with one txid @api', async ({
+  request,
+}) => {
+  const account = await createAccount(request);
+  await create(request, account, [COFFEE, BAG, PORTION, BREWER]);
+  const [path, brew] = BREW;
+  const shapes = ['brewLogs', 'caffeineEntries', 'bags', 'freezeIntervals'] as const;
+  await expectOneTxid(request, account, shapes, [
+    ['POST', path, { ...brew, groundFrozen: true, freezeIntervalId: ID }],
+    // These move nothing, and a device waits for them all the same.
+    ['PATCH', `brews/${ID}`, { rating: 4 }],
+    ['PATCH', `brews/${ID}`, { rating: 4 }],
+    ['PATCH', `brews/${ID}`, { doseGrams: 20 }],
+    ['PATCH', `brews/${ID}`, { deleted: true }],
+    ['PATCH', `brews/${ID}`, { deleted: true }],
+    // It goes for good with its bag, and so does its caffeine.
+    ['DELETE', `bags/${ID}`],
+  ]);
+  for (const shape of shapes) expect(await serverRows(request, account, shape)).toEqual([]);
 });
