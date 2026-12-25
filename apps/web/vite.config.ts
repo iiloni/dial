@@ -105,12 +105,22 @@ export default defineConfig(({ command }) => ({
       srcDir: 'src',
       filename: 'sw.ts',
       manifest: manifestWith(channel),
+      // It would add the manifest's icons back to the list below.
+      includeManifestIcons: false,
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,wasm,webmanifest}'],
-        // The icons this build does not offer.
-        globIgnores: APP_ICONS.filter((icon) => !appIconChoices(channel).includes(icon)).map(
-          (folder) => `${folder}/**`,
-        ),
+        globIgnores: [
+          // The icons this build does not offer, and the lettering of the other channels.
+          ...APP_ICONS.filter((icon) => !appIconChoices(channel).includes(icon)).map(
+            (folder) => `${folder}/**`,
+          ),
+          ...APP_ICONS.filter((icon) => icon !== channel).map(
+            (icon) => `assets/dial-lockup-*-${icon}-*`,
+          ),
+          // Only read while the app is installed, which takes a connection anyway.
+          '**/{pwa,maskable}-*.png',
+          '**/apple-touch-icon.png',
+        ],
         maximumFileSizeToCacheInBytes: PRECACHE_LIMIT,
       },
     }),
