@@ -1,0 +1,112 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { parseBackupFileName } from '@dial/shared';
+import { BackupError } from './errors';
+import { createBackup } from './operations';
+import { databaseInfo, hasDialData, latestKnownMigration } from './postgres';
+import {
+  type BackupConfig,
+  destinationStatus,
+  listBackups,
+  pruneBackups,
+  readUpdateState,
+  writeUpdateState,
+} from './store';
+
+// A host script may back up (`create --kind update`) just before it replaces the server, which
+// should not add a second backup of the same data.
+const FRESH_MS = 15 * 60 * 1000;
+const ATTEMPTS = 3;
+
+/** The update this start would make, or null when it makes none or there is nothing to lose. */
+async function pendingUpdate(config: BackupConfig) {
+  if (!(await hasDialData(config.databaseUrl))) return null;
+  const { latestMigration } = await databaseInfo(config.databaseUrl);
+  const known = await latestKnownMigration(config.migrationsFolder);
+  const { version } = await readUpdateState(config.backupsDir);
+  const isNewRelease = Boolean(config.appVersion && version && version !== config.appVersion);
+  if ((latestMigration ?? 0) >= known && !isNewRelease) return null;
+  return `${latestMigration ?? 0} to ${known}, ${version ?? 'no release'} to ${config.appVersion ?? 'no release'}`;
+}
+
+/** Whether this data has its backup already, so that a server restarted over and over makes one. */
+async function hasBackup(config: BackupConfig, update: string, now: number) {
+  const { made } = await readUpdateState(config.backupsDir);
+  if (made?.update === update && existsSync(join(config.backupsDir, made.name))) return true;
+  const recent = (await listBackups(config)).find(
+    ({ kind, problem }) => kind === 'update' && problem === null,
+  );
+  const madeAt = recent && parseBackupFileName(recent.name)?.createdAt.getTime();
+  return Boolean(madeAt && now - madeAt < FRESH_MS);
+}
+
+/**
+ * Backs up the database before a new version first touches it: when migrations are waiting, or
+ * when this release is not the one that ran last. It runs at startup, ahead of the migrations, so
+ * it covers every way of updating without anyone remembering to. Returns the backup's name, or
+ * null when it made none.
+ *
+ * It never throws. A full disk or a folder it cannot write to would otherwise keep the server down
+ * for good, so after a few attempts the update goes ahead and the Backups page says that it had no
+ * backup. The attempts are counted on disk too: a server that runs out of memory over the backup
+ * is stopped before it can catch anything.
+ */
+export async function backUpBeforeUpdate(
+  config: BackupConfig,
+  keep: number,
+  { now = Date.now(), retryMs = 5000 } = {},
+): Promise<string | null> {
+  const save = (changes: Partial<Awaited<ReturnType<typeof readUpdateState>>>) =>
+    readUpdateState(config.backupsDir)
+      .then((state) => writeUpdateState(config.backupsDir, { ...state, ...changes }))
+      .catch(() => {});
+  let update: string | null;
+  try {
+    update = await pendingUpdate(config);
+    if (update === null || (await hasBackup(config, update, now))) return null;
+  } catch (error) {
+    // Most likely Postgres is not there, and the migrations will say so.
+    console.error('Could not tell whether an update needs a backup', error);
+    return null;
+  }
+
+  if (!(await destinationStatus(config)).persistent) {
+    console.warn(
+      `${config.backupsDir} is inside the container: this backup is deleted when the container ` +
+        'is replaced. Mount a volume there (see docs/backups.md).',
+    );
+  }
+  let reason = 'The server was stopped each time while it was making one.';
+  let { attempts } = await readUpdateState(config.backupsDir);
+  while (attempts < ATTEMPTS) {
+    attempts += 1;
+    await save({ attempts });
+    try {
+      const name = await createBackup(config, { kind: 'update' });
+      await save({ attempts: 0, made: { name, update } });
+      await pruneBackups(config.backupsDir, 'update', keep).catch((error: unknown) =>
+        console.error('Could not remove older backups', error),
+      );
+      console.log(`Backed up the database before the update as ${name}`);
+      return name;
+    } catch (error) {
+      console.error('The backup before the update failed', error);
+      reason = error instanceof BackupError ? error.message : 'It failed unexpectedly.';
+      if (attempts < ATTEMPTS) await sleep(retryMs);
+    }
+  }
+  console.error(`Updating without a backup. ${reason}`);
+  await save({ attempts: 0, failure: { at: new Date(now).toISOString(), reason } });
+  return null;
+}
+
+/** Notes that the server has started on this version: from here on its data changes. */
+export async function finishUpdate(config: BackupConfig) {
+  const state = await readUpdateState(config.backupsDir);
+  const version = config.appVersion ?? state.version;
+  if (version === state.version && state.made === null && state.attempts === 0) return;
+  await writeUpdateState(config.backupsDir, { ...state, version, attempts: 0, made: null }).catch(
+    () => {},
+  );
+}

@@ -12,6 +12,7 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 | [settings.md](settings.md) | The Settings pages, reading and changing a setting, and the app's version |
 | [cellar.md](cellar.md) | Grinders, the Burr & Zero Log, brewers, coffees, bags and frozen portions |
 | [brews.md](brews.md) | Brew logs, what they take from the cellar, and the caffeine timeline |
+| [backups.md](backups.md) | Server backups, restoring them and the backup before an update |
 | [engine.md](engine.md) | The calculations in `packages/shared/src/engine` |
 | [sync.md](sync.md) | Synced rows, offline writes, the protocol gate and the installable app |
 | [../ci.md](../ci.md) | The CI jobs, the merge gate and the scripts behind them |

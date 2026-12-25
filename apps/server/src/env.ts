@@ -41,9 +41,17 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   /** Directory containing the built web app. Served when set. */
   WEB_DIST_DIR: z.string().optional(),
-  /** The release this image was built from, which /api/updates reports. Unset in development. */
+  /** The release this image was built from, which backups and /api/updates report. Unset in development. */
   DIAL_VERSION: z.string().optional(),
   DIAL_CHANNEL: releaseChannelSchema.default('dev'),
+  /** Where server backups and their schedule live (docs/backups.md). */
+  DIAL_BACKUPS_DIR: z.string().default('/data/backups'),
+  /** Whether startup backs up the database before migrations or a new release touch it. */
+  DIAL_UPDATE_BACKUPS: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  DIAL_UPDATE_BACKUPS_KEPT: z.coerce.number().int().min(1).default(10),
 });
 
 export const env = envSchema.parse(process.env);

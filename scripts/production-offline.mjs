@@ -57,8 +57,10 @@ function withoutConnection(headers) {
  * must: over HTTP/1.1 the shapes' long polls use up the browser's six connections. It is on
  * localhost, where browsers allow service workers.
  */
-async function startProxy(upstream, origin) {
+export async function startProxy(upstream, origin) {
   const proxy = {
+    /** The server, which has another address after a restart. */
+    upstream,
     /** 'up', 'no api' (the app's files still load) or 'down'. */
     connection: 'up',
     newBuild: false,
@@ -96,7 +98,7 @@ async function startProxy(upstream, origin) {
     };
     if (headers.origin) headers.origin = origin;
     const sent = forward(
-      new URL(incoming.url, upstream),
+      new URL(incoming.url, proxy.upstream),
       { method: incoming.method, headers },
       async (answer) => {
         const chunks = [];
@@ -147,7 +149,7 @@ async function startProxy(upstream, origin) {
   });
 }
 
-async function until(what, check, timeout = 45_000) {
+export async function until(what, check, timeout = 45_000) {
   const deadline = Date.now() + timeout;
   for (;;) {
     const result = await check().catch(() => false);
@@ -179,29 +181,8 @@ async function shapeRows(upstream, shape, token) {
   }
 }
 
-async function check(browserType, { upstream, origin, join }) {
-  const signedUp = await join(`offline-${browserType.name()}`);
-  const { user } = await signedUp.json();
-  const token = signedUp.headers.get('set-auth-token');
-  /** The bar's zone as the server has it. */
-  const onServer = async () => {
-    const [bar] = await shapeRows(upstream, 'bars', token);
-    return bar.time_zone;
-  };
-  /** Moves it back, as another device does, so that the page offers its own zone again. */
-  const moveElsewhere = async (timeZone) => {
-    const response = await fetch(`${upstream}/api/bar`, {
-      method: 'PATCH',
-      headers: {
-        ...PROTOCOL,
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ timeZone }),
-    });
-    assert.equal(response.status, 200);
-  };
-  const proxy = await startProxy(upstream, origin);
+/** A browser with the account signed in, which reaches the server through the proxy. */
+export async function openBrowser(browserType, proxy, { token, user }) {
   // Chromium lets no service worker in by `ignoreHTTPSErrors` alone; Firefox knows no such option.
   const browser = await browserType.launch(
     browserType === chromium
@@ -226,6 +207,50 @@ async function check(browserType, { upstream, origin, join }) {
       ],
     },
   });
+  return { browser, context };
+}
+
+/** The bar's zone on its settings page. The device's own is below it. */
+export const showsZone = (page, zone) =>
+  page
+    .locator('section', { hasText: /^Time zone/ })
+    .locator('p')
+    .first()
+    .filter({ hasText: new RegExp(`^${zone}$`) })
+    .waitFor();
+
+/** The service worker is in charge of the page only once its cache is complete. */
+export async function worksOffline(page) {
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await until('the service worker controls the page', () =>
+    page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+  );
+}
+
+async function check(browserType, { upstream, origin, join }) {
+  const signedUp = await join(`offline-${browserType.name()}`);
+  const { user } = await signedUp.json();
+  const token = signedUp.headers.get('set-auth-token');
+  /** The bar's zone as the server has it. */
+  const onServer = async () => {
+    const [bar] = await shapeRows(upstream, 'bars', token);
+    return bar.time_zone;
+  };
+  /** Moves it back, as another device does, so that the page offers its own zone again. */
+  const moveElsewhere = async (timeZone) => {
+    const response = await fetch(`${upstream}/api/bar`, {
+      method: 'PATCH',
+      headers: {
+        ...PROTOCOL,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ timeZone }),
+    });
+    assert.equal(response.status, 200);
+  };
+  const proxy = await startProxy(upstream, origin);
+  const { browser, context } = await openBrowser(browserType, proxy, { token, user });
   const violations = [];
   const watch = (page) =>
     page.on('console', (message) => {
@@ -241,17 +266,9 @@ async function check(browserType, { upstream, origin, join }) {
     return page;
   };
   const HERE = 'America/New_York';
-  // The first row is the bar's zone, and the device's own is below it.
-  const shows = (page, zone) =>
-    page
-      .locator('section', { hasText: /^Time zone/ })
-      .locator('p')
-      .first()
-      .filter({ hasText: new RegExp(`^${zone}$`) })
-      .waitFor();
   const useHere = async (page) => {
     await page.getByRole('button', { name: `Use ${HERE}` }).click();
-    await shows(page, HERE);
+    await showsZone(page, HERE);
   };
   const syncStatus = (page) => page.locator('[data-sync-indicator]').getByRole('status');
   const says = (page, text) => syncStatus(page).getByText(text, { exact: true }).waitFor();
@@ -260,17 +277,13 @@ async function check(browserType, { upstream, origin, join }) {
   let page;
   try {
     page = await open();
-    await shows(page, 'UTC');
-    // It is in charge of the page only once its cache is complete.
-    await page.evaluate(() => navigator.serviceWorker.ready);
-    await until('the service worker controls the page', () =>
-      page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
-    );
+    await showsZone(page, 'UTC');
+    await worksOffline(page);
     await useHere(page);
     await until('a write reaches the server', async () => (await onServer()) === HERE);
     await synced(page);
     await moveElsewhere('Asia/Tokyo');
-    await shows(page, 'Asia/Tokyo');
+    await showsZone(page, 'Asia/Tokyo');
     const files = await page.evaluate(async () => {
       const found = [];
       for await (const name of (await navigator.storage.getDirectory()).keys()) found.push(name);
@@ -283,13 +296,13 @@ async function check(browserType, { upstream, origin, join }) {
     // The server goes away: the app opens from its cache, with its rows, and takes changes.
     proxy.connection = 'down';
     await page.reload();
-    await shows(page, 'Asia/Tokyo');
+    await showsZone(page, 'Asia/Tokyo');
     await useHere(page);
     await says(page, 'Offline · 1 unsaved');
     // As a closed and reopened app, not only a reloaded page.
     await page.close();
     page = await open();
-    await shows(page, HERE);
+    await showsZone(page, HERE);
     await says(page, 'Offline · 1 unsaved');
 
     // It comes back, and loses the answer to the write, which is sent again.
@@ -298,11 +311,11 @@ async function check(browserType, { upstream, origin, join }) {
     await until('the queue reaches the server', async () => (await onServer()) === HERE);
     await synced(page);
     assert.equal(proxy.lost, 1);
-    await shows(page, HERE);
+    await showsZone(page, HERE);
 
     // A new build: the page stays on the old one until asked, then keeps what is queued.
     await moveElsewhere('Asia/Seoul');
-    await shows(page, 'Asia/Seoul');
+    await showsZone(page, 'Asia/Seoul');
     proxy.connection = 'no api';
     proxy.newBuild = true;
     proxy.newBuildId = '00000000-0000-4000-8000-000000000002';
@@ -317,7 +330,7 @@ async function check(browserType, { upstream, origin, join }) {
     const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: 'Reload to update' }).click();
     await reloaded;
-    await shows(page, HERE);
+    await showsZone(page, HERE);
     assert.equal(await page.title(), 'New Dial');
     assert.equal(await page.evaluate(() => window.oldPage), undefined);
     assert.equal(await onServer(), 'Asia/Seoul');
@@ -327,7 +340,7 @@ async function check(browserType, { upstream, origin, join }) {
 
     // A server this build cannot speak to: nothing is sent, shown as such and lost.
     await moveElsewhere('Asia/Tokyo');
-    await shows(page, 'Asia/Tokyo');
+    await showsZone(page, 'Asia/Tokyo');
     await page.waitForTimeout(3000);
     proxy.protocol = { min: API_PROTOCOL_VERSION + 1, max: API_PROTOCOL_VERSION + 1 };
     await page.reload();
@@ -343,7 +356,7 @@ async function check(browserType, { upstream, origin, join }) {
     await page.waitForTimeout(1500);
     await page.reload();
     await keepWorkingOffline();
-    await shows(page, HERE);
+    await showsZone(page, HERE);
     await says(page, 'Update the app to sync · 1 unsaved');
     assert.equal(await onServer(), 'Asia/Tokyo');
     proxy.protocol = null;

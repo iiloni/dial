@@ -40,6 +40,7 @@ A change that brings in the first code of an area adds its rules file and row he
 | Accounts, the hidden bar | sign-in, users, invites and accounts in `apps/server` and `apps/web` | `accounts.md` | `accounts.md` |
 | Gear, the cellar | grinders, brewers, coffees, bags and portions in both apps and `packages/shared` | `cellar.md` | `cellar.md` |
 | Brews, caffeine | brews and caffeine entries in both apps and `packages/shared` | `brews.md` | `brews.md` |
+| Server backups | `apps/server/src/backups`, the Backups page, `scripts/backup.sh` | `backups.md` | `backups.md` |
 | Sync, offline | the lib and routes folders of both apps, `sw.ts`, `patches`, `packages/shared` | `sync.md` | `sync.md` |
 | Shared code, the engine | `packages/shared` | `engine.md` | `engine.md` |
 | E2E tests | `e2e`, `playwright.config.ts` | `e2e.md` | |
@@ -76,7 +77,8 @@ checkout's stack. Never hard-code container or project names.
 - `./scripts/dev.sh check`: lint, typecheck, unit tests, build. **Must pass before you finish.**
 - `./scripts/dev.sh e2e <file> [--grep <pattern>]`: targeted Playwright tests.
 - `./scripts/dev.sh generate`: create a migration after editing `apps/server/src/db/schema.ts`.
-- `./scripts/dev.sh production-smoke`: a disposable production build, boot, migration and offline check.
+- `./scripts/dev.sh production-smoke`: a disposable production build: boot, migration, offline use, restore.
+- `./scripts/dev.sh backup <command>`: back up or restore this worktree's database (`docs/backups.md`).
 - `./scripts/dev.sh logs app`, `psql`, `shell`, `seed`, `reset -y`, `down`: see
   `./scripts/dev.sh help`.
 - `pnpm format` (host): apply Biome formatting and import sorting.
@@ -182,7 +184,7 @@ fail when one was edited only here. `docs/rules/shared-files.md` says how to cha
 
 ## Shipping and operating
 
-Read `docs/releases.md`, `docs/deployment.md` and `docs/backups.md`, once they exist, before
+Read `docs/backups.md`, and `docs/releases.md` and `docs/deployment.md` once they exist, before
 changing releases or production operations. The owner chose an operator-owned combined Compose directory
 with separate app databases/Electric instances and decoupled image updates. Never remove
 the shared Postgres volume to roll back Dial. Publishing releases, pushing tags, creating

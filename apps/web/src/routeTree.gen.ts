@@ -24,6 +24,7 @@ import { Route as AppSettingsBarRouteImport } from './routes/_app/settings/bar'
 import { Route as AppSettingsCaffeineRouteImport } from './routes/_app/settings/caffeine'
 import { Route as AppSettingsUpdateRouteImport } from './routes/_app/settings/update'
 import { Route as AppSettingsAdminIndexRouteImport } from './routes/_app/settings/admin/index'
+import { Route as AppSettingsAdminBackupsRouteImport } from './routes/_app/settings/admin/backups'
 import { Route as AppSettingsAdminUsersRouteImport } from './routes/_app/settings/admin/users'
 
 const AppRoute = AppRouteImport.update({
@@ -100,6 +101,11 @@ const AppSettingsAdminIndexRoute = AppSettingsAdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSettingsAdminRoute,
 } as any)
+const AppSettingsAdminBackupsRoute = AppSettingsAdminBackupsRouteImport.update({
+  id: '/backups',
+  path: '/backups',
+  getParentRoute: () => AppSettingsAdminRoute,
+} as any)
 const AppSettingsAdminUsersRoute = AppSettingsAdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -120,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/settings/caffeine': typeof AppSettingsCaffeineRoute
   '/settings/update': typeof AppSettingsUpdateRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin/': typeof AppSettingsAdminIndexRoute
 }
@@ -135,6 +142,7 @@ export interface FileRoutesByTo {
   '/settings/caffeine': typeof AppSettingsCaffeineRoute
   '/settings/update': typeof AppSettingsUpdateRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin': typeof AppSettingsAdminIndexRoute
 }
@@ -154,6 +162,7 @@ export interface FileRoutesById {
   '/_app/settings/caffeine': typeof AppSettingsCaffeineRoute
   '/_app/settings/update': typeof AppSettingsUpdateRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_app/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
   '/_app/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/_app/settings/admin/': typeof AppSettingsAdminIndexRoute
 }
@@ -173,6 +182,7 @@ export interface FileRouteTypes {
     | '/settings/caffeine'
     | '/settings/update'
     | '/settings/'
+    | '/settings/admin/backups'
     | '/settings/admin/users'
     | '/settings/admin/'
   fileRoutesByTo: FileRoutesByTo
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/settings/caffeine'
     | '/settings/update'
     | '/settings'
+    | '/settings/admin/backups'
     | '/settings/admin/users'
     | '/settings/admin'
   id:
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/_app/settings/caffeine'
     | '/_app/settings/update'
     | '/_app/settings/'
+    | '/_app/settings/admin/backups'
     | '/_app/settings/admin/users'
     | '/_app/settings/admin/'
   fileRoutesById: FileRoutesById
@@ -322,6 +334,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsAdminIndexRouteImport
       parentRoute: typeof AppSettingsAdminRoute
     }
+    '/_app/settings/admin/backups': {
+      id: '/_app/settings/admin/backups'
+      path: '/backups'
+      fullPath: '/settings/admin/backups'
+      preLoaderRoute: typeof AppSettingsAdminBackupsRouteImport
+      parentRoute: typeof AppSettingsAdminRoute
+    }
     '/_app/settings/admin/users': {
       id: '/_app/settings/admin/users'
       path: '/users'
@@ -333,11 +352,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSettingsAdminRouteChildren {
+  AppSettingsAdminBackupsRoute: typeof AppSettingsAdminBackupsRoute
   AppSettingsAdminUsersRoute: typeof AppSettingsAdminUsersRoute
   AppSettingsAdminIndexRoute: typeof AppSettingsAdminIndexRoute
 }
 
 const AppSettingsAdminRouteChildren: AppSettingsAdminRouteChildren = {
+  AppSettingsAdminBackupsRoute: AppSettingsAdminBackupsRoute,
   AppSettingsAdminUsersRoute: AppSettingsAdminUsersRoute,
   AppSettingsAdminIndexRoute: AppSettingsAdminIndexRoute,
 }

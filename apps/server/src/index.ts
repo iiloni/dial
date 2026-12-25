@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { createApp } from './app';
+import { startBackupSchedule } from './backups/service';
 import { env } from './env';
 import { appContentSecurityPolicy, securityHeaders } from './lib/securityHeaders';
 
@@ -38,6 +39,8 @@ if (webDist && indexHtml !== null) {
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`Dial server listening on http://localhost:${info.port}`);
 });
+
+startBackupSchedule();
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
