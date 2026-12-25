@@ -13,6 +13,7 @@ export function ListRow({
   title,
   subtitle,
   trailing,
+  current = false,
   onPress,
 }: {
   icon?: LucideIcon;
@@ -22,6 +23,8 @@ export function ListRow({
   subtitle?: ReactNode;
   /** A `Badge`, a number, or a control where the row itself is not one. */
   trailing?: ReactNode;
+  /** Whether its view is the open one. */
+  current?: boolean;
   onPress?: () => void;
 }) {
   const content = (
@@ -42,10 +45,12 @@ export function ListRow({
   return (
     <button
       type="button"
+      aria-current={current || undefined}
       onClick={onPress}
       className={cn(
         row,
         'outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset',
+        current && 'bg-foreground/[0.05]',
       )}
     >
       {content}

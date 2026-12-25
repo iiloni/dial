@@ -34,8 +34,8 @@ import { freezeIntervals } from './synced/freezeIntervals';
 /** Long enough to find Undo with a scoop in the other hand. */
 const UNDO_MS = 8000;
 
-/** One toast for each bag, so that only what was done to it last can be undone. */
-function offerUndo(id: string, said: string, undo: () => void) {
+/** One toast for each bag or other row, so that only what was done to it last can be undone. */
+export function offerUndo(id: string, said: string, undo: () => void) {
   toast(said, {
     id: `cellar-${id}`,
     duration: UNDO_MS,
@@ -187,6 +187,6 @@ export function removeCoffee(id: string) {
 }
 
 /** The view of what is about to go closes first. */
-function closeIfOpen(id: string) {
+export function closeIfOpen(id: string) {
   if (openedDetail.get()?.id === id) closeDetail();
 }

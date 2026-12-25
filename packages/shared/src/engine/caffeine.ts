@@ -26,6 +26,9 @@ const EXTRACTION: Record<Archetype, number> = {
   custom: CUSTOM_EXTRACTION,
 };
 
+/** B in docs/algorithms.md, "Caffeine", for a brewer without one of its own. */
+export const usualExtraction = (archetype: Archetype) => EXTRACTION[archetype];
+
 /** What a whole brew holds, in whole mg (docs/algorithms.md, "Caffeine"). Servings come later. */
 export function estimateCaffeine({
   doseGrams,
@@ -42,7 +45,7 @@ export function estimateCaffeine({
     caffeineClass === 'custom'
       ? (customCaffeineFraction ?? GREEN_CAFFEINE.arabica)
       : GREEN_CAFFEINE[caffeineClass];
-  const extraction = brewer.extractionFactorOverride ?? EXTRACTION[brewer.archetype];
+  const extraction = brewer.extractionFactorOverride ?? usualExtraction(brewer.archetype);
   return roundTo(1000 * doseGrams * green * ROAST_LOSS * extraction, 0);
 }
 

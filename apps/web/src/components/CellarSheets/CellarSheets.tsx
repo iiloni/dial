@@ -3,8 +3,15 @@ import { EditBagSheet } from '@/components/BagForm/EditBagSheet';
 import { NewBagSheet } from '@/components/BagForm/NewBagSheet';
 import { EditCoffeeSheet } from '@/components/CoffeeForm/EditCoffeeSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
+import { GearSheets } from '@/components/GearSheets/GearSheets';
 import { finishNow, removeBag, removeCoffee } from '@/lib/bagActions';
-import { type CellarSheet, cellarSheet, closeCellarSheet } from '@/lib/cellarSheets';
+import {
+  type BeanSheet,
+  type CellarSheet,
+  cellarSheet,
+  closeCellarSheet,
+  isGearSheet,
+} from '@/lib/cellarSheets';
 import { beansText, gramsText } from '@/lib/cellarText';
 import { useCellar } from '@/lib/useCellar';
 import { AdjustSheet, FreezeSheet, PortionSheet, ThawSheet } from './WeightSheets';
@@ -26,10 +33,16 @@ export function CellarSheets() {
     const timer = window.setTimeout(() => setHeld(null), GONE_MS);
     return () => window.clearTimeout(timer);
   }, [sheet]);
-  return held && <Held key={held.opening} sheet={held.sheet} wanted={sheet === held.sheet} />;
+  if (!held) return null;
+  const wanted = sheet === held.sheet;
+  return isGearSheet(held.sheet) ? (
+    <GearSheets key={held.opening} sheet={held.sheet} wanted={wanted} />
+  ) : (
+    <Held key={held.opening} sheet={held.sheet} wanted={wanted} />
+  );
 }
 
-function Held({ sheet, wanted }: { sheet: CellarSheet; wanted: boolean }) {
+function Held({ sheet, wanted }: { sheet: BeanSheet; wanted: boolean }) {
   // It has to be there before it opens, to slide in.
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);

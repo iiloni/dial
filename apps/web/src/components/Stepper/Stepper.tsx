@@ -17,8 +17,9 @@ const decimalsOf = (step: number) => String(roundTo(step, 6)).split('.')[1]?.len
  * With the decimal mark of this device's language (docs/spec.md, "Platform"), in the digits a
  * number keyboard types.
  */
-const format = (value: number, digits: number, least = digits) =>
+const format = (value: number, digits: number, least = digits, signed = false) =>
   value.toLocaleString(undefined, {
+    signDisplay: signed ? 'exceptZero' : 'auto',
     minimumFractionDigits: least,
     maximumFractionDigits: digits,
     useGrouping: false,
@@ -47,6 +48,7 @@ export function Stepper({
   max = Number.POSITIVE_INFINITY,
   digits = decimalsOf(step),
   trim = false,
+  signed = false,
   start = min,
   large = false,
   className,
@@ -64,6 +66,8 @@ export function Stepper({
   digits?: number;
   /** Leaves out decimals that are zero: "250", and "180.5". */
   trim?: boolean;
+  /** Writes a plus too, for a difference: "+1.5". */
+  signed?: boolean;
   start?: number;
   large?: boolean;
   className?: string;
@@ -72,7 +76,7 @@ export function Stepper({
   const [draft, setDraft] = useState<string | null>(null);
   const latest = useRef(value);
   latest.current = value;
-  const shown = draft ?? (value === null ? '' : format(value, digits, trim ? 0 : digits));
+  const shown = draft ?? (value === null ? '' : format(value, digits, trim ? 0 : digits, signed));
 
   function set(next: number) {
     const kept = roundTo(Math.min(max, Math.max(min, next)), digits);
