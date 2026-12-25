@@ -33,7 +33,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LaunchScreenPlugin.class);
         registerPlugin(HapticFeedbackPlugin.class);
         registerPlugin(RingerModePlugin.class);
-        registerPlugin(KeepAwakePlugin.class);
         registerPlugin(KeyboardInsetsPlugin.class);
         registerPlugin(AppIconsPlugin.class);
         super.onCreate(savedInstanceState);

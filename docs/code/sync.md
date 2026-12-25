@@ -28,9 +28,9 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 
 - `bars.ts` and `userSettings.ts` are the pattern for reading and changing one row. `grinders.ts` and `bags.ts` are the one for lists,
   and for a change that also changes other rows.
-- `components/SyncHost`, in `AppShell`, starts all of it on every signed-in page. It has a place of its own there, so a fold
-  never starts it again. `components/SyncIndicator`, in `PageHeader`'s toolbar, and `components/WebUpdatePrompt` say what it has
-  to say.
+- `components/SyncHost`, in `AppShell`, starts all of it on every signed-in page. It has a place of its own there, so a
+  fold never starts it again. `components/SyncIndicator`, in `PageHeader`'s toolbar, and `components/WebUpdatePrompt`
+  (`AppUpdatePrompt` in the Android app) say what it has to say.
 - `components/BarSettings` shows and changes the bar's zone, among [other settings](settings.md). The E2E tests of sync and the smoke test watch it there, at
   `/settings/bar` (`expectBarOf` and `zoneShown` in `e2e/helpers.ts`, `shows` in `scripts/production-offline.mjs`).
 - `src/sw.ts` is the service worker. `vite.config.ts` has what it caches, the manifest and each channel's icons.

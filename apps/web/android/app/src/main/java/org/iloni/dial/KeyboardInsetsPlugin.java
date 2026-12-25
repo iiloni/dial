@@ -156,7 +156,8 @@ public class KeyboardInsetsPlugin extends Plugin {
         float d = density();
         String script = String.format(
             Locale.US,
-            "(()=>{const s=document.documentElement.style;" +
+            // Before the page has a document there is nothing to set: it asks for `current` itself.
+            "(()=>{const s=document.documentElement?.style;if(!s)return;" +
             "s.setProperty('--safe-area-inset-top','%.1fpx');" +
             "s.setProperty('--safe-area-inset-right','%.1fpx');" +
             "s.setProperty('--safe-area-inset-bottom','%.1fpx');" +

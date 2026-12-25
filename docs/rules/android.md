@@ -8,7 +8,6 @@ paths:
   - "apps/web/src/lib/localRows.ts"
   - "apps/web/src/lib/localStore.ts"
   - "apps/web/src/lib/systemBars.ts"
-  - "apps/web/src/lib/wakeLock.ts"
 ---
 
 # The Android app

@@ -11,7 +11,9 @@ Android 7 (API 24) or later.
 
 Each channel is a product flavor with its own source set, so they install beside each other. Their launcher icons and
 launch screens are generated from `dial-brand/`, and dev and preview builds can wear the icon of an earlier channel
-([branding.md](branding.md#the-brand-package)). There are no releases yet, and the app does not update itself.
+([branding.md](branding.md#the-brand-package)). There are no releases yet, and the app does not update itself: once the
+server needs a newer version, `AppUpdatePrompt` links to the releases page. The server does not say its version yet, so
+nothing offers an update that is not required.
 
 ## Build it
 
@@ -69,7 +71,7 @@ inputs, and dev has none. CI compiles and unit-tests the debug builds of all thr
   menu and popover do.
 - **Feedback.** `HapticFeedback` plays the device's tuned haptics. The WebView's sounds play at media volume, which silent
   and vibrate leave on, so `lib/sound.ts` asks `RingerMode` first.
-- **The screen stays on** while the brew timer runs, through `KeepAwake`: the WebView has no wake lock.
+- **The screen stays on** while the brew timer runs, by the same wake lock as in a browser, which the WebView has too.
 - **Resume.** `ResumeRepaint` makes the WebView draw again after the app returns from the background, and after a memory
   trim handled with the window already shown.
 
