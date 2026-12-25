@@ -25,3 +25,10 @@ test('the API reports health with closed headers @api', async ({ request }) => {
   );
   expect(response.headers()['x-content-type-options']).toBe('nosniff');
 });
+
+test('an unknown address leads back to the start page', async ({ page }) => {
+  await page.goto('/no/such/page');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await page.getByRole('link', { name: 'Go to the start page' }).click();
+  await expect(page.getByText('Connected to the server.')).toBeVisible();
+});
