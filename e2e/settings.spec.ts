@@ -149,14 +149,17 @@ test('presets are added, edited, removed and put in order without dragging', asy
 
   await choose(page, 'Mate', 'Move up');
   await expect.poll(() => presetNames(page)).toEqual([...DEFAULTS.slice(0, -1), 'Mate', 'Soda']);
+  // The focus goes back to the row, wherever that is now.
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Change Mate' })).toBeFocused();
   // The same from its handle, which keeps the focus as the row goes.
   const handle = page.getByRole('button', { name: 'Reorder Mate' });
   await handle.focus();
   await handle.press('ArrowUp');
-  await expect(handle).toBeFocused();
   await expect
     .poll(() => presetNames(page))
     .toEqual([...DEFAULTS.slice(0, -2), 'Mate', 'Energy Drink', 'Soda']);
+  await expect(handle).toBeFocused();
 
   await choose(page, 'Matcha', 'Edit');
   const edit = page.getByRole('dialog', { name: 'Edit preset' });

@@ -20,11 +20,18 @@ export function TimeZonePicker({ value, onChange }: Props) {
   return <SearchList noun="time zones" options={options} value={value} onChange={onChange} />;
 }
 
+/**
+ * Codes with an X belong to no country, and most are no money either: gold, test codes, units of
+ * account. Firefox lists them all. These are what several countries pay with.
+ */
+const isMoney = (code: string) =>
+  !code.startsWith('X') || ['XAF', 'XCD', 'XCG', 'XOF', 'XPF'].includes(code);
+
 /** The device's currencies, named in its language. */
 export function CurrencyPicker({ value, onChange }: Props) {
   const options = useMemo(() => {
     const names = new Intl.DisplayNames(undefined, { type: 'currency' });
-    return [...new Set([value, ...Intl.supportedValuesOf('currency')])]
+    return [...new Set([value, ...Intl.supportedValuesOf('currency').filter(isMoney)])]
       .map((code) => ({ value: code, label: names.of(code) ?? code, detail: code }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [value]);

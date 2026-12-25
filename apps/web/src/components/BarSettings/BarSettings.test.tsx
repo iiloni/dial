@@ -69,6 +69,8 @@ it('changes the mode and the unit, each on its own', () => {
 });
 
 it('picks a currency by its name or its code', () => {
+  // Firefox's list has them all.
+  vi.spyOn(Intl, 'supportedValuesOf').mockReturnValue(['EUR', 'USD', 'XAU', 'XOF']);
   render(<BarSettings />);
   fireEvent.click(screen.getByRole('button', { name: 'Change currency, USD' }));
   const picker = within(screen.getByRole('dialog', { name: 'Currency' }));
@@ -76,10 +78,15 @@ it('picks a currency by its name or its code', () => {
     'aria-pressed',
     'true',
   );
+  // Gold is not money here, and francs of several countries are.
+  const offered = picker.getAllByRole('button').map((each) => each.getAttribute('data-value'));
+  expect(offered).toContain('XOF');
+  expect(offered).not.toContain('XAU');
   fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'eur' } });
   fireEvent.click(picker.getByRole('button', { name: /^Euro ?EUR/ }));
   expect(mocks.updateUserSettings).toHaveBeenCalledExactlyOnceWith({ currency: 'EUR' });
   expect(screen.queryByRole('dialog')).toBeNull();
+  vi.mocked(Intl.supportedValuesOf).mockRestore();
 });
 
 it('picks a time zone', () => {
