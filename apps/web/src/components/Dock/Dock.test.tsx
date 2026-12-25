@@ -9,10 +9,13 @@ import {
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { putBrewDraft } from '@/lib/brewDraft';
+import { typeInto } from '@/lib/brewForm';
 import { brewAction } from '@/lib/brewPage';
 import { pauseBrewTimer, startBrewTimer } from '@/lib/brewTimer';
 import { followDetail } from '@/lib/detailView';
 import { validateMainSearch } from '@/lib/pageView';
+import { draft } from '@/test/brewDraft';
 import { Dock, SideDock } from './Dock';
 
 const BAG = '0199f2aa-0000-7000-8000-000000000001';
@@ -102,6 +105,18 @@ it('leads back from a page opened by its address to the main page last open', as
   await act(() => router.navigate({ to: '/brew', replace: true }));
   await press('Back');
   await waitFor(() => expect(router.state.location.pathname).toBe('/insights'));
+});
+
+it.each([false, true])('reads Resume while a brew is unsaved, at the side: %s', async (side) => {
+  const unsaved = draft();
+  putBrewDraft('new', unsaved);
+  await open(['/'], side);
+  // Only looked at, there is nothing to go on with.
+  expect(screen.getByRole('button', { name: 'Brew' })).toBeInTheDocument();
+  act(() => putBrewDraft('new', typeInto(unsaved, { doseGrams: 19 })));
+  expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
+  act(() => putBrewDraft('new', null));
+  expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
 });
 
 it('offers the brew page’s Save where Brew was, and only while there is one', async () => {

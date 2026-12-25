@@ -10,8 +10,7 @@ Start in `routes/_app/-pages/BarPage.tsx`. It draws what `barView` returns and a
 | `lib/useBrewHistory.ts` | Every bag, brewer, grinder and brew, joined once into the engine's `brewHistory`. The Bar and `/brew` both read it |
 | `lib/barView.ts` | The page as data: open, frozen and resting bags, and for each brewer its last and next brew |
 | `lib/barOrder.ts` | The order of the bags, the brewer for a bag (`brewerFor`), and what the dock's Brew starts with (`brewToStart`) |
-| `lib/useNextBrew.ts` | What the address of `/brew` asks for, filled in: the bag, the brewer and `next` |
-| `lib/brewPage.ts`, `lib/startBrew.ts` | `useOpenBrew` opens the logger for a bag and brewer, or goes back to the brew whose timer runs. `useStartBrew` is the dock's Brew and `B` |
+| `lib/brewPage.ts`, `lib/startBrew.ts` | `useOpenBrew` opens the logger for a bag and brewer, or goes back to the brew whose timer runs. `useStartBrew` is the dock's Brew and `B`, and goes on with an unsaved brew |
 | `lib/brewText.ts` | A recipe in one line, and what to know before the next brew |
 | `components/BarCard` | `BarCard`, `BarLine` for Guided, and `BrewerRow.tsx` with the button that brews |
 | `components/BrewerPicker`, `FrozenBags`, `RestingBags`, `SetupSteps` | The other parts of the page |
@@ -26,7 +25,7 @@ Start in `routes/_app/-pages/BarPage.tsx`. It draws what `barView` returns and a
   thousands of brews. It works out the age of each brew only for a prediction, and once for each grinder and archetype. Ask one history many times; don't make one for each card.
 - **`isAwaited` of `useBrewHistory` holds the page back** until there are bags and brewers, or the server says there are none. What a bar may have none of, such as
   grinders or brews, gets half a second.
-- **One timer, one brew.** `useOpenBrew` resets a paused timer that belongs to another brew, and `useStartBrew` goes on with a paused one.
+- **One timer, one draft, one brew.** `useOpenBrew` puts an unsaved brew away for another one, with its paused timer and with Undo ([brew-logger.md](brew-logger.md)).
 - `lib/brewPage.ts` is loaded before sign-in, by the page transitions. What reads synced rows is in `startBrew.ts` for that reason.
 - A bag whose counter is empty while some is frozen has the status `frozen`, so an empty card has nothing to thaw.
 

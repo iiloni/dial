@@ -82,7 +82,7 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | On or off | `ui/switch` in a `SettingsRow` |
 | A list the user puts in order | `ReorderList`, with Move up and Move down in each row's menu too |
 | A short fact, such as freshness | `Badge`, always with words |
-| How a brew tasted | `TasteMark` |
+| How a brew tasted | `TasteMark`, and `TasteQuestion` to ask |
 | A chart | The parts in `Chart` and `lib/chartScale.ts`, always with its `ChartTable` |
 | Something done that can be undone | `undoToast` (`lib/undoToast.ts`) |
 | A shortcut for holding a button | `useHold` (`lib/useHold.ts`), with another button beside it that does the same |

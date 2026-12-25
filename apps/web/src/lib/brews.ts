@@ -112,12 +112,13 @@ function showCellars(plan: Plan) {
 
 /**
  * Logs a brew, with how much of it the user drank in `servings`. Returns its id, which is also that
- * of its caffeine entry. `deleteBrew` undoes it.
+ * of its caffeine entry. `deleteBrew` undoes it. An `id` of the caller's own makes the same brew of
+ * two requests, from two tabs for one.
  */
-export function logBrew(values: New<typeof createBrewSchema>) {
+export function logBrew(values: New<typeof createBrewSchema> & { id?: string }) {
   const userId = getSignedInUser()?.id;
   if (!userId) throw new Error('Nobody is signed in.');
-  const sent = createBrewSchema.parse({ ...values, id: uuidv7() });
+  const sent = createBrewSchema.parse({ id: uuidv7(), ...values });
   checkPortion(sent.freezeIntervalId, sent.bagId);
   const plan = planBrew(sent, rows, moment());
   const { brew, entry, servings } = plan;

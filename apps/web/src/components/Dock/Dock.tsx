@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   Coffee,
   type LucideIcon,
+  Play,
   Plus,
   Timer,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import {
 import { TimerDigits } from '@/components/TimerDigits/TimerDigits';
 import { useBackHandler } from '@/lib/backButton';
 import { isRunning } from '@/lib/brewClock';
+import { useUnfinishedBrew } from '@/lib/brewDraft';
 import { brewAction, isBrewPath } from '@/lib/brewPage';
 import { useBrewTimer } from '@/lib/brewTimer';
 import { openedDetail } from '@/lib/detailView';
@@ -68,6 +70,7 @@ function useDockState() {
   const goBack = usePageBack();
   const startBrew = useStartBrew();
   const timer = useBrewTimer();
+  const unfinished = useUnfinishedBrew();
   useEffect(() => {
     if (tab) lastMainPage.set(tab);
   }, [tab]);
@@ -76,6 +79,8 @@ function useDockState() {
     tab,
     // The brew page has the timer itself.
     timer: isRunning(timer) && !isBrewPath(pathname) ? timer : null,
+    // What Brew does: it goes on with the brew that was left unsaved.
+    brewWord: unfinished ? 'Resume' : 'Brew',
     back: () => {
       haptics.selection();
       goBack();
@@ -100,12 +105,12 @@ const TIMER_LABEL = 'Back to the brew, timer running';
  * are the three main pages, and its indicator follows a swipe between them; the button starts a
  * brew. In Settings the tabs become a picker for its pages, as Catch's do, and the button becomes
  * Back. On the brew page Back takes the tabs' place and the button is the page's own action, Save
- * (`lib/brewPage.ts`). While a timer runs its time takes Brew's place, which would lead to the same
+ * (`lib/brewPage.ts`). A brew that was left unsaved makes Brew read Resume. While a timer runs its time takes Brew's place, which would lead to the same
  * brew, and stands beside Back in Settings. It slides away as the page scrolls down, and back as it scrolls up, but not
  * on the brew page, whose buttons stay in reach.
  */
 export function Dock() {
-  const { pathname, tab, timer, back, brew } = useDockState();
+  const { pathname, tab, timer, brewWord, back, brew } = useDockState();
   const navigate = useNavigate();
   const swipePosition = pageSwipePosition.use();
   const dockRef = useRef<HTMLDivElement>(null);
@@ -249,9 +254,9 @@ export function Dock() {
               ) : (
                 <ActionButton
                   shown="brew"
-                  label="Brew"
-                  icon={Plus}
-                  word={worded ? 'Brew' : undefined}
+                  label={brewWord}
+                  icon={brewWord === 'Resume' ? Play : Plus}
+                  word={worded ? brewWord : undefined}
                   onPress={brew}
                 />
               )}
@@ -314,7 +319,7 @@ function BackBar({ onBack }: { onBack: () => void }) {
  * Brew's place, and stands under Back where that is.
  */
 export function SideDock() {
-  const { tab, timer, back, brew } = useDockState();
+  const { tab, timer, brewWord, back, brew } = useDockState();
   return (
     <div
       data-side-dock=""
@@ -354,7 +359,14 @@ export function SideDock() {
             onPress={back}
           />
         ) : (
-          <ActionButton shown="brew" label="Brew" icon={Plus} word="Brew" vertical onPress={brew} />
+          <ActionButton
+            shown="brew"
+            label={brewWord}
+            icon={brewWord === 'Resume' ? Play : Plus}
+            word={brewWord}
+            vertical
+            onPress={brew}
+          />
         )}
         {tab === null && timer && (
           <ActionButton

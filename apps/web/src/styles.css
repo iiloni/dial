@@ -286,6 +286,34 @@
   mask-image: linear-gradient(to top, black 0%, black 35%, transparent 100%);
 }
 
+/*
+ * The brew logger on an upright phone (`BrewFrame`): the timer stays under the header while the fields
+ * scroll behind it, and nothing of them shows above it. A page that a keyboard or a very large font has
+ * made too short for both lets it scroll away.
+ */
+@media (min-height: 34rem) {
+  :root:not([data-dock-side]) {
+    &:has([data-brew-aside]) .page-top-blur {
+      display: none;
+    }
+    [data-brew-aside] {
+      position: sticky;
+      top: calc(var(--safe-top) + var(--header-height));
+      z-index: 10;
+      background: var(--background);
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        bottom: 100%;
+        height: calc(var(--safe-top) + var(--header-height));
+        background: inherit;
+      }
+    }
+  }
+}
+
 /* A toast's Undo can be pressed over an open sheet too, which takes the page's touches away. */
 [data-sonner-toast] {
   pointer-events: auto;

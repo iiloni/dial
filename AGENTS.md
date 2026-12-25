@@ -34,7 +34,7 @@ A change that brings in the first code of an area adds its rules file and row he
 | Area | Paths | Rules in `docs/rules/` | Maps in `docs/code/` |
 | --- | --- | --- | --- |
 | Artwork, accent colors | `dial-brand`, `apps/web/public`, Android's launcher and splash images | `branding.md` | |
-| Web interface | `apps/web/src` | `web-ui.md` | `app-shell.md`, `bar.md`, `brew-timer.md`, `settings.md` |
+| Web interface | `apps/web/src` | `web-ui.md` | `app-shell.md`, `bar.md`, `brew-logger.md`, `brew-timer.md`, `settings.md` |
 | Android app | `apps/web/android`, `capacitor.config.ts`, the native helpers in `apps/web/src/lib` | `android.md` | |
 | Server, database | `apps/server` | `server.md` | |
 | Accounts, the hidden bar | sign-in, users, invites and accounts in `apps/server` and `apps/web` | `accounts.md` | `accounts.md` |

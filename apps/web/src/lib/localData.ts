@@ -1,3 +1,4 @@
+import { clearBrewDrafts } from './brewDraftKey';
 import { clearBrewTimer } from './brewTimerKey';
 import { clearCellarFilters } from './cellarFilters';
 import { deleteLocalDatabase, deleteOutbox } from './localStore';
@@ -11,7 +12,8 @@ export function registerLocalData(userId: string, clear: () => Promise<void>) {
 
 /**
  * Deletes what this device keeps for an account besides its session: its copy of the synced
- * data, its unsent writes, its brew timer and its filters. **Anything else an account keeps on the
+ * data, its unsent writes, its brew timer, the brew it has not saved
+ * and its filters. **Anything else an account keeps on the
  * device is deleted here too.** Signing out calls it, with new sign-ins as the same account held
  * back until it is done.
  * Rejects while another tab has the database open; that tab deletes it as it leaves, or else the
@@ -19,6 +21,7 @@ export function registerLocalData(userId: string, clear: () => Promise<void>) {
  */
 export async function clearLocalData(userId: string) {
   clearBrewTimer(userId);
+  clearBrewDrafts(userId);
   clearCellarFilters(userId);
   if (open?.userId === userId) return open.clear();
   // Both are tried: what cannot be deleted must not keep the rest.

@@ -45,7 +45,7 @@ export function chartLayout(
   const values = niceTicks(...range, height < rem * 14 ? 3 : 5).filter(
     (value) => value >= range[0] && value <= range[1],
   );
-  const labels = values.map(settingText);
+  const labels = values.map((value) => settingText(value));
 
   const plot: Plot = {
     left: Math.max(...labels.map(({ length }) => length)) * charWidth + 10,

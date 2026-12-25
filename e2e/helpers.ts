@@ -515,3 +515,17 @@ export async function settled(target: Locator) {
     await target.page().waitForTimeout(100);
   }
 }
+
+/** Inside the page, clear of what covers it, and at least 44 px each way. */
+export async function expectReachable(page: Page, target: Locator, least = 44) {
+  const box = await settled(target);
+  const size = page.viewportSize() as { width: number; height: number };
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
+  expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);
+  expect(Math.round(box.width)).toBeGreaterThanOrEqual(least);
+  expect(Math.round(box.height)).toBeGreaterThanOrEqual(least);
+  // Nothing lies over its middle.
+  await target.click({ trial: true });
+}

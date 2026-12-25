@@ -1,6 +1,7 @@
+import { openBar } from './barStock';
 import { DUO, DUO_BETWEEN, PAGE_SIZES } from './devices';
 import { expect, type Page, test } from './fixtures';
-import { APP_LOAD_TIMEOUT, disconnect, expectAgreement, settled, signUp } from './helpers';
+import { APP_LOAD_TIMEOUT, disconnect, expectAgreement, settled } from './helpers';
 
 // The Bar as someone uses it in the morning. What it picks and says for every kind of history is in the
 // tests of its parts, and in `nextBrew.test.ts` of the engine.
@@ -11,62 +12,6 @@ const card = (page: Page, name: string) => page.getByRole('article', { name, exa
 const toast = (page: Page, text: string) =>
   page.locator('[data-sonner-toast]').filter({ hasText: text });
 
-type Stock = {
-  /** `frozen` grams go into a portion, and all of them make it a frozen bag. */
-  bags: { name: string; opened?: boolean; frozen?: number; pulled?: number }[];
-};
-
-/** Gear and bags, through the code their forms use. Returns the ids of the bags and the gear. */
-const stock = (page: Page, { bags }: Stock) =>
-  page.evaluate(async (wanted) => {
-    const { addCoffee } = await import(/* @vite-ignore */ '/src/lib/coffees.ts');
-    const { addBag, freezeBag } = await import(/* @vite-ignore */ '/src/lib/bags.ts');
-    const { addBrewer } = await import(/* @vite-ignore */ '/src/lib/brewers.ts');
-    const { addGrinder } = await import(/* @vite-ignore */ '/src/lib/grinders.ts');
-    const { logBrew } = await import(/* @vite-ignore */ '/src/lib/brews.ts');
-    const { freezeIntervals } = await import(
-      /* @vite-ignore */ '/src/lib/synced/freezeIntervals.ts'
-    );
-    const scale = { scaleMin: 0, scaleMax: 10, scaleStep: 0.1 };
-    const grinderId: string = addGrinder({ name: 'Niche', ...scale });
-    const machine: string = addBrewer({ name: 'Machine', archetype: 'espresso' });
-    const v60: string = addBrewer({ name: 'V60', archetype: 'pour_over' });
-    const ids: string[] = [];
-    for (const { name, opened = true, frozen, pulled } of wanted) {
-      const bagId = addBag({
-        coffeeId: addCoffee({ name, roaster: 'Harbor' }),
-        initialWeightGrams: 250,
-        currency: 'EUR',
-        roastDate: '2026-12-01',
-        openedDate: opened ? '2026-12-10' : null,
-      }) as string;
-      ids.push(bagId);
-      if (pulled !== undefined)
-        logBrew({
-          bagId,
-          brewerId: machine,
-          grinderId,
-          grindSetting: pulled,
-          brewedAt: new Date().toISOString(),
-          drinkStyle: 'straight_espresso',
-          doseGrams: 18,
-          yieldGrams: 36,
-          brewTimeSeconds: 29,
-          tasteBucket: 'balanced',
-        });
-      if (frozen) freezeBag(bagId, { weightGrams: frozen });
-    }
-    const portions = [...freezeIntervals.values()] as { id: string; bagId: string }[];
-    return { ids, portions: portions.map(({ id, bagId }) => ({ id, bagId })), machine, v60 };
-  }, bags);
-
-async function openBar(page: Page, bags: Stock['bags']) {
-  const account = await signUp(page);
-  await expect(page.getByRole('heading', { name: 'Your bar is empty' })).toBeVisible({
-    timeout: APP_LOAD_TIMEOUT,
-  });
-  return { account, ...(await stock(page, { bags })) };
-}
 const expectBrew = (page: Page, bag: string | undefined, brewer: string) =>
   expect
     .poll(() => {
@@ -90,11 +35,11 @@ test('the last recipe is made again with one tap, from its row and from the dock
 
   await button(page, 'Pull Kenya with Machine').click();
   await expectBrew(page, kenya, machine);
-  await expect(page.getByText('18 g → 36 g · 4.3')).toBeVisible();
-  await expect(page.getByText('From the counter')).toBeVisible();
+  const grind = page.getByRole('spinbutton', { name: 'Grind', exact: true });
+  await expect(grind).toHaveValue('4.3');
   // The address is enough to show it again.
   await page.reload();
-  await expect(page.getByText('18 g → 36 g · 4.3')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await expect(grind).toHaveValue('4.3', { timeout: APP_LOAD_TIMEOUT });
   await button(page, 'Back').click();
 
   await button(page, 'Another brewer for Brazil').click();
@@ -120,7 +65,7 @@ test('a frozen bag is brewed from its portion or thawed, and an unopened one ope
   await freezer.click();
   await button(page, 'Brew from frozen: Jar with Machine').click();
   await expectBrew(page, ids[0], machine);
-  await expect(page.getByText('Ground from frozen')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Ground from frozen' })).toBeChecked();
   expect(portions).toHaveLength(1);
   await button(page, 'Back').click();
 

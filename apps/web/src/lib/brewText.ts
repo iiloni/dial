@@ -1,13 +1,14 @@
-import type { Archetype, BrewLog } from '@dial/shared';
+import type { Archetype, BrewLog, DrinkStyle } from '@dial/shared';
 import { roundTo } from '@dial/shared/engine/rounding';
 import type { BrewerRow } from './barView';
 import { gramsText } from './cellarText';
+import { settingText } from './gearText';
+
+export { settingText };
 
 /** A brew's recipe in words and numbers, the same wherever one is summed up. */
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, useGrouping: false });
-/** A grind setting: "4.3", as finely as the grinder reads. */
-export const settingText = (setting: number) => number.format(setting);
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -91,3 +92,34 @@ export function nextText({ last, next }: BrewerRow) {
   ].filter((part) => part !== null);
   return said.length === 0 ? null : said.join(' · ');
 }
+
+export const DRINK_STYLE_NAMES: Record<DrinkStyle, string> = {
+  straight_espresso: 'Straight Espresso',
+  americano: 'Americano',
+  cortado: 'Cortado',
+  flat_white: 'Flat White',
+  cappuccino: 'Cappuccino',
+  latte: 'Latte',
+  filter_black: 'Filter/Black',
+  cold_brew: 'Cold Brew',
+  custom: 'Custom',
+};
+
+/** The whole time, by what a brewer calls it. */
+export const TOTAL_TIME_NAMES: Record<Archetype, string> = {
+  espresso: 'Shot time',
+  pour_over: 'Brew time',
+  immersion: 'Total time',
+  stovetop: 'Brew time',
+  custom: 'Brew time',
+};
+
+const oneDecimal = new Intl.NumberFormat(undefined, {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+/** How a brew came out: "1:2.0", always with a decimal. What a brewer aims for is in `gearText`. */
+export const ratioText = (ratio: number) => `1:${oneDecimal.format(roundTo(ratio, 1))}`;
+
+/** For a grind as finely as its grinder reads, or as it already is: 4.35 is not shown as 4.4. */
+export const decimalsOf = (value: number) => String(roundTo(value, 2)).split('.')[1]?.length ?? 0;

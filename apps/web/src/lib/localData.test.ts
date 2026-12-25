@@ -20,8 +20,18 @@ it('leaves it to the page that has it open, and only for that account', async ()
   const kept = () => Object.keys(localStorage).sort();
   for (const user of ['ada', 'bob', 'eve']) localStorage.setItem(`dial-brew-timer:${user}`, '{}');
   for (const user of ['ada', 'bob']) localStorage.setItem(`dial-cellar-filters:${user}`, '{}');
+  for (const user of ['ada', 'bob']) {
+    localStorage.setItem(`dial-brew-draft:${user}`, '{}');
+    localStorage.setItem(`dial-brew-edit:${user}`, '{}');
+  }
   await localData.clearLocalData('bob');
-  expect(kept()).toEqual(['dial-brew-timer:ada', 'dial-brew-timer:eve', 'dial-cellar-filters:ada']);
+  expect(kept()).toEqual([
+    'dial-brew-draft:ada',
+    'dial-brew-edit:ada',
+    'dial-brew-timer:ada',
+    'dial-brew-timer:eve',
+    'dial-cellar-filters:ada',
+  ]);
   expect(clear).not.toHaveBeenCalled();
   expect(mocks.deleteOutbox.mock.calls).toEqual([['bob']]);
   expect(mocks.deleteLocalDatabase.mock.calls).toEqual([['bob']]);

@@ -182,6 +182,14 @@ describe('typing', () => {
     vi.restoreAllMocks();
   });
 
+  it('takes what was typed as it goes away', () => {
+    const seen = vi.fn();
+    const { unmount } = render(<Example initial={18} seen={seen} />);
+    fireEvent.change(field(), { target: { value: '18.4' } });
+    unmount();
+    expect(seen).toHaveBeenLastCalledWith(18.4);
+  });
+
   it('goes back to what it was for anything else', () => {
     const seen = vi.fn();
     render(<Example initial={18} seen={seen} />);

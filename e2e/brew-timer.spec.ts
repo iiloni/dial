@@ -1,3 +1,4 @@
+import { openBar } from './barStock';
 import { DUO, DUO_BETWEEN, FOLD, PAGE_SIZES } from './devices';
 import { expect, type Page, test } from './fixtures';
 import {
@@ -6,7 +7,6 @@ import {
   expectPageOf,
   settled,
   signOutAccount,
-  signUp,
   switchAccount,
 } from './helpers';
 
@@ -27,13 +27,16 @@ const stored = (page: Page) =>
       .map((key) => JSON.parse(localStorage.getItem(key) ?? 'null') as { id: number; run: number }),
   );
 
+/** Signs up at a bar with an espresso machine and a bag, which is what the logger opens with. */
+const open = async (page: Page) => (await openBar(page, [{ name: 'Kenya' }])).account;
+
 async function openTimer(page: Page) {
   await page.goto('/brew');
   await expect(press(page, 'Start')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
 }
 
 test('times a shot over a reload and other pages, and resets with Undo', async ({ page }) => {
-  await signUp(page);
+  await open(page);
   // Two taps from opening the app.
   await press(page, 'Brew').click();
   await press(page, 'Start').click();
@@ -51,7 +54,7 @@ test('times a shot over a reload and other pages, and resets with Undo', async (
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/settings/);
   await inDock(page).click();
-  await expect(page).toHaveURL(/\/brew$/);
+  await expect(page).toHaveURL(/\/brew\?/);
   await expect(inDock(page)).toHaveCount(0);
 
   await press(page, 'Pause').click();
@@ -65,27 +68,12 @@ test('times a shot over a reload and other pages, and resets with Undo', async (
   await press(page, 'Undo').click();
   await expect(digits(page)).toHaveText(paused as string);
   await page.goto('/');
-  await expect(press(page, 'Brew')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await expect(press(page, 'Resume')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
   await expect(inDock(page)).toHaveCount(0);
 });
 
-test('what it times stays picked after a reload and a reset', async ({ page }) => {
-  await signUp(page);
-  await openTimer(page);
-  await press(page, 'Immersion').click();
-  await press(page, 'Start').click();
-  await page.reload();
-  await expect(press(page, 'Release')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
-  await press(page, 'Pause').click();
-  // By the keyboard, whose click some browsers dress up as a pointer's.
-  await press(page, 'Reset').focus();
-  await page.keyboard.press('Enter');
-  await expect(press(page, 'Start')).toBeVisible();
-  await expect(press(page, 'Immersion')).toHaveAttribute('aria-pressed', 'true');
-});
-
 test('folding while it runs restarts nothing and loses no tap', async ({ page }) => {
-  await signUp(page);
+  await open(page);
   await page.setViewportSize(DUO.folded);
   await openTimer(page);
   await press(page, 'Start').click();
@@ -114,7 +102,7 @@ test('folding while it runs restarts nothing and loses no tap', async ({ page })
 
 test('the digits, the buttons and Save fit at every size', async ({ page }) => {
   test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
-  await signUp(page);
+  await open(page);
   await openTimer(page);
   await press(page, 'Start').click();
   for (const [name, size] of Object.entries(PAGE_SIZES))
@@ -159,7 +147,7 @@ test('the digits, the buttons and Save fit at every size', async ({ page }) => {
 });
 
 test('is the same timer in every tab', async ({ page, context }) => {
-  await signUp(page);
+  await open(page);
   await openTimer(page);
   const other = await context.newPage();
   await openTimer(other);
@@ -171,7 +159,7 @@ test('is the same timer in every tab', async ({ page, context }) => {
 });
 
 test('stays with its account, and goes as that signs out', async ({ page }) => {
-  const ada = await signUp(page);
+  const ada = await open(page);
   await openTimer(page);
   await press(page, 'Start').click();
   await expect(press(page, 'Pause')).toBeVisible();
@@ -215,7 +203,7 @@ test('keeps the screen on while it runs, and asks again when the page comes back
       Object.defineProperty(document, 'hidden', { configurable: true, value: value === 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
     }, state);
-  await signUp(page);
+  await open(page);
   await openTimer(page);
   await press(page, 'Start').click();
   await expect.poll(log).toEqual(['on']);

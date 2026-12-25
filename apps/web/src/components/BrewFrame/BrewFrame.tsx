@@ -3,10 +3,12 @@ import { Page } from '@/components/Page/Page';
 import { Button } from '@/components/ui/button';
 import { type BrewAction, useBrewAction } from '@/lib/brewPage';
 import { useLayoutMode } from '@/lib/layout';
+import { cn } from '@/lib/utils';
 
 /**
- * The brew logger's page. A phone held upright shows the timer over the fields and puts `action`,
- * Save, in the dock, where Brew was. Where the dock is at the left, on a desktop or a phone on its
+ * The brew logger's page. A phone held upright shows the timer over the fields, where it stays while
+ * they scroll under it if the page is tall enough for both, and puts `action`, Save, in the dock,
+ * where Brew was. Where the dock is at the left, on a desktop or a phone on its
  * side, the timer stands beside the fields with Save under it, and both stay in view while the
  * fields scroll. Folding changes only classes, so a running timer and typed text stay.
  */
@@ -30,12 +32,20 @@ export function BrewFrame({
       <div
         className={
           aside
-            ? 'grid items-start gap-6 side:grid-cols-[minmax(0,1fr)_minmax(11rem,38%)] md:gap-8'
+            ? 'grid items-start gap-3 side:gap-6 side:grid-cols-[minmax(0,1fr)_minmax(11rem,38%)] md:side:gap-8'
             : undefined
         }
       >
         {aside && (
-          <div className="flex flex-col gap-4 side:sticky side:top-[calc(var(--safe-top)+var(--header-height)+0.5rem)] side:col-start-2 side:row-start-1">
+          <div
+            data-brew-aside=""
+            className={cn(
+              // Over the header's blur, which would fade the digits.
+              'flex flex-col gap-4 side:sticky side:top-[calc(var(--safe-top)+var(--header-height)+0.5rem)] side:z-30 side:col-start-2 side:row-start-1',
+              // `styles.css` makes it stay on an upright phone, and hides what scrolls under it.
+              'not-side:-mx-(--gutter) not-side:px-(--gutter) not-side:pb-3',
+            )}
+          >
             {timer}
             {side && action && (
               <Button
@@ -49,7 +59,13 @@ export function BrewFrame({
             )}
           </div>
         )}
-        <div className="flex min-w-0 flex-col gap-6 side:col-start-1 side:row-start-1">
+        <div
+          className={cn(
+            'flex min-w-0 flex-col gap-6 side:col-start-1 side:row-start-1',
+            // What takes the focus stops below the timer.
+            timer && 'not-side:[&_:is(button,input)]:scroll-mt-60',
+          )}
+        >
           {children}
         </div>
       </div>
