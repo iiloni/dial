@@ -185,12 +185,16 @@ Dose × ratio is the yield for espresso and the water for the others, rounded to
 ## Brew timer
 
 - **Wall clock.** Elapsed time is always `accumulatedMs + (Date.now() − startedAt)`, so a locked screen, a sleeping tab or a reload never makes it drift.
+  A device clock that is set back takes no time away. One set forward counts as time gone by, since it looks the same as sleep.
   Its state is stored on the device for each account at every change.
 - **Start, Pause, Resume and Reset**, and one **Split**: "First drip" for espresso, which fills in pre-infusion, and "Release" for immersion, which fills in steep
-  time. Other archetypes have none. Pausing fills in the shot, brew or total time, to 0.1 s, and resuming goes on from there.
+  time. Other archetypes have none. A second tap moves it to now, with Undo. Pausing fills in the shot, brew or total time, to 0.1 s as the timer shows
+  it, and resuming goes on from there.
+- Start, Pause and the split act as the finger lands. A second touch within 0.3 s is a wet finger's and does nothing.
 - Pausing does not save the brew. Reset asks nothing and can be undone.
 - One timer runs at a time. While it runs and the logger is closed, the dock shows it, and a tap goes back to the logger.
-- The screen stays on through the Wake Lock API, asked for again when the page comes back. Without it the timer works the same.
+- The screen stays on through the Wake Lock API, asked for again when the page comes back, for the first hour of a timer **(default)**: nobody watches a
+  cold brew. Without it the timer works the same.
 - **Cues:** a soft sound and haptic on start, split and pause, and when espresso reaches 25 s **(default)**. Sound follows the setting, Android's ringer mode and
   iOS's silent switch. Nothing depends on them.
 - A timer left running for over 24 h, or 72 h for immersion, is offered for discarding.

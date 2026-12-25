@@ -8,6 +8,7 @@ vi.mock('./localStore', () => mocks);
 
 let localData: typeof import('./localData');
 beforeEach(async () => {
+  localStorage.clear();
   vi.clearAllMocks();
   vi.resetModules();
   localData = await import('./localData');
@@ -16,13 +17,17 @@ beforeEach(async () => {
 it('leaves it to the page that has it open, and only for that account', async () => {
   const clear = vi.fn(async () => {});
   localData.registerLocalData('ada', clear);
+  const timers = () => Object.keys(localStorage).sort();
+  for (const user of ['ada', 'bob', 'eve']) localStorage.setItem(`dial-brew-timer:${user}`, '{}');
   await localData.clearLocalData('bob');
+  expect(timers()).toEqual(['dial-brew-timer:ada', 'dial-brew-timer:eve']);
   expect(clear).not.toHaveBeenCalled();
   expect(mocks.deleteOutbox.mock.calls).toEqual([['bob']]);
   expect(mocks.deleteLocalDatabase.mock.calls).toEqual([['bob']]);
 
   await localData.clearLocalData('ada');
   expect(clear).toHaveBeenCalledOnce();
+  expect(timers()).toEqual(['dial-brew-timer:eve']);
   expect(mocks.deleteOutbox).toHaveBeenCalledTimes(1);
 });
 

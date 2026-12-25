@@ -20,7 +20,11 @@ vi.mock('better-auth/react', () => ({
   },
 }));
 vi.mock('./localData', () => ({ clearLocalData: mocks.clearLocalData }));
-vi.mock('./localStore', () => ({ countQueuedWrites: mocks.countQueuedWrites }));
+vi.mock('./localStore', () => ({
+  countQueuedWrites: mocks.countQueuedWrites,
+  deleteLocalDatabase: async () => {},
+  deleteOutbox: async () => {},
+}));
 vi.mock('./pageLoad', () => ({ loadPage: mocks.assign, reloadPage: mocks.reload }));
 
 const first = { id: 'first-user', name: 'First', email: 'first@example.com' };
@@ -94,6 +98,21 @@ describe('signing out', () => {
     sessionStorage.clear();
     await load();
     expect(auth.getSignedInUser()).toEqual(second);
+  });
+
+  it('removes the brew timer of the account that leaves, and no other', async () => {
+    const real = await vi.importActual<typeof import('./localData')>('./localData');
+    mocks.clearLocalData.mockImplementation(real.clearLocalData);
+    await signInBoth();
+    for (const { id } of [first, second]) localStorage.setItem(`dial-brew-timer:${id}`, '{}');
+    const account = auth.getAccounts().find(({ user }) => user.id === first.id);
+    if (!account) throw new Error('First account is not listed');
+    await accounts.signOutAccount(account);
+    expect(localStorage.getItem('dial-brew-timer:first-user')).toBeNull();
+    expect(localStorage.getItem('dial-brew-timer:second-user')).toBe('{}');
+    await accounts.signOutCurrentAccount();
+    expect(localStorage.getItem('dial-brew-timer:second-user')).toBeNull();
+    mocks.clearLocalData.mockReset().mockResolvedValue();
   });
 
   it('keeps a new session and its data when it replaces one still signing out', async () => {

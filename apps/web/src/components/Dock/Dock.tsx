@@ -1,5 +1,14 @@
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
-import { Bean, ChartColumn, Check, ChevronLeft, Coffee, type LucideIcon, Plus } from 'lucide-react';
+import {
+  Bean,
+  ChartColumn,
+  Check,
+  ChevronLeft,
+  Coffee,
+  type LucideIcon,
+  Plus,
+  Timer,
+} from 'lucide-react';
 import {
   AnimatePresence,
   animate,
@@ -22,7 +31,10 @@ import {
   SettingsTabPicker,
   SettingsTabSelector,
 } from '@/components/SettingsTabPicker/SettingsTabPicker';
+import { TimerDigits } from '@/components/TimerDigits/TimerDigits';
+import { isRunning } from '@/lib/brewClock';
 import { brewAction, isBrewPath, useStartBrew } from '@/lib/brewPage';
+import { useBrewTimer } from '@/lib/brewTimer';
 import { openedDetail } from '@/lib/detailView';
 import { dockScrollProgress, useDockScroll } from '@/lib/dockScroll';
 import {
@@ -53,12 +65,15 @@ function useDockState() {
   const tab = tabPathOf(pathname);
   const goBack = usePageBack();
   const startBrew = useStartBrew();
+  const timer = useBrewTimer();
   useEffect(() => {
     if (tab) lastMainPage.set(tab);
   }, [tab]);
   return {
     pathname,
     tab,
+    // The brew page has the timer itself.
+    timer: isRunning(timer) && !isBrewPath(pathname) ? timer : null,
     back: () => {
       haptics.selection();
       goBack();
@@ -75,16 +90,20 @@ const WORDED_ROW = 17;
 const WORDED_BUTTON = '7.5rem';
 const ICON_BUTTON = '4rem';
 
+/** What a running timer's button says, whichever dock it is in. */
+const TIMER_LABEL = 'Back to the brew, timer running';
+
 /**
  * Catch's floating glass tab bar with a detached button, along the bottom of a phone. Its tabs
  * are the three main pages, and its indicator follows a swipe between them; the button starts a
  * brew. In Settings the tabs become a picker for its pages, as Catch's do, and the button becomes
  * Back. On the brew page Back takes the tabs' place and the button is the page's own action, Save
- * (`lib/brewPage.ts`). It slides away as the page scrolls down, and back as it scrolls up, but not
+ * (`lib/brewPage.ts`). While a timer runs its time takes Brew's place, which would lead to the same
+ * brew, and stands beside Back in Settings. It slides away as the page scrolls down, and back as it scrolls up, but not
  * on the brew page, whose buttons stay in reach.
  */
 export function Dock() {
-  const { pathname, tab, back, brew } = useDockState();
+  const { pathname, tab, timer, back, brew } = useDockState();
   const navigate = useNavigate();
   const swipePosition = pageSwipePosition.use();
   const dockRef = useRef<HTMLDivElement>(null);
@@ -187,19 +206,22 @@ export function Dock() {
           </AnimatePresence>
         </div>
         <AnimatePresence initial={false}>
+          {timer && inSettings && (
+            <motion.div key="timer" className="shrink-0" {...grownTo('5rem')}>
+              <ActionButton
+                shown="timer"
+                label={TIMER_LABEL}
+                word={<TimerDigits timer={timer} short />}
+                focusKey="dock-timer"
+                onPress={brew}
+              />
+            </motion.div>
+          )}
           {(!brewing || save) && (
             <motion.div
               key="action"
               className="shrink-0"
-              initial={{ opacity: 0, scale: 0.4, width: 0, marginLeft: 0 }}
-              animate={{
-                opacity: 1,
-                scale: 1,
-                width: inSettings || !(worded || brewing) ? ICON_BUTTON : WORDED_BUTTON,
-                marginLeft: '0.75rem',
-              }}
-              exit={{ opacity: 0, scale: 0.4, width: 0, marginLeft: 0 }}
-              transition={springs.smooth}
+              {...grownTo(inSettings || !(worded || brewing) ? ICON_BUTTON : WORDED_BUTTON)}
             >
               {save && brewing ? (
                 <ActionButton
@@ -213,6 +235,14 @@ export function Dock() {
                 />
               ) : inSettings ? (
                 <ActionButton shown="back" label="Back" icon={ChevronLeft} quiet onPress={back} />
+              ) : timer ? (
+                <ActionButton
+                  shown="timer"
+                  label={TIMER_LABEL}
+                  icon={worded ? Timer : undefined}
+                  word={<TimerDigits timer={timer} short />}
+                  onPress={brew}
+                />
               ) : (
                 <ActionButton
                   shown="brew"
@@ -229,6 +259,17 @@ export function Dock() {
     </motion.div>
   );
 }
+
+/** How a button beside the dock's bar comes and goes: the bar makes room for it. */
+const grownTo = (width: string) => {
+  const gone = { opacity: 0, scale: 0.4, width: 0, marginLeft: 0 };
+  return {
+    initial: gone,
+    animate: { opacity: 1, scale: 1, width, marginLeft: '0.75rem' },
+    exit: gone,
+    transition: springs.smooth,
+  };
+};
 
 /** What fills the dock's bar, which crossfades as a page needs something else there. */
 function DockLayer({ children }: { children: ReactNode }) {
@@ -266,13 +307,15 @@ function BackBar({ onBack }: { onBack: () => void }) {
 /**
  * The same dock stood on its side at the left edge, on a desktop and a phone held sideways: the
  * tabs one above another, each named under its icon, and the button below them. There is width to
- * spare and height to keep, so it stays where it is while the page scrolls.
+ * spare and height to keep, so it stays where it is while the page scrolls. A running timer takes
+ * Brew's place, and stands under Back where that is.
  */
 export function SideDock() {
-  const { tab, back, brew } = useDockState();
+  const { tab, timer, back, brew } = useDockState();
   return (
     <div
       data-side-dock=""
+      data-timer={timer && tab === null ? '' : undefined}
       className="pointer-events-none fixed inset-y-0 left-[var(--side-dock-left)] z-40 flex w-[var(--side-dock-width)] flex-col justify-center pt-[var(--safe-top)] pb-[var(--safe-bottom)]"
     >
       <motion.div
@@ -288,7 +331,16 @@ export function SideDock() {
           />
           <Tabs active={tab} swipePosition={null} vertical />
         </div>
-        {tab === null ? (
+        {tab !== null && timer ? (
+          <ActionButton
+            shown="timer"
+            label={TIMER_LABEL}
+            icon={Timer}
+            word={<TimerDigits timer={timer} short />}
+            vertical
+            onPress={brew}
+          />
+        ) : tab === null ? (
           <ActionButton
             shown="back"
             label="Back"
@@ -300,6 +352,17 @@ export function SideDock() {
           />
         ) : (
           <ActionButton shown="brew" label="Brew" icon={Plus} word="Brew" vertical onPress={brew} />
+        )}
+        {tab === null && timer && (
+          <ActionButton
+            shown="timer"
+            label={TIMER_LABEL}
+            word={<TimerDigits timer={timer} short />}
+            focusKey="dock-timer"
+            vertical
+            low
+            onPress={brew}
+          />
         )}
       </motion.div>
     </div>
@@ -495,19 +558,22 @@ function ActionButton({
   icon: Icon,
   quiet = false,
   vertical = false,
+  low = false,
   disabled,
   focusKey = 'dock-action',
   onPress,
 }: {
   /** What it is now: another one springs in with its icon. */
-  shown: 'brew' | 'back' | 'save';
+  shown: 'brew' | 'back' | 'save' | 'timer';
   label: string;
   /** Written beside the icon, or under it where the dock stands on its side. */
-  word?: string;
-  icon: LucideIcon;
+  word?: ReactNode;
+  icon?: LucideIcon;
   /** On glass rather than the accent. */
   quiet?: boolean;
   vertical?: boolean;
+  /** Only as tall as its word needs. */
+  low?: boolean;
   disabled?: boolean;
   /** Finds the button that does the same in the other dock, or on the page (`lib/keepFocus.ts`). */
   focusKey?: string;
@@ -524,7 +590,11 @@ function ActionButton({
       transition={springs.snappy}
       className={cn(
         'relative flex items-center justify-center rounded-[var(--dock-radius)] outline-none focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none',
-        vertical ? 'size-[var(--side-dock-width)]' : 'h-[var(--dock-height)] w-full',
+        low
+          ? 'h-[var(--side-dock-timer)] w-full'
+          : vertical
+            ? 'size-[var(--side-dock-width)]'
+            : 'h-[var(--dock-height)] w-full',
       )}
     >
       <span
@@ -551,11 +621,17 @@ function ActionButton({
           exit={{ scale: 0.4, opacity: 0 }}
           transition={springs.bouncy}
         >
-          <Icon className="size-6" strokeWidth={2.25} aria-hidden />
+          {Icon && <Icon className="size-6" strokeWidth={2.25} aria-hidden />}
           {word && (
             <span
               aria-hidden
-              className={cn(vertical && 'text-[length:var(--side-dock-label)] leading-none')}
+              className={cn(
+                shown === 'timer' && 'tabular-nums',
+                vertical &&
+                  (shown === 'timer'
+                    ? 'text-[0.8125rem] leading-none'
+                    : 'text-[length:var(--side-dock-label)] leading-none'),
+              )}
             >
               {word}
             </span>

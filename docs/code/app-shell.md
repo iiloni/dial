@@ -33,7 +33,7 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 - **Another page.** Add the route under `routes/_app/`, wrap it in `Page`, and give it a place in `PAGE_ORDER` (`lib/pageTransition.ts`) so it slides the right
   way. The dock shows Back there by itself.
 - **A page of Settings.** Add it to `SETTINGS_PAGES` (`lib/settings.ts`) and its route under `routes/_app/settings/`. The list and the picker follow.
-- **The brew logger.** Return `BrewFrame` with `timer` and `action`, a memoized `{ label, onPress, disabled }`. It puts them where the layout has room.
+- **The brew logger.** Return `BrewFrame` with `timer` ([brew-timer.md](brew-timer.md)) and `action`, a memoized `{ label, onPress, disabled }`. It puts them where the layout has room.
 - **A shortcut.** `useShortcut('c', action)`.
 - **A field with its own Escape.** Mark it with `OWN_ESCAPE` (`lib/ownEscape.ts`) while it has something to undo, or the sheet it is in closes instead.
 

@@ -1,3 +1,4 @@
+import { clearBrewTimer } from './brewTimerKey';
 import { deleteLocalDatabase, deleteOutbox } from './localStore';
 
 let open: { userId: string; clear: () => Promise<void> } | null = null;
@@ -9,12 +10,14 @@ export function registerLocalData(userId: string, clear: () => Promise<void>) {
 
 /**
  * Deletes what this device keeps for an account besides its session: its copy of the synced
- * data and its unsent writes. **Anything else an account keeps on the device is deleted here
- * too.** Signing out calls it, with new sign-ins as the same account held back until it is done.
+ * data, its unsent writes and its brew timer. **Anything else an account keeps on the device is
+ * deleted here too.** Signing out calls it, with new sign-ins as the same account held back until
+ * it is done.
  * Rejects while another tab has the database open; that tab deletes it as it leaves, or else the
  * next page to load does (`finishSignOuts`).
  */
 export async function clearLocalData(userId: string) {
+  clearBrewTimer(userId);
   if (open?.userId === userId) return open.clear();
   // Both are tried: what cannot be deleted must not keep the rest.
   const results = await Promise.allSettled([deleteOutbox(userId), deleteLocalDatabase(userId)]);
