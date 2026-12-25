@@ -23,7 +23,21 @@ no-store`: a snapshot from the HTTP cache counts as caught up and would show old
 Each tab streams every shape and saves it to the account's SQLite database on OPFS (`lib/localStore.ts`).
 Without OPFS the rows are kept in memory. Electric's client ends a stream for good over an answer that is not
 Electric's, such as a proxy's or one cut off halfway. `compatibleShapeFetch` (`lib/compatibility.ts`) makes
-those errors that it tries again.
+those errors, and `retryingShape` (`lib/shapeRetry.ts`) tries again after them.
+
+Electric's client would have each stream wait by itself, for up to 32 seconds, so one collection could stay
+behind while the others were syncing again. Here a stream waits 10 seconds at most, and all that wait try again:
+
+- when one of them gets through
+- when the server answers the compatibility check after it had not. After a failure that check comes before the
+  next request, as it is answered at once and a held shape request is not
+- when the device has a connection, or the app is returned to (`onConnection` in `lib/localStore.ts`)
+
+A try brought forward comes no sooner than a second after the stream's last one. A 429, or an error with a
+`Retry-After`, is left to Electric's client, which waits at least as long as the server asks.
+
+`onServerBack` has the outbox send again each time any shape is answered after a failure. **It must not make
+shapes try again**: one that syncs would keep hurrying one that keeps failing.
 
 ### Up
 
@@ -168,7 +182,7 @@ lists named here.
 3. **The routes,** in `apps/server/src/routes/<name>.ts` behind `requireBar`, mounted in `app.ts`. Every query
    filters on `c.get('barId')`, and every write answers as [the data model](data-model.md#answers) says, with
    `currentTxid(tx)` from its own transaction. Test each edit with `expectEditTouchesRow`. **Write to a synced
-   table only inside `db.transaction`**, a single statement, a background job and a clean-up too: what will work
+   table only inside `db.transaction`**, a single statement, a background job and a clean-up too: what works
    around [the late wake-up](#known-limits) covers no other write.
 4. **The shape:** an entry in `SHAPES` (`apps/server/src/routes/shapes.ts`) under the collection's id, with
    every column a device needs, all the key columns (`bar_id` too, which devices drop) and `updated_at`. Give an
@@ -226,12 +240,16 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 
 ## Known limits
 
-- **Another write can be needed to see a change at once.** Postgres 17 can miss the wake-up for the process that
-  feeds Electric. The commit is safe, but on a quiet server it reaches devices up to about 20 seconds late, or
-  with the next commit by anyone. Throw saw this and works around it; Dial does not yet, and has the same
-  Postgres and Electric. The user's own edit stays on screen meanwhile. To recognize it: the server has the
-  change, the shape requests keep going, and they bring nothing new for several seconds. `sync-api.spec.ts`
-  prints a line when a `txid` takes more than 5 seconds. Don't answer it with a longer timeout.
+- **Postgres can miss the wake-up for the process that feeds Electric.** The commit is safe, but on a quiet server
+  it would reach devices up to about 20 seconds late, or with the next commit by anyone. So the server checks 250 ms
+  after each `db.transaction`, and wakes Postgres with an empty commit if it is behind (`apps/server/src/db/walNudge.ts`,
+  first written for Throw). A database role that may not see how far Postgres is goes by whether anything was written.
+  - A write made any other way, such as in `psql`, is not covered. Nor is a server from before this, so keep the limits
+    on waiting for a change (`GIVE_UP_MS`) well above 20 seconds.
+  - To recognize it: the server has the change, the shape requests keep going, and they bring nothing new for several
+    seconds. `sync-api.spec.ts` prints a line when a `txid` takes more than 5 seconds. Don't answer it with a longer
+    timeout.
+  - It goes once every supported Postgres has the fix. 17.12 and 18.7 do not.
 - **Two tabs share one database file, and a patch keeps it whole.** One that closed or reloaded in the middle of a save
   could leave the others a half-written database. They then missed rows, or no longer kept those of a collection, until
   they were reloaded. Throw found it, and never saw a queued change lost to it. The patch to
