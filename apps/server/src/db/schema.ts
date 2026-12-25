@@ -1,9 +1,20 @@
-import type { CaffeinePreset, UserSettings } from '@dial/shared';
+import type {
+  Bag,
+  Brewer,
+  BurrZeroEvent,
+  CaffeinePreset,
+  Coffee,
+  Grinder,
+  UserSettings,
+} from '@dial/shared';
 import { DEFAULT_USER_SETTINGS } from '@dial/shared';
 import { type SQL, sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
+  date,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -142,6 +153,196 @@ export const barMembers = pgTable(
     createdAt: createdAt(),
   },
   (table) => [primaryKey({ columns: [table.barId, table.userId] }), index().on(table.userId)],
+);
+
+// Gear and the cellar. Devices make the ids, so a row is keyed by its bar as well, and refers to
+// another by both: an id of another bar is one that does not exist.
+
+const barId = () => uuid().notNull();
+const ownBarId = () => barId().references(() => bars.id, { onDelete: 'cascade' });
+const instant = () => timestamp({ withTimezone: true });
+
+export const grinders = pgTable(
+  'grinders',
+  {
+    barId: ownBarId(),
+    id: uuid().notNull(),
+    name: text().notNull(),
+    brand: text(),
+    model: text(),
+    burrNote: text(),
+    // The four are one field: they are written together.
+    scaleMin: doublePrecision().notNull(),
+    scaleMax: doublePrecision().notNull(),
+    scaleStep: doublePrecision().notNull(),
+    scaleDirection: text().$type<Grinder['scaleDirection']>().notNull(),
+    defaultSlowFed: boolean().notNull(),
+    /** At most one of a bar's (routes/grinders.ts). */
+    isDefault: boolean().notNull(),
+    archivedAt: instant(),
+    createdAt: createdAt(),
+    updatedAt: syncedUpdatedAt('grinders'),
+  },
+  (table) => [primaryKey({ columns: [table.barId, table.id] })],
+);
+
+/** The Burr & Zero Log. */
+export const burrZeroEvents = pgTable(
+  'burr_zero_events',
+  {
+    barId: barId(),
+    id: uuid().notNull(),
+    grinderId: uuid().notNull(),
+    eventType: text().$type<BurrZeroEvent['eventType']>().notNull(),
+    occurredAt: instant().notNull(),
+    zeroOffsetDelta: doublePrecision(),
+    burrLabel: text(),
+    note: text(),
+    createdAt: createdAt(),
+    updatedAt: syncedUpdatedAt('burr_zero_events'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.barId, table.id] }),
+    foreignKey({
+      columns: [table.barId, table.grinderId],
+      foreignColumns: [grinders.barId, grinders.id],
+    }).onDelete('cascade'),
+    index().on(table.barId, table.grinderId),
+    // The fields of its type, and none of the other's.
+    check(
+      'burr_zero_events_type_fields',
+      sql`CASE event_type
+        WHEN 'swap_burrs' THEN zero_offset_delta IS NULL
+        WHEN 'adjust_zero' THEN burr_label IS NULL
+        ELSE false
+      END`,
+    ),
+  ],
+);
+
+export const brewers = pgTable(
+  'brewers',
+  {
+    barId: ownBarId(),
+    id: uuid().notNull(),
+    name: text().notNull(),
+    /** Fixed: it decides what the brewer's past brews mean. */
+    archetype: text().$type<Brewer['archetype']>().notNull(),
+    defaultBasketGrams: doublePrecision(),
+    defaultWaterTempC: doublePrecision(),
+    defaultTargetRatio: doublePrecision(),
+    extractionFactorOverride: doublePrecision(),
+    /** At most one of a bar's for each archetype (routes/brewers.ts). */
+    isDefaultForArchetype: boolean().notNull(),
+    archivedAt: instant(),
+    createdAt: createdAt(),
+    updatedAt: syncedUpdatedAt('brewers'),
+  },
+  (table) => [primaryKey({ columns: [table.barId, table.id] })],
+);
+
+export const coffees = pgTable(
+  'coffees',
+  {
+    barId: ownBarId(),
+    id: uuid().notNull(),
+    name: text().notNull(),
+    roaster: text(),
+    origins: jsonb().$type<string[]>().notNull(),
+    varietals: jsonb().$type<string[]>().notNull(),
+    process: text().$type<NonNullable<Coffee['process']>>(),
+    processNote: text(),
+    roastLevel: text().$type<NonNullable<Coffee['roastLevel']>>(),
+    /** With `customCaffeineFraction`, one field. */
+    caffeineClass: text().$type<Coffee['caffeineClass']>().notNull(),
+    customCaffeineFraction: doublePrecision(),
+    tastingNotes: jsonb().$type<string[]>().notNull(),
+    // One field.
+    peakStartDays: integer(),
+    peakEndDays: integer(),
+    notes: text(),
+    archivedAt: instant(),
+    createdAt: createdAt(),
+    updatedAt: syncedUpdatedAt('coffees'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.barId, table.id] }),
+    check(
+      'coffees_caffeine_class',
+      sql`(${table.caffeineClass} = 'custom') = (${table.customCaffeineFraction} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * A bag of a coffee. Its weight and that of its portions move together, under a lock on this row
+ * (lib/cellar.ts).
+ */
+export const bags = pgTable(
+  'bags',
+  {
+    barId: ownBarId(),
+    id: uuid().notNull(),
+    coffeeId: uuid().notNull(),
+    roastDate: date(),
+    purchaseDate: date(),
+    openedDate: date(),
+    initialWeightGrams: doublePrecision().notNull(),
+    /** Only what is on the counter. */
+    remainingWeightGrams: doublePrecision().notNull(),
+    /** With `currency`, one field. */
+    priceCents: integer(),
+    currency: text().notNull(),
+    /** Always what `bagStatus` makes of the rest. */
+    status: text().$type<Bag['status']>().notNull(),
+    finishedAt: instant(),
+    notes: text(),
+    createdAt: createdAt(),
+    updatedAt: syncedUpdatedAt('bags'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.barId, table.id] }),
+    // No cascade: a coffee with bags is not deleted.
+    foreignKey({
+      columns: [table.barId, table.coffeeId],
+      foreignColumns: [coffees.barId, coffees.id],
+    }),
+    index().on(table.barId, table.coffeeId),
+    check('bags_weight', sql`${table.remainingWeightGrams} >= 0`),
+  ],
+);
+
+/** Frozen portions of a bag. */
+export const freezeIntervals = pgTable(
+  'freeze_intervals',
+  {
+    barId: barId(),
+    id: uuid().notNull(),
+    bagId: uuid().notNull(),
+    // One field.
+    frozenAt: instant().notNull(),
+    thawedAt: instant(),
+    weightGrams: doublePrecision().notNull(),
+    /** Null while it is frozen. */
+    thawShare: doublePrecision(),
+    note: text(),
+    createdAt: createdAt(),
+    updatedAt: syncedUpdatedAt('freeze_intervals'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.barId, table.id] }),
+    foreignKey({
+      columns: [table.barId, table.bagId],
+      foreignColumns: [bags.barId, bags.id],
+    }).onDelete('cascade'),
+    index().on(table.barId, table.bagId),
+    check('freeze_intervals_weight', sql`${table.weightGrams} >= 0`),
+    check(
+      'freeze_intervals_thaw',
+      sql`(${table.thawedAt} IS NULL) = (${table.thawShare} IS NULL)
+        AND (${table.thawedAt} IS NULL OR ${table.thawedAt} >= ${table.frozenAt})`,
+    ),
+  ],
 );
 
 // A user's own, whichever bar they are in.

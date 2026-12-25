@@ -38,6 +38,7 @@ A change that brings in the first code of an area adds its rules file and row he
 | Web interface | `apps/web/src` | `web-ui.md` | `app-shell.md`, `brew-timer.md` |
 | Server, database | `apps/server` | `server.md` | |
 | Accounts, the hidden bar | sign-in, users, invites and accounts in `apps/server` and `apps/web` | `accounts.md` | `accounts.md` |
+| Gear, the cellar | grinders, brewers, coffees, bags and portions in both apps and `packages/shared` | `cellar.md` | `cellar.md` |
 | Sync, offline | the lib and routes folders of both apps, `sw.ts`, `patches`, `packages/shared` | `sync.md` | `sync.md` |
 | Shared code, the engine | `packages/shared` | `engine.md` | `engine.md` |
 | E2E tests | `e2e`, `playwright.config.ts` | `e2e.md` | |
