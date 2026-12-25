@@ -52,6 +52,8 @@ export function useBrewHistory() {
     zone,
     brewers,
     history,
+    /** The Burr & Zero Log, which can come after the rest and correct a grind. */
+    events,
     /** Whether to hold off showing anything, or saying that there is nothing. */
     isAwaited: isNeeded || isRestAwaited,
   };

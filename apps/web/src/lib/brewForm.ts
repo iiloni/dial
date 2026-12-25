@@ -355,6 +355,25 @@ export function groundInto(
 }
 
 /**
+ * A grind that was filled in before all it is worked out from was there. `before` and `after` are the
+ * brew as it is filled in without and with that. What the user set, or was filled in otherwise, stays.
+ */
+export function corrected(draft: BrewDraft, before: BrewDraft | null, after: BrewDraft | null) {
+  const isAsFilled = (['grindSetting', 'grinderId', 'slowFed', 'freezeIntervalId'] as const).every(
+    (field) => !isTyped(draft, field) && draft.filled[field] === before?.filled[field],
+  );
+  if (!after || !isAsFilled || after.filled.grinderId !== draft.filled.grinderId) return draft;
+  const { basis, burrsSwapped, recommended } = after;
+  return {
+    ...draft,
+    filled: { ...draft.filled, grindSetting: after.filled.grindSetting },
+    basis,
+    burrsSwapped,
+    recommended,
+  };
+}
+
+/**
  * Another grinder: its own grind and feeding. `again` is the brew as it would be filled in now,
  * which has the last grind when it is that grinder again.
  */

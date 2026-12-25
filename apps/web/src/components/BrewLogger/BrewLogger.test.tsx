@@ -28,7 +28,7 @@ import { brewAction } from '@/lib/brewPage';
 import { brewSearchSchema } from '@/lib/brewSearch';
 import { getBrewTimer, resetBrewTimer } from '@/lib/brewTimer';
 import { write } from '@/lib/collections';
-import { addGrinder } from '@/lib/grinders';
+import { addBurrZeroEvent, addGrinder } from '@/lib/grinders';
 import { bags } from '@/lib/synced/bags';
 import { brewLogs } from '@/lib/synced/brewLogs';
 import { caffeineEntries } from '@/lib/synced/caffeineEntries';
@@ -370,6 +370,43 @@ describe('a new brew', () => {
     expect(new Set(ids).size).toBe(2);
     await undo('Put away the other brew');
     expect(getBrewDraft('new')?.typed.doseGrams).toBe(17.9);
+  });
+
+  // The Burr & Zero Log is not waited for, so it can come once a draft has been made.
+  const adjustZero = (grinderId: string) =>
+    act(async () => {
+      addBurrZeroEvent({
+        grinderId,
+        eventType: 'adjust_zero',
+        occurredAt: '2026-01-22T08:00:00.000Z',
+        zeroOffsetDelta: 0.5,
+      });
+    });
+
+  it('takes a late correction of its grind', async () => {
+    const { espresso, grinderId } = kenya();
+    await open(espresso);
+    await press('More dose');
+    expect(field('Grind').value).toBe('4.3');
+    await adjustZero(grinderId);
+    expect(field('Grind').value).toBe('4.8');
+    expect(getBrewDraft('new')?.typed).toEqual({ doseGrams: 18.1 });
+  });
+
+  it('keeps a grind that was set, or that the coffee is already ground at', async () => {
+    const { espresso, grinderId } = kenya();
+    await open(espresso);
+    await press('More grind');
+    await adjustZero(grinderId);
+    expect(field('Grind').value).toBe('4.4');
+    await press('Discard');
+    cleanup();
+
+    await open(espresso);
+    const ground = field('Grind').value;
+    await press('Start');
+    await adjustZero(grinderId);
+    expect(field('Grind').value).toBe(ground);
   });
 
   it('says when the dose is more than is left, and saves it', async () => {

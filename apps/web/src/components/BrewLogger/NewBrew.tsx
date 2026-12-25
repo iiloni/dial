@@ -23,6 +23,7 @@ import {
   type BrewFormValues,
   correctBag,
   correctBrewer,
+  corrected,
   groundInto,
   hasTyped,
   refilled,
@@ -47,7 +48,7 @@ import { finishTyping, useFinishTyping, useLeaveLogger } from './useLeaveLogger'
  * with the timer.
  */
 export function NewBrew({ search }: { search: BrewSearch }) {
-  const { bags, brewers, history, isAwaited } = useBrewHistory();
+  const { bags, brewers, history, events, isAwaited } = useBrewHistory();
   const bar = useMemo(() => ({ bags, brewers, history }), [bags, brewers, history]);
   const navigate = useNavigate();
   const openLogger = useOpenLogger();
@@ -107,6 +108,16 @@ export function NewBrew({ search }: { search: BrewSearch }) {
     const now = getBrewDraft('new') ?? latest.current;
     if (now) putBrewDraft('new', change(now));
   }, []);
+
+  // The Burr & Zero Log can come after a draft was made. Once the timer has run, the coffee is ground.
+  const known = useRef({ bar, events });
+  useEffect(() => {
+    const before = known.current;
+    known.current = { bar, events };
+    if (before.events === events || !kept || timer) return;
+    const fill = (from: typeof bar) => newBrewDraft(kept.brew, from, opened);
+    update((now) => corrected(now, fill(before.bar), fill(bar)));
+  }, [bar, events, kept, timer, opened, update]);
 
   const pair = pairOf(search, bar);
   const values = shown && valuesOf(shown);

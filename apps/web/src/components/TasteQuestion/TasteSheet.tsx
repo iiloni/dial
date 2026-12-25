@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
+import { EachOpening } from '@/components/EachOpening/EachOpening';
 import { Button } from '@/components/ui/button';
 import { setTaste } from '@/lib/brewAdvice';
 import { hasJustLeft } from '@/lib/brewPage';
@@ -16,17 +17,14 @@ import { TasteQuestion } from './TasteQuestion';
  * renders it once. One tap answers it, and in Streamlined the grind for the next shot can be set then.
  */
 export function TasteSheet() {
-  const asked = tasteQuestion.use();
-  // The last one stays drawn while the sheet slides away.
-  const [held, setHeld] = useState(asked);
-  if (asked && asked.id !== held?.id) setHeld(asked);
-  return held && <Asked key={held.id} id={held.id} open={asked?.id === held.id} />;
+  return (
+    <EachOpening sheet={tasteQuestion.use()}>
+      {({ id }, open) => <Asked id={id} open={open} />}
+    </EachOpening>
+  );
 }
 
 function Asked({ id, open }: { id: string; open: boolean }) {
-  // It has to be there before it opens, to slide in.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
   const { brew, isLoading } = useBrew(id);
   const { grinders } = useGrinders();
   const streamlined = useMode() === 'streamlined';
@@ -44,7 +42,7 @@ function Asked({ id, open }: { id: string; open: boolean }) {
   };
   return (
     <BottomSheet
-      open={open && ready}
+      open={open}
       onOpenChange={(next) => !next && close()}
       title="How did it taste?"
       footer={

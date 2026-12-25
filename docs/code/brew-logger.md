@@ -26,6 +26,7 @@ Start in `lib/brewForm.ts`. It holds the draft and what each control does to it,
   the first choice has it again. Water that Hot or Iced moves stays the recipe's, unless it was set by hand.
 - **Until something is set there is no draft.** The logger works out what the address asks for at every change of the rows, with the time it was opened, so a
   predicted grind does not move with the clock. The first touch or the timer stores it, and `filled` stays from then on: the coffee is ground.
+  Only the Burr & Zero Log, which the page doesn't wait for, can still correct a grind nobody has set, until the timer has run (`corrected`).
 - **Every change starts from what is stored** (`update` in `NewBrew`), as the timer's do: another tab may have been faster.
 - **The address follows the draft**, not the other way round. `useOpenBrew` alone puts a draft away for another brew.
 - **The draft's id is its brew's**, so two Saves are one brew. A draft that is gone from the device was saved or discarded elsewhere, and its logger closes.
