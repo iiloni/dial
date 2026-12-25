@@ -39,6 +39,7 @@ export function getUserSettings(): UserSettingsValues {
 
 /** How the user wants Dial to work. One who has not chosen yet has all of it. */
 export const useMode = (): Mode => useUserSettings().mode ?? 'streamlined';
+export const getMode = (): Mode => getUserSettings().mode ?? 'streamlined';
 
 /**
  * Temperatures in the user's unit. Rows have them in °C: `show` and `format` are for what is read

@@ -1,6 +1,7 @@
-import type { Grinder } from '@dial/shared';
+import type { Grinder, GuidedField } from '@dial/shared';
 import { ChevronDown } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import type { BagFacts } from '@/lib/bagFacts';
 import {
@@ -8,18 +9,24 @@ import {
   type BrewField,
   type BrewFormValues,
   fieldsOf,
+  isTyped,
+  ratioOf,
   typeInto,
   valuesOf,
 } from '@/lib/brewForm';
+import { ratioText } from '@/lib/brewText';
+import { type GuidedPlan, lockedWhy } from '@/lib/guidedPlan';
 import { haptics } from '@/lib/haptics';
 import { useMode } from '@/lib/userSettings';
 import { cn } from '@/lib/utils';
-import { BrewFields } from './BrewFields';
+import { BrewFields, FIELD_NAMES, type LockOf } from './BrewFields';
 import { BrewOptions, type Ground } from './BrewOptions';
+import { StepCard } from './StepCard';
 
 /**
  * Everything of a brew under its header: the fields of its archetype, how it was served and how it
- * was ground. Guided shows the essential fields, and the others behind More.
+ * was ground. Guided shows the essential fields, and the others behind More. With `plan`, the one
+ * field to change stands first and the others of the steps are locked.
  */
 export function BrewForm({
   draft,
@@ -27,6 +34,8 @@ export function BrewForm({
   grinder,
   takenBefore = 0,
   hasServings,
+  plan = null,
+  onAnswer,
   onUpdate,
   onGround,
   onType,
@@ -39,6 +48,9 @@ export function BrewForm({
   /** What a saved brew has taken from the beans it still names. */
   takenBefore?: number;
   hasServings?: boolean;
+  /** Left out in Streamlined, for other brewers and for a brew that was saved. */
+  plan?: GuidedPlan | null;
+  onAnswer?: (takes: boolean) => void;
   onUpdate: (change: (draft: BrewDraft) => BrewDraft) => void;
   onGround: (changes: Ground) => void;
   /** Instead of setting the fields alone. */
@@ -49,12 +61,35 @@ export function BrewForm({
   const streamlined = useMode() === 'streamlined';
   const values = valuesOf(draft);
   const { essential, more } = fieldsOf(draft.archetype, values);
+  const ratio = ratioOf(draft.archetype, values);
   const portion = facts?.portions.find(({ id }) => id === values.freezeIntervalId);
   const held =
     (portion ? portion.weightGrams : (facts?.bag.remainingWeightGrams ?? 0)) + takenBefore;
+  // For this shot alone: another bag or brewer has its own steps.
+  const shot = `${values.bagId} ${values.brewerId} ${values.previousBrewId}`;
+  const [unlocked, setUnlocked] = useState<{ shot: string; fields: GuidedField[] }>();
+  const box = useRef<HTMLDivElement>(null);
+  const isUnlocked = (field: BrewField) =>
+    unlocked?.shot === shot && unlocked.fields.some((each) => each === field);
+  const lockOf: LockOf = (field, value) =>
+    !plan || field === plan.field || isTyped(draft, field) || isUnlocked(field)
+      ? null
+      : lockedWhy(field, plan, value);
+  function unlock(field: GuidedField) {
+    flushSync(() =>
+      setUnlocked({ shot, fields: [...(unlocked?.shot === shot ? unlocked.fields : []), field] }),
+    );
+    // Its button is gone. The number would open the keyboard, so the stepper's own takes the focus.
+    box.current?.querySelector<HTMLElement>(`[aria-label="${FIELD_NAMES[field]}"] button`)?.focus();
+  }
+  // One that was unlocked stays where it is, under the finger: setting it can make it the main one.
+  const main = essential.filter((field) => field === plan?.field && !isUnlocked(field));
   const fields = (shown: readonly BrewField[]) => (
     <BrewFields
       fields={shown}
+      lockOf={lockOf}
+      onUnlock={unlock}
+      hasRatio={plan === null}
       draft={draft}
       values={values}
       grinder={grinder}
@@ -64,9 +99,28 @@ export function BrewForm({
   );
   return (
     <>
-      <div className="flex flex-col gap-3">
-        {fields(streamlined ? [...essential, ...more] : essential)}
-        {!streamlined && more.length > 0 && <More>{fields(more)}</More>}
+      <div ref={box} className="flex flex-col gap-3">
+        {plan && onAnswer && (
+          <StepCard plan={plan} onAnswer={onAnswer}>
+            {main.length > 0 && fields(main)}
+          </StepCard>
+        )}
+        {fields(
+          streamlined
+            ? [...essential, ...more]
+            : essential.filter((field) => !main.includes(field)),
+        )}
+        {!streamlined && more.length > 0 && (
+          <More>
+            {plan && ratio !== null && (
+              <p className="flex justify-between gap-3 px-1 pb-3">
+                Ratio of coffee to cup
+                <span className="font-semibold tabular-nums">{ratioText(ratio)}</span>
+              </p>
+            )}
+            {fields(more)}
+          </More>
+        )}
       </div>
       <BrewOptions
         draft={draft}

@@ -14,7 +14,7 @@ that page. Each is imported by its own path.
 | `cost.ts` | `doseCost`, `costPerCup` | |
 | `session.ts` | `brewSession`, the shots of a session, and `earlierBrews`, those a brew leads back through | `days` |
 | `guided.ts` | `diagnose` and its schema, `guidedText`, and what goes in and comes after: `previousShot`, `sessionBasket`, `needsAnswer`, `nextGuidedStep`, `withValue`, `manualGrind` | `burrs`, `scale`, `session` |
-| `history.ts` | `brewHistory`, which makes every brew ready for many questions: the last of a bag or brewer, and `startingGrind`, the predictor with its brews joined | `age`, `burrs`, `predictor` |
+| `history.ts` | `brewHistory`, which makes every brew ready for many questions: the last of a bag or brewer, `previousShot`, and `startingGrind`, the predictor with its brews joined | `age`, `burrs`, `predictor` |
 | `nextBrew.ts` | `nextBrew`, what a new brew starts from | `history`, `guided`, `age` |
 | `caffeine.ts` | `estimateCaffeine`, `activeMg`, `bedtimeProjection`, `caffeineDay`, `caffeineCurve` | `days` |
 | `rounding.ts`, `scale.ts` | `roundTo`, `fix6`, `snap`, `turnGrind`, `turnBetween` | |

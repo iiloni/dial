@@ -7,6 +7,7 @@ import type { Archetype } from '../lists';
 import { brewLot, effectiveAge, type Lot } from './age';
 import { type BurrEvent, burrHistory } from './burrs';
 import { type Instant, instantMs } from './days';
+import { previousShot } from './guided';
 import { type GrindPrediction, type PredictorBrew, predictGrind } from './predictor';
 
 /** A bag with its coffee and its portions, as the calculations about brews need it. */
@@ -20,7 +21,7 @@ export type HistoryBag = Pick<Bag, 'id' | 'coffeeId' | 'roastDate' | 'status'> &
 };
 
 export type HistoryRows = {
-  /** In any order. Deleted ones are left out here. */
+  /** In any order, with the deleted ones: a session leads back through them. */
   brews: readonly BrewLog[];
   bags: readonly HistoryBag[];
   grinders: readonly Grinder[];
@@ -112,6 +113,8 @@ export function brewHistory({ brews, bags, grinders, events, zone }: HistoryRows
       burrs.set(grinderId, made);
       return made;
     },
+    /** The shot whose recommendation leads to a new one, on the grinder that one is ground with. */
+    previousShot: (brew: Parameters<typeof previousShot>[0]) => previousShot(brew, brews, events),
     /** The predictor for a bag, or null without a grinder or anything to go by. */
     startingGrind(target: StartingGrind): GrindPrediction | null {
       const { bag, archetype, grinderId, slowFed, lot, at } = target;

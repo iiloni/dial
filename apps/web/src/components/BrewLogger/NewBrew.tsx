@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import type { BagFacts } from '@/lib/bagFacts';
 import { compareBags } from '@/lib/bagFacts';
 import { brewToStart } from '@/lib/barOrder';
+import { answerAdvice } from '@/lib/brewAdvice';
 import { isRunning, timedFields } from '@/lib/brewClock';
 import {
   getBrewDraft,
@@ -35,9 +36,12 @@ import {
 import { BREW_PATH, isEmptyBrew, isSameBrew } from '@/lib/brewPath';
 import type { BrewSearch } from '@/lib/brewSearch';
 import { getBrewTimer, moveBrewTimer, useBrewTimer } from '@/lib/brewTimer';
+import { guidedPlan, withAnswer } from '@/lib/guidedPlan';
 import { filledIn, newBrewDraft, pairOf, predictFor } from '@/lib/newBrew';
 import { saveNewBrew } from '@/lib/saveBrew';
+import { brewLogs } from '@/lib/synced/brewLogs';
 import { useBrewHistory } from '@/lib/useBrewHistory';
+import { useMode } from '@/lib/userSettings';
 import { BrewForm } from './BrewForm';
 import { BrewHeader } from './BrewHeader';
 import { finishTyping, useFinishTyping, useLeaveLogger } from './useLeaveLogger';
@@ -161,6 +165,22 @@ export function NewBrew({ search }: { search: BrewSearch }) {
     });
   }
 
+  const isGuided = useMode() === 'guided';
+  const plan = useMemo(
+    () => (isGuided && shown ? guidedPlan(shown, history) : null),
+    [isGuided, shown, history],
+  );
+  /** The last shot's advice, answered here instead of after its taste. */
+  function answer(takes: boolean) {
+    const pending = plan?.pending;
+    if (!pending) return;
+    answerAdvice(pending.id, takes ? { value: null } : null);
+    const previous = brewLogs.get(pending.id);
+    // Without a draft the rows alone say what is filled in.
+    if (previous && getBrewDraft('new'))
+      update((now) => withAnswer(now, pending, previous, history));
+  }
+
   const canSave = facts !== null && brewer !== null && shown !== null;
   const save = useRef(() => {});
   save.current = () => {
@@ -226,12 +246,13 @@ export function NewBrew({ search }: { search: BrewSearch }) {
               )
             }
           />
-          {/* DIA-23: the four-step strip of Guided espresso stands here. */}
           {shown && (
             <BrewForm
               draft={shown}
               facts={facts}
               grinder={grinder}
+              plan={plan}
+              onAnswer={answer}
               onUpdate={update}
               onType={type}
               onGround={(changes) => predict && update((now) => groundInto(now, changes, predict))}

@@ -22,7 +22,7 @@ export function useBrewAction(action: BrewAction | null) {
 }
 
 /** A second touch of a wet finger lands where Save was, on what has just taken its place. */
-const BOUNCE_MS = 400;
+export const BOUNCE_MS = 400;
 let leftAt = Number.NEGATIVE_INFINITY;
 /** Called as the logger closes by a button of its own. */
 export const noteLoggerLeft = () => {
