@@ -81,6 +81,28 @@ test('an admin whose session ended signs in again and returns to the users', asy
   });
 });
 
+test('a page opened after its session ended asks to sign in again', async ({ page }) => {
+  await page.goto('/login');
+  await signIn(page, { email: 'admin@example.com' }, 'adminadmin');
+  await expect(page.getByRole('link', { name: 'Users and invites' })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
+  const token = await page.evaluate(() => localStorage.getItem('dial-auth-token'));
+  const ended = await page.request.post('/api/auth/sign-out', {
+    headers: { Authorization: `Bearer ${token}`, Origin: origin() },
+    data: {},
+  });
+  expect(ended.ok()).toBeTruthy();
+  await page.goto('/settings/admin/users');
+  await expect(page).toHaveURL(/\/login\?redirect=%2Fsettings%2Fadmin%2Fusers$/, {
+    timeout: APP_LOAD_TIMEOUT,
+  });
+  await signIn(page, { email: 'admin@example.com' }, 'adminadmin');
+  await expect(page.getByRole('list', { name: 'Users' })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
+});
+
 test('the protocol gate refuses other clients with 426 @api', async ({ playwright, baseURL }) => {
   // Its own client, without the header every other test's requests carry.
   const request = await playwright.request.newContext({ baseURL, extraHTTPHeaders: {} });

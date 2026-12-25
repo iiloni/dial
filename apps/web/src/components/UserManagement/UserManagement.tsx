@@ -195,7 +195,7 @@ export function UserManagement({ currentUserId, onAccessDenied }: Props) {
             <ChevronLeft aria-hidden />
             Previous
           </Button>
-          <span className="text-muted-foreground text-sm">
+          <span className="text-muted-foreground text-sm tabular-nums">
             Page {page} of {pages}
           </span>
           <Button
@@ -268,7 +268,7 @@ function UserRow({
           {self && <span className="shrink-0 text-muted-foreground text-xs">You</span>}
         </p>
         <p className="truncate text-muted-foreground text-sm">{user.email}</p>
-        <p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+        <p className="flex flex-wrap gap-x-3 text-muted-foreground text-xs tabular-nums">
           <span>
             Joined <time dateTime={user.createdAt}>{formatDay(user.createdAt)}</time>
           </span>

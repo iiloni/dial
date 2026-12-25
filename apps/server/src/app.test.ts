@@ -58,6 +58,9 @@ describe('api', () => {
     for (const name of [API_PROTOCOL_HEADER, INVITE_HEADER, TIME_ZONE_HEADER, 'Authorization']) {
       expect(headers).toContain(name);
     }
+    const answer = await app.request('/api/health', { headers: { Origin: 'https://localhost' } });
+    const exposed = answer.headers.get('access-control-expose-headers');
+    for (const name of ['set-auth-token', 'X-Retry-After']) expect(exposed).toContain(name);
     const refused = await preflight('https://elsewhere.example');
     expect(refused.headers.get('access-control-allow-origin')).toBeNull();
   });

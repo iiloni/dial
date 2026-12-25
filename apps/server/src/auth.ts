@@ -25,13 +25,12 @@ function currentTransaction() {
   return tx;
 }
 
-/** The new account's time zone. A device that cannot name one starts in UTC. */
+/**
+ * The new account's time zone. It is UTC when the device names none, or one newer than this
+ * server's list: the zone can be changed later, and must not keep anyone from an account.
+ */
 function signupTimeZone(headers: Headers | null | undefined) {
-  const parsed = timeZoneSchema.safeParse(headers?.get(TIME_ZONE_HEADER) ?? FALLBACK_TIME_ZONE);
-  if (!parsed.success) {
-    throw new APIError('BAD_REQUEST', { message: 'That time zone is not one this server knows.' });
-  }
-  return parsed.data;
+  return timeZoneSchema.catch(FALLBACK_TIME_ZONE).parse(headers?.get(TIME_ZONE_HEADER));
 }
 
 async function recordLogin(

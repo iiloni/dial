@@ -450,9 +450,18 @@ export const authClient = createAuthClient({
       const session = /\/get-session(\?|$)/.test(url);
       if (!token && !session) return;
       const sessionUser = session ? userOf(context.data) : null;
-      // The session has ended, as when another tab has just signed this account out and Better
-      // Auth asks every tab again. Nothing is left to save; requests that it refuses say so.
-      if (session && !sessionUser) return;
+      if (session && !sessionUser) {
+        // The session has ended: Better Auth says so with an empty answer, not a 401. Another
+        // tab signing this account out gets here too, which `followAccountChanges` deals with,
+        // and so does the answer for a token that has been replaced since.
+        const asked = context.request.headers.get('Authorization');
+        const userId = getSignedInUser()?.id;
+        if (asked !== `Bearer ${getAuthToken()}`) return;
+        if (userId && localStorage.getItem(removedKey(userId)) === 'true') return;
+        endExpiredSession();
+        // The page is about to load again: nobody is left to be answered.
+        return new Promise(() => {});
+      }
       const current = getAuthToken();
       // The account was removed in another tab; a late response must not sign it back in.
       if (!current) return;

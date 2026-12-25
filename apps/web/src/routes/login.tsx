@@ -6,7 +6,7 @@ import {
   TIME_ZONE_HEADER,
 } from '@dial/shared';
 import { createFileRoute } from '@tanstack/react-router';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { BrandLockup } from '@/components/BrandLockup/BrandLockup';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,7 +33,7 @@ const devCredentials = import.meta.env.DEV
 function LoginPage() {
   const { redirect: returnTo } = Route.useSearch();
   // An invite link opens the form to make the account it is for (Throw's ADR 0018).
-  const [invite] = useState(() => inviteFromFragment(window.location.hash));
+  const [invite, setInvite] = useState(() => inviteFromFragment(window.location.hash));
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>(invite ? 'sign-up' : 'sign-in');
   // The invited person makes their own account: the seeded admin's details would be in the way.
   const prefill = invite ? undefined : devCredentials;
@@ -41,6 +41,19 @@ function LoginPage() {
   const [pending, setPending] = useState(false);
   // Reached to add another account, or after the session in use ended (Throw's ADR 0016).
   const [signedIn] = useState(() => getAccounts()[0]);
+
+  // A link opened over this page changes only the fragment, which loads nothing.
+  useEffect(() => {
+    const follow = () => {
+      const opened = inviteFromFragment(window.location.hash);
+      if (!opened) return;
+      setInvite(opened);
+      setMode('sign-up');
+      setError(null);
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,7 +108,7 @@ function LoginPage() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 pt-[calc(var(--safe-top)+1rem)] pb-[calc(max(var(--safe-bottom),var(--keyboard))+1rem)]">
       <BrandLockup />
-      <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-3">
+      <form key={invite} onSubmit={submit} className="flex w-full max-w-sm flex-col gap-3">
         {invite && mode === 'sign-up' && (
           <p role="status" className="text-center text-muted-foreground text-sm">
             You have been invited to this Dial server. Make your account to join.

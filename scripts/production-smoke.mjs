@@ -16,15 +16,18 @@ const work = mkdtempSync(join(tmpdir(), 'dial-production-'));
 const secret = () => randomBytes(32).toString('hex');
 const envFile = join(work, '.env');
 const override = join(work, 'override.yaml');
+const settings = {
+  DIAL_IMAGE: image,
+  BETTER_AUTH_URL: 'https://dial.example.com',
+  BETTER_AUTH_SECRET: secret(),
+  POSTGRES_PASSWORD: secret(),
+  ELECTRIC_SECRET: secret(),
+};
+// Compose takes a shell variable over the file, and dev.sh exports the development secrets.
+const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(key in settings)));
 writeFileSync(
   envFile,
-  `${Object.entries({
-    DIAL_IMAGE: image,
-    BETTER_AUTH_URL: 'https://dial.example.com',
-    BETTER_AUTH_SECRET: secret(),
-    POSTGRES_PASSWORD: secret(),
-    ELECTRIC_SECRET: secret(),
-  })
+  `${Object.entries(settings)
     .map(([key, value]) => `${key}=${value}`)
     .join('\n')}\n`,
   { mode: 0o600 },
@@ -46,6 +49,7 @@ const compose = [
 function run(args, { capture = false, allowFailure = false } = {}) {
   const result = spawnSync('docker', args, {
     cwd: root,
+    env,
     encoding: 'utf8',
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
   });

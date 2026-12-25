@@ -107,7 +107,7 @@ What these tables say about brews (the 409s, cleared references and removed brew
 | Field | Who sets it | Notes |
 | --- | --- | --- |
 | `id` | Server, fixed | |
-| `timeZone` | Client | IANA name. The device's at signup (`X-Dial-Time-Zone`), or UTC when it names none, then editable. |
+| `timeZone` | Client | IANA name. The device's at signup (`X-Dial-Time-Zone`), or UTC when it names none the server knows, then editable. |
 
 `barMembers` has `barId`, `userId` and `createdAt`, keyed by bar and user. It is not synced.
 

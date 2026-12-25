@@ -186,7 +186,9 @@ function InviteRow({
       />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{name}</p>
-        <p className="truncate text-muted-foreground text-sm">{describe(invite, state)}</p>
+        <p className="truncate text-muted-foreground text-sm tabular-nums">
+          {describe(invite, state)}
+        </p>
       </div>
       <span
         className={cn(

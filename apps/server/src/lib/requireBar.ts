@@ -10,7 +10,7 @@ export const requireBar = createMiddleware<BarEnv>(async (c, next) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
   const barId = await barOf(db, user.id);
-  if (!barId) return c.json({ error: 'Bar not found' }, 404);
+  if (!barId) return c.json({ error: 'Account data not found' }, 404);
   c.set('barId', barId);
   await next();
 });

@@ -21,6 +21,6 @@ export const barRoutes = new Hono<BarEnv>()
         .returning({ id: bars.id });
       return updated.length ? currentTxid(tx) : null;
     });
-    if (txid === null) return c.json({ error: 'Bar not found' }, 404);
+    if (txid === null) return c.json({ error: 'Account data not found' }, 404);
     return c.json({ txid } satisfies TxidResponse);
   });

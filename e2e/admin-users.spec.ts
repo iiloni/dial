@@ -119,6 +119,9 @@ test('admins change roles, reset passwords, delete accounts and make invite link
 
 test('an invite link opens sign-up and makes the account', async ({ page }) => {
   const { token } = await createInvite(page.request, 'Link');
+  // The sign-in page is open already, so following the link changes only its fragment.
+  await page.goto('/login');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await page.goto(`/login#invite=${token}`);
   await expect(page.getByText('You have been invited to this Dial server.')).toBeVisible();
   // The link carries the invite: there is nothing to paste.

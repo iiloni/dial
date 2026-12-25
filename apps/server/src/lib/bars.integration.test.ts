@@ -150,14 +150,9 @@ describe.skipIf(!testPostgres)('bars against Postgres', { timeout: 30_000 }, () 
     });
 
     it.each(['', 'Mars/Olympus', '+05:30', 'Etc/Unknown', 'x'.repeat(200)])(
-      'refuses the time zone %j, leaving nothing behind and the invite usable',
+      'starts a bar in UTC when the server does not know the zone %j',
       async (zone) => {
-        env.REGISTRATION = 'closed';
-        const { token } = await invite();
-        const before = await rows();
-        expect((await signup({ zone, invite: token })).status).toBe(400);
-        expect(await rows()).toEqual(before);
-        await account('UTC', { invite: token });
+        expect((await account(zone)).timeZone).toBe(FALLBACK_TIME_ZONE);
       },
     );
 
@@ -280,7 +275,7 @@ describe.skipIf(!testPostgres)('bars against Postgres', { timeout: 30_000 }, () 
       expect(await barOf(db, ada.id)).toBeNull();
       const response = await move(ada.token);
       expect(response.status).toBe(404);
-      expect(await response.json()).toEqual({ error: 'Bar not found' });
+      expect(await response.json()).toEqual({ error: 'Account data not found' });
       const [bar] = await sql`SELECT time_zone FROM bars WHERE id=${ada.barId}`;
       expect(bar).toEqual({ time_zone: 'Asia/Kathmandu' });
     });

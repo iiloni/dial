@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type SuccessContext = { response: Response; request: { url: string }; data: unknown };
+type SuccessContext = {
+  response: Response;
+  request: { url: string; headers: Headers };
+  data: unknown;
+};
 const mocks = vi.hoisted(() => ({
   native: vi.fn(() => false),
   server: vi.fn(() => 'http://server'),
@@ -27,10 +31,13 @@ async function load() {
 
 const user = { id: 'first-user', name: 'Test', email: 'test@example.com' };
 const other = { id: 'second-user', name: 'Other', email: 'other@example.com' };
-function respond(path: string, token: string | null, data: unknown) {
+function respond(path: string, token: string | null, data: unknown, asked = auth.getAuthToken()) {
   mocks.success?.({
     response: new Response(null, { headers: token ? { 'set-auth-token': token } : {} }),
-    request: { url: `http://server/api/auth/${path}` },
+    request: {
+      url: `http://server/api/auth/${path}`,
+      headers: new Headers({ Authorization: `Bearer ${asked}` }),
+    },
     data,
   });
 }
@@ -332,8 +339,21 @@ describe('several accounts on one device', () => {
     expect(JSON.parse(localStorage.getItem('dial-user') ?? '')).toEqual(user);
   });
 
-  it('saves nothing from the answer of a session that has ended', async () => {
+  it('signs in again once the server has ended the session, leaving the other account', async () => {
     await signInBoth();
+    // Going to sign in, which jsdom cannot do.
+    const navigation = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    respond('get-session', null, null, 'an-older-token');
+    expect(auth.getAccounts()).toHaveLength(2);
+    respond('get-session', null, null);
+    expect(auth.getAccounts()).toEqual([{ user, token: 'first-token' }]);
+    expect(auth.takeExpiredUser()).toBe(other.id);
+    navigation.mockRestore();
+  });
+
+  it('saves nothing from the answer of a session that another tab is ending', async () => {
+    await signInBoth();
+    localStorage.setItem(auth.removedKey(other.id), 'true');
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     // Another tab has signed this account out, and Better Auth asks every tab for its session.
     respond('get-session', null, null);

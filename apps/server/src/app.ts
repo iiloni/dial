@@ -60,7 +60,8 @@ export function createApp() {
         INVITE_HEADER,
         TIME_ZONE_HEADER,
       ],
-      exposeHeaders: ['set-auth-token', 'Retry-After'],
+      // Better Auth's rate limit says how long to wait in a header of its own.
+      exposeHeaders: ['set-auth-token', 'Retry-After', 'X-Retry-After'],
     }),
   );
   app.use('/api/*', requireCompatibleProtocol);

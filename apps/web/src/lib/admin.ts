@@ -2,6 +2,7 @@ import {
   adminUserSchema,
   type CreateInvite,
   createInviteResponseSchema,
+  errorResponseSchema,
   invitesResponseSchema,
   type ListUsers,
   resetUserPasswordResponseSchema,
@@ -9,7 +10,6 @@ import {
   userActionResponseSchema,
   usersResponseSchema,
 } from '@dial/shared';
-import { z } from 'zod';
 import { endExpiredSession, getAuthToken } from './auth';
 import { CompatibilityError, compatibleFetch } from './compatibility';
 import { getServerUrl } from './serverUrl';
@@ -32,8 +32,6 @@ export class AdminRequestError extends Error {
   }
 }
 
-const errorSchema = z.object({ error: z.string() });
-
 async function failure(response: Response) {
   let parsed: unknown = null;
   try {
@@ -41,7 +39,7 @@ async function failure(response: Response) {
   } catch {
     // Not from the API: a proxy's error page.
   }
-  const error = errorSchema.safeParse(parsed);
+  const error = errorResponseSchema.safeParse(parsed);
   return new AdminRequestError(
     response.status,
     error.success ? error.data.error : 'The server did not answer as expected.',
