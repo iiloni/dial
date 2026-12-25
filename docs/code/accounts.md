@@ -16,7 +16,7 @@ Paths are in `apps/server/src`.
 | `routes/admin.ts` | Users: role, password reset, deletion |
 | `routes/bar.ts`, `routes/userSettings.ts` | The two synced rows an account has from the start |
 | `lib/txid.ts` | `currentTxid`, read in the same transaction as the write |
-| `db/seed.ts` | The development logins |
+| `db/seed.ts` | The development logins, and the gear and [cellar](cellar.md) of `db/demo.ts` |
 
 **Every synced table takes its `updatedAt` from `syncedUpdatedAt`** (`db/schema.ts`). It moves on every update, by
 at least a millisecond, so an edit that changes nothing else still reaches the devices and its `txid` arrives.
