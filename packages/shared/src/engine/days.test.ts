@@ -34,6 +34,28 @@ describe('localDay', () => {
     }
   });
 
+  it('is what the calendar of the zone says, on every day clocks change and those beside it', () => {
+    for (const [zone, day] of [
+      [NEW_YORK, '2026-03-08'],
+      [NEW_YORK, '2026-11-01'],
+      ['Europe/Amsterdam', '2026-10-25'],
+      ['Australia/Lord_Howe', '2026-04-04'],
+      ['Pacific/Apia', '2011-12-30'],
+    ] as const) {
+      const clock = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: zone,
+        dateStyle: 'short',
+        timeStyle: 'medium',
+      });
+      const start = Date.parse(`${day}T00:00:00Z`) - 86_400_000;
+      for (let minutes = 0; minutes < 3 * 1440; minutes += 15) {
+        const ms = start + minutes * 60_000;
+        const shown = Date.parse(`${clock.format(ms).replace(' ', 'T')}Z`) / 86_400_000;
+        expect(localDay(ms, zone)).toBe(shown);
+      }
+    }
+  });
+
   it('refuses what is not an instant or a date', () => {
     expect(() => instantMs('soon')).toThrow(RangeError);
     expect(() => dayNumber('2026-13-01')).toThrow(RangeError);

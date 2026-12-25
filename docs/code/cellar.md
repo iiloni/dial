@@ -65,6 +65,7 @@ asked. The gear has no screens yet.
 | `lib/useDraft.ts` | A form's draft. Closing a changed form does not ask: a toast has Undo, which opens it again as it was |
 | `components/BagView`, `components/CoffeeView` | The open views |
 | `components/BagRow`, `components/WeightBar` | A bag in a list, its `FreshnessBadge`, and its weight in words and as a bar |
+| `lib/undoToast.ts` | The toast with Undo that `bagActions` and the other actions show |
 | `lib/cellarText.ts`, `lib/money.ts` | The names of values, weights, dates and prices in words |
 
 - **Undo looks at the rows as they are by then.** A weight is taken back by its difference, and a freeze that was thawed since stays

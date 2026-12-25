@@ -254,6 +254,8 @@ export const changeSettings = (page: Page, changes: UpdateUserSettings) =>
 export const shownRows = (page: Page, collection: CollectionId) =>
   page.evaluate(async (id) => {
     const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+    // Each comes with a module of its own, which a page that has just opened may still be loading.
+    while (!syncedCollections.has(id)) await new Promise((resolve) => setTimeout(resolve, 50));
     const rows = [...syncedCollections.get(id).collection.values()] as Record<string, unknown>[];
     return rows.map((row) =>
       Object.fromEntries(Object.entries(row).filter(([field]) => !field.startsWith('$'))),

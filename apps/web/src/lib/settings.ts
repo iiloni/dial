@@ -1,4 +1,5 @@
 import {
+  Archive,
   CircleUserRound,
   Coffee,
   type LucideIcon,
@@ -31,6 +32,7 @@ export const SETTINGS_PAGES = [
   { path: '/settings/account', label: 'Account', icon: CircleUserRound, section: 'You' },
   { path: '/settings/update', label: 'Update', icon: RefreshCw, section: 'You' },
   { path: '/settings/admin/users', label: 'Users', icon: Users, section: 'Admin' },
+  { path: '/settings/admin/backups', label: 'Backups', icon: Archive, section: 'Admin' },
 ] as const satisfies ReadonlyArray<{
   path: string;
   label: string;

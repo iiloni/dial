@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { globSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 import { z } from 'zod';
 
 const MANIFEST = 'package-manifest.json';
@@ -29,17 +28,4 @@ export function brandProblems(directory: string) {
   });
   const missing = [...listed.keys()].filter((path) => !present.includes(path));
   return [...problems, ...missing.map((path) => `${path} is missing`)];
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const problems = brandProblems(resolve(import.meta.dirname, '../dial-brand'));
-  for (const problem of problems) console.error(`dial-brand/${problem}`);
-  if (problems.length) {
-    console.error(
-      "dial-brand/ is the owner's package and is never edited by hand (docs/branding.md).",
-    );
-    process.exitCode = 1;
-  } else {
-    console.log('dial-brand/ matches its manifest.');
-  }
 }

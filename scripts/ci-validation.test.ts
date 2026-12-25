@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
@@ -604,35 +604,21 @@ test('only the integration files run again in Docker, on one server or full shar
   }
 });
 
-test('the android build passes without a Gradle project and builds once there is one', (t) => {
+test('the android build compiles and unit tests every flavor, whatever it finds', () => {
   const job = workflow.match(/\n {2}android-build:\n((?: {4}.*\n|\n)+)/)?.[1];
   assert.ok(job);
-  const [, checkout, probe, ...build] = job.split(/^ {6}- /m);
-  assert.match(checkout, /^uses: actions\/checkout@/);
-  assert.ok(build.some((step) => step.includes('./gradlew')));
-  for (const step of build) assert.match(step, /if: steps\.project\.outputs\.gradle == 'true'/);
-
-  const script = probe.match(/run: \|\n([\s\S]+)/)?.[1];
-  assert.ok(script);
-  const path = mkdtempSync(join(tmpdir(), 'android-project-'));
-  t.after(() => rmSync(path, { recursive: true, force: true }));
-  const output = join(path, 'output');
-  const commit = (file: string) => {
-    mkdirSync(dirname(join(path, file)), { recursive: true });
-    writeFileSync(join(path, file), '');
-    spawnSync('git', ['add', file], { cwd: path });
-  };
-  const found = () => {
-    writeFileSync(output, '');
-    const env = { ...process.env, GITHUB_OUTPUT: output };
-    assert.equal(spawnSync('bash', ['-ec', script], { cwd: path, env }).status, 0);
-    return readFileSync(output, 'utf8');
-  };
-  spawnSync('git', ['init', '-q'], { cwd: path });
-  commit('apps/web/android/app/src/main/java/org/iloni/dial/ResumeRepaint.java');
-  assert.equal(found(), '');
-  commit('apps/web/android/settings.gradle');
-  assert.equal(found(), 'gradle=true\n');
+  const steps = job.split(/^ {6}- /m).slice(1);
+  for (const step of steps) assert.doesNotMatch(step, /^ {8}(if|continue-on-error):/m);
+  const gradle = readFileSync(
+    new URL('../apps/web/android/app/build.gradle', import.meta.url),
+    'utf8',
+  );
+  const flavors = [...gradle.matchAll(/^ {8}(dev|stable|preview) \{/gm)].map(([, name]) => name);
+  assert.deepEqual(flavors.toSorted(), ['dev', 'preview', 'stable']);
+  const build = steps.find((step) => step.includes('./gradlew')) ?? '';
+  const built = build.match(/for channel in (.+); do/)?.[1].split(' ') ?? [];
+  assert.deepEqual(built.toSorted(), flavors.toSorted());
+  assert.match(build, /"assemble\$\{channel\^\}Debug" "test\$\{channel\^\}DebugUnitTest"/);
 });
 
 test('the check runner only tests and builds affected packages', (t) => {

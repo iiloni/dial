@@ -13,6 +13,8 @@ import { type FreshnessBadge, freshnessBadge } from '@dial/shared/engine/freshne
 export type BagFacts = {
   bag: Bag;
   coffee: Coffee;
+  /** All of its portions, in the order they were frozen: empty and thawed ones too. */
+  portions: readonly FreezeInterval[];
   /** In the freezer with beans in them, in the order they were frozen. */
   open: FreezeInterval[];
   /** Thawed ones, the last first. */
@@ -41,6 +43,7 @@ export function bagFacts(
   return {
     bag,
     coffee,
+    portions,
     open: portions.filter(({ thawedAt, weightGrams }) => thawedAt === null && weightGrams > 0),
     thawed: portions
       .filter(({ thawedAt }) => thawedAt !== null)
@@ -57,6 +60,9 @@ export function bagFacts(
     }),
   };
 }
+
+/** The same bag as the engine's `brewHistory` and `nextBrew` take it. */
+export const historyBag = ({ bag, coffee, portions }: BagFacts) => ({ ...bag, coffee, portions });
 
 /** Bags in use come first, then those that could be next. */
 export const STATUS_ORDER: readonly BagStatus[] = ['active', 'resting', 'frozen', 'finished'];

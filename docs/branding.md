@@ -29,10 +29,39 @@ Things to know when building from it:
   regenerate it, use the real one in Bounce's `bounce-brand/wordmarks/source/`.
 - `tools/render-validation.cjs` only checks that the PNG files exist, so it proves nothing in CI.
 
-**The app's icons are made from the package**, for all three channels: `pnpm brand:generate`
-(`scripts/generate-brand-assets.ts`) writes the favicons, the Apple icon and the installable app's icons to `apps/web/public`, the stable
-ones at its root and the others in `preview/` and `dev/`. `pnpm brand:check`, which `check` runs, fails when one differs from the package.
-A build links the icons of its own channel, and its manifest carries that channel's name.
+### What is generated
+
+`pnpm brand:generate` (`scripts/generate-brand-assets.ts`) makes every file below from the package, for all three channels. `pnpm brand:check`,
+which `check` and CI run, fails when the package differs from its manifest, or when one of these files is missing, was edited, or is left over.
+Images may differ by one level in a pixel, since arm64 and x64 round differently; `generate` leaves such a file alone.
+
+| Where | What |
+| --- | --- |
+| `apps/web/public`, with `preview/` and `dev/` | `favicon.ico` and `favicon-mark.svg` for the tab, `icon.svg` for the app's own pages, `pwa-*` and `maskable-*` for the install manifest, `apple-touch-icon.png` for iOS |
+| `favicon.ico` | Stable's, for tools that list repositories |
+| `mipmap-*` in `apps/web/android/app/src/main/res` | The launcher icons: the layers, Android 13's themed one, and flat ones for Android 7 |
+| `drawable-*/splash*.png` there | The launch screen of Android 11 and earlier. Newer ones draw the launcher icon |
+| `values/brand_colors.xml` there | The glow behind the icon on the launch screen |
+
+No other artwork may be put in these places. The page colors in `values/colors.xml` are the interface's, so they are written by hand.
+`BrandLockup` imports its lockups from the package itself.
+
+A build links the icons of its own channel, and its manifest carries that channel's name. The service worker keeps what a page shows, and
+leaves out what is only read while installing: `pwa-*`, `maskable-*` and `apple-touch-icon.png` (`globIgnores` in `vite.config.ts`).
+
+### Opening from an iPhone's Home Screen
+
+iOS takes nothing from the manifest for this. It shows an `apple-touch-startup-image` made for exactly the phone's screen, and otherwise white.
+So in a Safari tab `lib/launchImage.ts` draws one in the page's own color, light and dark, or only the chosen theme's: for the phone's
+screen, and for both of an iPhone Duo's. iOS keeps the image from when the app was added, so an app that was added earlier, or a theme changed
+since, needs it to be removed and added again. WebKit may still show a white frame in dark mode
+([bug 311569](https://bugs.webkit.org/show_bug.cgi?id=311569)).
+
+### Choosing an icon
+
+**Dev and preview builds can wear another icon**, chosen in Settings > Appearance: their own channel's or that of an earlier one, so a
+stable build has nothing to choose (`lib/appIconChannels.ts`). The choice is the device's. On Android it switches the launcher's entry
+(`AppIcons.java`), and in a browser the icons and the install manifest.
 
 ## Neutrals, type and motion
 

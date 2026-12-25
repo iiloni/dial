@@ -20,6 +20,13 @@ services:
       AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-true}
       REGISTRATION: ${REGISTRATION:-closed}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      DIAL_BACKUPS_DIR: /data/backups
+      DIAL_UPDATE_BACKUPS: ${DIAL_UPDATE_BACKUPS:-true}
+      DIAL_UPDATE_BACKUPS_KEPT: ${DIAL_UPDATE_BACKUPS_KEPT:-10}
+    volumes:
+      # Server backups (docs/backups.md). Set DIAL_BACKUPS_MOUNT to a directory on another
+      # disk, writable by UID 1000, so they outlive the database's disk.
+      - ${DIAL_BACKUPS_MOUNT:-backup_data}:/data/backups
     healthcheck:
       test:
         - CMD
@@ -68,3 +75,4 @@ services:
 volumes:
   postgres_data:
   electric_data:
+  backup_data:

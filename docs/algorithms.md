@@ -398,7 +398,8 @@ brews are followed but not shown, and "the first brew of the session" is the fir
 
 ## Cloning a brew
 
-`nextBrew({ bag, brewer, brews, … })` fills the logger when Brew is tapped. The **source** is the first of:
+`nextBrew({ bag, brewer, history, at, from })` fills the logger when Brew is tapped, and tells the Bar what to say before that.
+`history` is `brewHistory(rows)`, every brew made ready for many such questions. The **source** is the first of:
 
 1. the latest brew, by `brewedAt` then `id`, of this bag and brewer. The new brew's `previousBrewId` is its id;
 2. the latest of the same coffee and brewer, from another bag;
@@ -418,7 +419,21 @@ For 2 to 4, `previousBrewId` is null, and the grind is the predictor's, or empty
 Last, an accepted recommendation of source 1 is applied over these. A `grindSetting` value is translated as the source's own reading is. It is not
 applied when the burrs were swapped since or the grinder was replaced.
 
-Tapping Brew again on a brew uses that one as source 1. If its bag is finished the user picks another, and it counts as source 2 or 3 for that bag.
+Tapping Brew again on a brew names it with `from`, and it goes before the latest one of its brewer: as source 1 for its own bag. If that bag is
+finished the user picks another, and it counts as source 2 or 3 for that bag. With another brewer picked, or when it was deleted, it is ignored.
+
+**Examples.** The source is an espresso of 18 g → 36 g, ground at 4.3 and balanced, on a scale of 0 to 10 by 0.1:
+
+| Since, or in place of that | Source | Grind | Also |
+| --- | --- | --- | --- |
+| Nothing | 1 | **4.3** | |
+| The zero moved by +0.5 | 1 | **4.8** | |
+| The burrs were swapped | 1 | **4.3** | "Burrs swapped since this brew" |
+| A grind of 4.1 was accepted, then the zero moved by +0.5 | 1 | **4.6** | |
+| A yield of 40 g was accepted, then the burrs were swapped | 1 | **4.3** | 18 g → 40 g |
+| It was another bag of the coffee | 2 | **4.3**, predicted | No `previousBrewId` |
+| It was a coffee with nothing in common | 3 | Empty | |
+| No brews, and a pour-over brewer without defaults | 4 | Empty | 15 g → 240 g at 94 °C |
 
 ## Cost
 

@@ -1,0 +1,508 @@
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, statfs, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
+import postgres from 'postgres';
+import { uuidv7 } from 'uuidv7';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Db } from '../db/client';
+import { migrationsFolder } from '../db/migrations';
+import * as schema from '../db/schema';
+import {
+  startTestServer,
+  type TestAccount,
+  type TestServer,
+  testPostgres,
+} from '../testing/server';
+import { DATABASE, writeArchive } from './archive';
+import { backUpBeforeUpdate, finishUpdate } from './beforeUpdate';
+import { createBackup, restoreBackup } from './operations';
+import { databaseInfo, dropLeftScratch, dumpDatabase } from './postgres';
+import { type BackupConfig, listBackups, readUpdateState } from './store';
+
+vi.mock('node:fs/promises', async (actual) => {
+  const fs = await actual<typeof import('node:fs/promises')>();
+  return { ...fs, statfs: vi.fn(fs.statfs) };
+});
+
+const available = Boolean(testPostgres) && spawnSync('pg_dump', ['--version']).status === 0;
+const connect = (url: string) => postgres(url, { max: 1, onnotice: () => {} });
+
+/** Backs up and restores real databases with the real pg_dump, pg_restore and psql. */
+describe.skipIf(!available)('backing up and restoring a Dial server', { timeout: 120_000 }, () => {
+  const suffix = randomBytes(6).toString('hex');
+  const databases: string[] = [];
+  const roles: string[] = [];
+  let server: TestServer;
+  let sql: TestServer['sql'];
+  let addDemoCellar: typeof import('../db/demo').addDemoCellar;
+  let admin: postgres.Sql;
+  let ada: TestAccount;
+  let bob: TestAccount;
+  let dir: string;
+  let config: BackupConfig;
+  /** A backup of the demo data, and every row it was made from. */
+  let backup: string;
+  let original: Record<string, string[]>;
+
+  const pathOf = (name: string) => join(config.backupsDir, name);
+  const kinds = async (kind: string) =>
+    (await listBackups(config)).filter((item) => item.kind === kind).map(({ name }) => name);
+
+  /** An empty database, dropped at the end. */
+  async function database(name: string, owner?: { role: string; password: string }) {
+    const full = `dial_backup_${name}_${suffix}`;
+    await admin.unsafe(`CREATE DATABASE "${full}"${owner ? ` OWNER "${owner.role}"` : ''}`);
+    databases.push(full);
+    const url = new URL(testPostgres!);
+    url.pathname = `/${full}`;
+    if (owner) {
+      url.username = owner.role;
+      url.password = owner.password;
+    }
+    return url.toString();
+  }
+
+  /**
+   * Every row of every table in the database, the session table aside, as text so that instants,
+   * decimals and JSON compare exactly. Read from the database, so a table added later counts too.
+   */
+  async function everything(db: postgres.Sql = sql) {
+    const tables = await db<{ name: string }[]>`
+      SELECT tablename AS name FROM pg_tables
+      WHERE schemaname = 'public' AND tablename <> 'session' ORDER BY 1`;
+    const rows: Record<string, string[]> = {};
+    for (const { name } of tables) {
+      const found = await db.unsafe(
+        `SELECT row_to_json(t)::text AS row FROM public."${name}" t ORDER BY 1`,
+      );
+      rows[name] = found.map(({ row }) => row as string);
+    }
+    return rows;
+  }
+  const everythingAt = async (url: string) => {
+    const db = connect(url);
+    try {
+      return await everything(db);
+    } finally {
+      await db.end();
+    }
+  };
+  const count = async (table: string, db: postgres.Sql = sql) =>
+    (await db.unsafe(`SELECT count(*)::int AS n FROM public."${table}"`))[0]!.n as number;
+
+  /** The roles and databases a restore works in, which none may leave behind. */
+  const scratch = async () =>
+    (
+      await admin`
+        SELECT rolname AS name FROM pg_roles WHERE rolname LIKE 'dial_restore_%'
+        UNION ALL SELECT datname FROM pg_database WHERE datname LIKE 'dial_restore_%'`
+    ).map((row) => row.name as string);
+
+  const demo = (db: Db, account: Pick<TestAccount, 'id' | 'barId'>, zone: string) =>
+    db.transaction((tx) =>
+      addDemoCellar(tx, { barId: account.barId, userId: account.id, zone, now: new Date() }),
+    );
+
+  /** An archive with a dump of the test's own, whose checksums are all right. */
+  async function archiveOf(name: string, dumpFile: string, latestMigration = 1) {
+    const path = join(dir, `${name}.zip`);
+    await writeArchive(path, {
+      kind: 'manual',
+      createdAt: new Date(),
+      appVersion: null,
+      dumpFile,
+      database: { postgres: '17', migrations: 1, latestMigration, users: 1, brews: 0, size: 0 },
+    });
+    return path;
+  }
+
+  beforeAll(async () => {
+    server = await startTestServer('backups');
+    ({ sql } = server);
+    // It opens the server's database as it loads, which is the test's own from here on.
+    ({ addDemoCellar } = await import('../db/demo'));
+    admin = connect(testPostgres!);
+    dir = await mkdtemp(join(tmpdir(), 'dial-restore-'));
+    config = {
+      databaseUrl: process.env.DATABASE_URL!,
+      backupsDir: join(dir, 'backups'),
+      migrationsFolder,
+      appVersion: '0.1.0',
+    };
+    await mkdir(config.backupsDir);
+
+    // The first account is the admin.
+    ada = await server.account('Europe/Berlin');
+    bob = await server.account('America/New_York');
+    await demo(server.db, ada, 'Europe/Berlin');
+    await demo(server.db, bob, 'America/New_York');
+    const settings = { mode: 'guided', caffeineHalfLifeHours: 4.5 };
+    for (const as of [ada, bob]) {
+      const saved = await server.request('user-settings', { method: 'PATCH', body: settings, as });
+      expect(saved.status).toBe(200);
+    }
+    expect((await server.request('admin/invites', { body: {}, as: ada })).status).toBe(201);
+    await sql`INSERT INTO verification (id, identifier, value, expires_at)
+      VALUES ('v', 'someone', 'something', now())`;
+
+    original = await everything();
+    // Nothing is proved by a table without rows.
+    for (const [table, rows] of Object.entries(original)) {
+      expect(rows.length, table).toBeGreaterThan(0);
+    }
+    expect(await count('session')).toBeGreaterThan(0);
+    backup = await createBackup(config, { kind: 'manual' });
+  }, 120_000);
+
+  afterAll(async () => {
+    for (const name of databases)
+      await admin.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    for (const role of roles) await admin.unsafe(`DROP ROLE IF EXISTS "${role}"`);
+    await admin?.end();
+    await server?.stop();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  /** What changes after a backup: a bag is emptied, brews go, someone joins, the zone moves. */
+  async function change() {
+    await sql`UPDATE bags SET remaining_weight_grams = 0`;
+    await sql`DELETE FROM brew_logs WHERE bar_id = ${bob.barId}`;
+    await sql`UPDATE bars SET time_zone = 'Pacific/Auckland'`;
+    await sql`INSERT INTO "user" (id, name, email)
+      VALUES (${uuidv7()}, 'Eve', ${`${uuidv7()}@example.com`})`;
+  }
+
+  it('lists what a backup holds', async () => {
+    const [{ brews }] = (await sql`
+      SELECT count(*)::int AS brews FROM brew_logs WHERE deleted_at IS NULL`) as [
+      { brews: number },
+    ];
+    expect(brews).toBeGreaterThan(100);
+    expect((await listBackups(config)).find(({ name }) => name === backup)).toMatchObject({
+      kind: 'manual',
+      appVersion: '0.1.0',
+      users: 2,
+      brews,
+      problem: null,
+    });
+  });
+
+  it('puts back every row but the sessions, and keeps the database it replaced', async () => {
+    await change();
+    const changed = await everything();
+    expect(changed).not.toEqual(original);
+    const outcome = await restoreBackup(config, pathOf(backup));
+    expect(await everything()).toEqual(original);
+    // Sessions are not in the backup, and the ones from before the restore are gone too.
+    expect(await count('session')).toBe(0);
+    await expect.poll(scratch, { timeout: 30_000 }).toEqual([]);
+
+    // What the restore replaced can itself be restored, which undoes it.
+    expect(outcome.safetyBackup).toMatch(/-pre-restore(-\d+)?\.zip$/);
+    await restoreBackup(config, pathOf(outcome.safetyBackup!));
+    expect(await everything()).toEqual(changed);
+    await restoreBackup(config, pathOf(backup));
+    expect(await everything()).toEqual(original);
+  });
+
+  it('restores onto a new server, whose database is empty', async () => {
+    const url = await database('empty');
+    const outcome = await restoreBackup({ ...config, databaseUrl: url }, pathOf(backup));
+    expect(outcome.safetyBackup).toBeNull();
+    expect(await everythingAt(url)).toEqual(original);
+  });
+
+  it('restores onto a server with other accounts and brews, leaving none of them', async () => {
+    const url = await database('other');
+    const other = connect(url);
+    try {
+      const db = drizzle(other, { schema, casing: 'snake_case' });
+      await migrate(db, { migrationsFolder });
+      const [id, barId] = [uuidv7(), uuidv7()];
+      await db.insert(schema.user).values({ id, name: 'Cy', email: 'cy@x.org', role: 'admin' });
+      await db.insert(schema.bars).values({ id: barId, timeZone: 'Asia/Tokyo' });
+      await db.insert(schema.barMembers).values({ barId, userId: id });
+      await demo(db, { id, barId }, 'Asia/Tokyo');
+    } finally {
+      await other.end();
+    }
+    const outcome = await restoreBackup({ ...config, databaseUrl: url }, pathOf(backup));
+    expect(outcome.safetyBackup).not.toBeNull();
+    expect(await everythingAt(url)).toEqual(original);
+  });
+
+  it('restores as a plain owner of the database, who can make no roles', async () => {
+    const owner = { role: `dial_backup_owner_${suffix}`, password: 'secret' };
+    roles.push(owner.role);
+    await admin.unsafe(`CREATE ROLE "${owner.role}" LOGIN PASSWORD 'secret' CREATEDB`);
+    const url = await database('owned', owner);
+    await restoreBackup({ ...config, databaseUrl: url }, pathOf(backup));
+    expect(await everythingAt(url)).toEqual(original);
+  });
+
+  it('does not load a dump as a role that reaches the host without being a superuser', async () => {
+    const powerful = { role: `dial_backup_powerful_${suffix}`, password: 'secret' };
+    roles.push(powerful.role);
+    await admin.unsafe(`CREATE ROLE "${powerful.role}" LOGIN PASSWORD 'secret' CREATEDB`);
+    await admin.unsafe(`GRANT pg_read_server_files TO "${powerful.role}"`);
+    const url = await database('powerful', powerful);
+    await expect(restoreBackup({ ...config, databaseUrl: url }, pathOf(backup))).rejects.toThrow(
+      /Restore with a superuser/,
+    );
+    expect(await everythingAt(url)).toEqual({});
+  });
+
+  it('brings a backup from before the newest migrations up to date', async () => {
+    const older = join(dir, 'first-migrations');
+    await cp(migrationsFolder, older, { recursive: true });
+    const journal = JSON.parse(await readFile(join(older, 'meta', '_journal.json'), 'utf8'));
+    expect(journal.entries.length).toBeGreaterThan(1);
+    journal.entries = journal.entries.slice(0, 1);
+    await writeFile(join(older, 'meta', '_journal.json'), JSON.stringify(journal));
+    const then = { ...config, databaseUrl: await database('older'), migrationsFolder: older };
+    const old = connect(then.databaseUrl);
+    try {
+      await migrate(drizzle(old), { migrationsFolder: older });
+      await old`INSERT INTO "user" (id, name, email, role) VALUES ('old', 'Old', 'o@x.org', 'admin')`;
+    } finally {
+      await old.end();
+    }
+    const name = await createBackup(then, { kind: 'manual' });
+
+    const url = await database('newer');
+    await restoreBackup({ ...config, databaseUrl: url }, pathOf(name));
+    const restored = await everythingAt(url);
+    expect(Object.keys(restored)).toEqual(Object.keys(original));
+    expect(restored.user).toHaveLength(1);
+    // Its migrations are noted as done, so the server that starts on it runs none twice.
+    expect((await databaseInfo(url)).latestMigration).toBe(
+      (await databaseInfo(config.databaseUrl)).latestMigration,
+    );
+  });
+
+  it('leaves the server as it was when a backup cannot be restored', async () => {
+    await change();
+    const changed = await everything();
+    const sessions = await count('session');
+    const safetyBackups = await kinds('pre-restore');
+    const bytes = await readFile(pathOf(backup));
+    const write = async (name: string, contents: Uint8Array) => {
+      await writeFile(join(dir, name), contents);
+      return join(dir, name);
+    };
+
+    // Damaged: one byte of the dump, somewhere in the middle.
+    const damaged = Buffer.from(bytes);
+    const at = damaged.indexOf('PGDMP') + 5000;
+    damaged.writeUInt8(damaged.readUInt8(at) ^ 0xff, at);
+    await expect(restoreBackup(config, await write('damaged.zip', damaged))).rejects.toThrow(
+      /does not match its checksum/,
+    );
+    // Cut short, wherever the copying stopped.
+    for (const part of [0.1, 0.5, 0.9]) {
+      const cut = bytes.subarray(0, Math.floor(bytes.length * part));
+      await expect(restoreBackup(config, await write('cut.zip', cut))).rejects.toThrow(/cut short/);
+    }
+    await expect(
+      restoreBackup(config, await write('cut.zip', bytes.subarray(0, bytes.length - 1))),
+    ).rejects.toThrow(/cut short/);
+    // Not one of ours.
+    await expect(
+      restoreBackup(config, await write('photo.zip', Buffer.from('JFIF, not a zip'))),
+    ).rejects.toThrow(/not a zip archive/);
+
+    // From a newer version.
+    const old = join(dir, 'no-migrations');
+    await mkdir(join(old, 'meta'), { recursive: true });
+    await writeFile(join(old, 'meta', '_journal.json'), '{"entries":[{"when":1}]}');
+    await expect(
+      restoreBackup({ ...config, migrationsFolder: old }, pathOf(backup)),
+    ).rejects.toThrow(/made by a newer version of Dial/);
+    // Onto a database that a newer version has migrated.
+    await sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at)
+      VALUES ('later', 9999999999999)`;
+    await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(
+      /migrated by a newer version/,
+    );
+    await sql`DELETE FROM drizzle.__drizzle_migrations WHERE hash = 'later'`;
+
+    // The right checksums around a dump that is no dump, or one with nobody in charge.
+    const nonsense = await archiveOf('nonsense', await write('dump', Buffer.from('nonsense')));
+    await expect(restoreBackup(config, nonsense)).rejects.toThrow(/pg_restore failed/);
+    const nobody = await database('nobody');
+    const empty = connect(nobody);
+    await migrate(drizzle(empty), { migrationsFolder });
+    await empty.end();
+    const dump = join(dir, DATABASE);
+    await dumpDatabase(nobody, dump);
+    await expect(restoreBackup(config, await archiveOf('nobody', dump))).rejects.toThrow(
+      /no admin account/,
+    );
+
+    // With no room for it: a Postgres on the same disk would stop halfway.
+    vi.mocked(statfs).mockResolvedValueOnce({ bavail: 80, bsize: 1024 * 1024 } as never);
+    await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/MB of free space/);
+
+    expect(await everything()).toEqual(changed);
+    expect(await count('session')).toBe(sessions);
+    // None got as far as replacing anything, so none cost a copy from before an earlier restore.
+    expect(await kinds('pre-restore')).toEqual(safetyBackups);
+
+    // Halfway through replacing the rows.
+    await sql`ALTER TABLE caffeine_entries ADD CONSTRAINT broken CHECK (false) NOT VALID`;
+    await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/psql failed/);
+    await sql`ALTER TABLE caffeine_entries DROP CONSTRAINT broken`;
+    expect(await everything()).toEqual(changed);
+    expect(await count('session')).toBe(sessions);
+
+    await expect.poll(scratch, { timeout: 30_000 }).toEqual([]);
+    expect(await readdir(join(config.backupsDir, '.tmp'))).toEqual([]);
+    await restoreBackup(config, pathOf(backup));
+    expect(await everything()).toEqual(original);
+  });
+
+  it('clears away the copy that a killed restore left, and not one in use', async () => {
+    const [left, used] = ['a', 'b'].map((id) => `dial_restore_${id}${suffix.slice(1)}`);
+    for (const name of [left, used]) {
+      await admin.unsafe(`CREATE ROLE "${name}"`);
+      await admin.unsafe(`CREATE DATABASE "${name}" OWNER "${name}"`);
+    }
+    const restoring = postgres(testPostgres!, { max: 1, connection: { application_name: used! } });
+    try {
+      await restoring`SELECT 1`;
+      await dropLeftScratch(config.databaseUrl);
+      expect(await scratch()).toEqual([used, used]);
+    } finally {
+      await restoring.end();
+    }
+    await expect
+      .poll(async () => {
+        await dropLeftScratch(config.databaseUrl);
+        return scratch();
+      })
+      .toEqual([]);
+  });
+
+  describe('before an update', () => {
+    let updating: BackupConfig;
+    const quick = { retryMs: 1 };
+    let folder = 0;
+    const fresh = async () => {
+      const backupsDir = join(dir, `update-${folder++}`);
+      await mkdir(backupsDir);
+      updating = { ...config, backupsDir };
+    };
+    const updateBackups = async () => (await listBackups(updating)).map(({ name }) => name);
+
+    it('backs up once for a new release, however often the server restarts', async () => {
+      await fresh();
+      // The first start of this release: nothing has run here before.
+      expect(await backUpBeforeUpdate(updating, 2)).toBeNull();
+      await finishUpdate(updating);
+      expect(await backUpBeforeUpdate(updating, 2)).toBeNull();
+
+      const next = { ...updating, appVersion: '0.2.0' };
+      const name = await backUpBeforeUpdate(next, 2);
+      expect(name).toMatch(/-update\.zip$/);
+      // It never got to start, all day long: the data is the same and has its backup.
+      const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
+      expect(await backUpBeforeUpdate(next, 2, { now: tomorrow })).toBeNull();
+      expect(await updateBackups()).toEqual([name]);
+
+      // Started in the end, and later updated again.
+      await finishUpdate(next);
+      expect(await backUpBeforeUpdate(next, 2, { now: tomorrow })).toBeNull();
+      const later = { ...next, appVersion: '0.3.0' };
+      expect(await backUpBeforeUpdate(later, 2, { now: tomorrow })).not.toBeNull();
+      await finishUpdate(later);
+      const last = await backUpBeforeUpdate({ ...later, appVersion: '0.4.0' }, 2, {
+        now: tomorrow,
+      });
+      // Only so many are kept.
+      expect(await updateBackups()).toHaveLength(2);
+      expect(await updateBackups()).toContain(last);
+      expect(await updateBackups()).not.toContain(name);
+    });
+
+    it('takes a backup made just before the update, but not one from before the last', async () => {
+      await fresh();
+      await finishUpdate(updating);
+      const next = { ...updating, appVersion: '0.2.0' };
+      const first = await backUpBeforeUpdate(next, 9);
+      expect(first).not.toBeNull();
+      await finishUpdate(next, new Date(Date.now() + 1000));
+      // Minutes later a fix for it comes, and the data has changed.
+      const fix = { ...updating, appVersion: '0.2.1' };
+      const second = await backUpBeforeUpdate(fix, 9, { now: Date.now() + 60_000 });
+      expect(second).not.toBeNull();
+      await finishUpdate(fix, new Date(Date.now() - 60_000));
+      // One the host's script made on its way to the next.
+      await createBackup(updating, { kind: 'update' });
+      expect(await backUpBeforeUpdate({ ...updating, appVersion: '0.3.0' }, 9)).toBeNull();
+    });
+
+    it('counts a waiting migration as an update, whatever the release says', async () => {
+      await fresh();
+      const [latest] = await sql`
+        DELETE FROM drizzle.__drizzle_migrations
+        WHERE created_at = (SELECT max(created_at) FROM drizzle.__drizzle_migrations)
+        RETURNING hash, created_at`;
+      try {
+        const unreleased = { ...updating, appVersion: null };
+        expect(await backUpBeforeUpdate(unreleased, 2)).toMatch(/-update\.zip$/);
+      } finally {
+        await sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at)
+          VALUES (${latest!.hash}, ${latest!.created_at})`;
+      }
+    });
+
+    it('lets the server start when the backup cannot be made, and says so', async () => {
+      await fresh();
+      await finishUpdate(updating);
+      const next = { ...updating, appVersion: '0.2.0' };
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const path = process.env.PATH;
+      try {
+        process.env.PATH = '/nowhere';
+        expect(await backUpBeforeUpdate(next, 2, quick)).toBeNull();
+        expect(logged.mock.calls.flat().join()).toMatch(/Updating without a backup/);
+        // Nor when even the notes about it cannot be written.
+        const missing = { ...next, backupsDir: '/proc/nowhere' };
+        expect(await backUpBeforeUpdate(missing, 2, quick)).toBeNull();
+        await finishUpdate(missing);
+      } finally {
+        process.env.PATH = path;
+        logged.mockRestore();
+      }
+      expect((await readUpdateState(updating.backupsDir)).failure?.reason).toMatch(
+        /pg_dump is not installed/,
+      );
+      await finishUpdate(next);
+      expect((await readUpdateState(updating.backupsDir)).failure).not.toBeNull();
+      // Any backup since is as good.
+      await createBackup(next, { kind: 'manual' });
+      expect(await readUpdateState(updating.backupsDir)).toMatchObject({
+        version: '0.2.0',
+        failure: null,
+      });
+    });
+
+    it('stops trying when each attempt took the server down with it', async () => {
+      await fresh();
+      await finishUpdate(updating);
+      await writeFile(
+        join(updating.backupsDir, 'update.json'),
+        JSON.stringify({ ...(await readUpdateState(updating.backupsDir)), attempts: 3 }),
+      );
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(await backUpBeforeUpdate({ ...updating, appVersion: '0.2.0' }, 2, quick)).toBeNull();
+      logged.mockRestore();
+      expect(await updateBackups()).toEqual([]);
+      expect((await readUpdateState(updating.backupsDir)).failure?.reason).toMatch(/stopped/);
+    });
+  });
+});

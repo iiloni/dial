@@ -7,6 +7,7 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 | Map | Covers |
 | --- | --- |
 | [app-shell.md](app-shell.md) | The dock, the main pages, the header, the open view, layouts and folding |
+| [bar.md](bar.md) | The Bar, what the next brew starts from, and adding caffeine from it |
 | [brew-timer.md](brew-timer.md) | The brew timer, its cues and sounds, and the wake lock |
 | [accounts.md](accounts.md) | Accounts, invites, user administration, the hidden bar and a user's own account |
 | [settings.md](settings.md) | The Settings pages, reading and changing a setting, and the app's version |
@@ -14,8 +15,10 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 | [brews.md](brews.md) | Brew logs, what they take from the cellar, and the caffeine timeline |
 | [caffeine.md](caffeine.md) | The Caffeine tab, the quick-add, the curve and the parts for charts |
 | [drift.md](drift.md) | The Drift tab, its chart and its filters |
+| [backups.md](backups.md) | Server backups, restoring them and the backup before an update |
 | [engine.md](engine.md) | The calculations in `packages/shared/src/engine` |
 | [sync.md](sync.md) | Synced rows, offline writes, the protocol gate and the installable app |
+| [../android.md](../android.md) | The Android app, and what differs in it |
 | [../ci.md](../ci.md) | The CI jobs, the merge gate and the scripts behind them |
 | [../branding.md](../branding.md) | Artwork, colors and type |
 

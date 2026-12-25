@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- From dial-brand/, by pnpm brand:generate. -->
+<resources>
+    <color name="splashGlowStable">#C48352</color>
+    <color name="splashGlowPreview">#8C68FF</color>
+    <color name="splashGlowDev">#69B3F4</color>
+</resources>

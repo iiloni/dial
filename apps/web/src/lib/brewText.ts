@@ -1,5 +1,6 @@
-import type { BrewLog } from '@dial/shared';
+import type { Archetype, BrewLog } from '@dial/shared';
 import { roundTo } from '@dial/shared/engine/rounding';
+import type { BrewerRow } from './barView';
 import { gramsText } from './cellarText';
 
 /** A brew's recipe in words and numbers, the same wherever one is summed up. */
@@ -58,4 +59,35 @@ export function recipeText(brew: Recipe) {
   ]
     .filter((part) => part !== null)
     .join(' · ');
+}
+
+/** What an espresso machine does is called pulling. */
+export const brewVerb = (archetype: Archetype) => (archetype === 'espresso' ? 'Pull' : 'Brew');
+
+/**
+ * What to know before the next brew of a pair, or null when it is the same again: everything that
+ * Brew fills in otherwise than the last one, or where to start a pair that is new.
+ */
+export function nextText({ last, next }: BrewerRow) {
+  const { values, prediction, burrsSwapped, recommended } = next;
+  const start =
+    prediction && `Start at ${settingText(prediction.recommendedGrind)} · ${prediction.basisLabel}`;
+  if (!last) return start ?? 'No history yet';
+
+  const { grindSetting, doseGrams, yieldGrams } = values;
+  const changes: string[] = [];
+  if (!prediction && grindSetting !== null && grindSetting !== last.grindSetting)
+    changes.push(settingText(grindSetting));
+  if (recommended === 'doseGrams') changes.push(`${gramsText(doseGrams)} of coffee`);
+  if (recommended === 'yieldGrams' && yieldGrams !== null)
+    changes.push(`${gramsText(yieldGrams)} in the cup`);
+  // Its grinder is gone, and nothing says where the other one starts.
+  const isUnset = grindSetting === null && last.grindSetting !== null;
+  const said = [
+    start,
+    burrsSwapped ? 'Burrs swapped since' : null,
+    isUnset ? 'Set the grind anew' : null,
+    changes.length > 0 ? `Next: ${changes.join(' · ')}` : null,
+  ].filter((part) => part !== null);
+  return said.length === 0 ? null : said.join(' · ');
 }

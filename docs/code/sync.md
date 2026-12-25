@@ -18,7 +18,7 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 | `syncedCollection.ts` | What makes one of them: the stream, the device's copy and the registry. Opens the account's data as it loads |
 | `collections.ts` | The outbox: storing, sending, undoing, `predict`, and showing older changes under newer ones |
 | `takenWrites.ts`, `shapeLog.ts` | Changes the server has and the device has not saved, and where each stream is in its log |
-| `localStore.ts` | The SQLite database on OPFS, the IndexedDB outbox, and what tells whether the server can be reached |
+| `localStore.ts` | The SQLite database, on OPFS or Android's own, the IndexedDB outbox, and what tells whether the server can be reached |
 | `outboxLeader.ts` | Which tab has the outbox |
 | `compatibility.ts`, `shapeFetch.ts` | The protocol, an ended session, and answers that are not Electric's |
 | `writeRequests.ts` | Request bodies from what the outbox kept of a change |
@@ -28,9 +28,9 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 
 - `bars.ts` and `userSettings.ts` are the pattern for reading and changing one row. `grinders.ts` and `bags.ts` are the one for lists,
   and for a change that also changes other rows.
-- `components/SyncHost`, in `AppShell`, starts all of it on every signed-in page. It has a place of its own there, so a fold
-  never starts it again. `components/SyncIndicator`, in `PageHeader`'s toolbar, and `components/WebUpdatePrompt` say what it has
-  to say.
+- `components/SyncHost`, in `AppShell`, starts all of it on every signed-in page. It has a place of its own there, so a
+  fold never starts it again. `components/SyncIndicator`, in `PageHeader`'s toolbar, and `components/WebUpdatePrompt`
+  (`AppUpdatePrompt` in the Android app) say what it has to say.
 - `components/BarSettings` shows and changes the bar's zone, among [other settings](settings.md). The E2E tests of sync and the smoke test watch it there, at
   `/settings/bar` (`expectBarOf` and `zoneShown` in `e2e/helpers.ts`, `shows` in `scripts/production-offline.mjs`).
 - `src/sw.ts` is the service worker. `vite.config.ts` has what it caches, the manifest and each channel's icons.
