@@ -17,9 +17,9 @@ const decimalsOf = (step: number) => String(roundTo(step, 6)).split('.')[1]?.len
  * With the decimal mark of this device's language (docs/spec.md, "Platform"), in the digits a
  * number keyboard types.
  */
-const format = (value: number, digits: number) =>
+const format = (value: number, digits: number, least = digits) =>
   value.toLocaleString(undefined, {
-    minimumFractionDigits: digits,
+    minimumFractionDigits: least,
     maximumFractionDigits: digits,
     useGrouping: false,
     numberingSystem: 'latn',
@@ -46,6 +46,7 @@ export function Stepper({
   min = 0,
   max = Number.POSITIVE_INFINITY,
   digits = decimalsOf(step),
+  trim = false,
   start = min,
   large = false,
   className,
@@ -61,6 +62,8 @@ export function Stepper({
   max?: number;
   /** Decimals shown and kept; those of the step unless a typed value may be finer. */
   digits?: number;
+  /** Leaves out decimals that are zero: "250", and "180.5". */
+  trim?: boolean;
   start?: number;
   large?: boolean;
   className?: string;
@@ -69,7 +72,7 @@ export function Stepper({
   const [draft, setDraft] = useState<string | null>(null);
   const latest = useRef(value);
   latest.current = value;
-  const shown = draft ?? (value === null ? '' : format(value, digits));
+  const shown = draft ?? (value === null ? '' : format(value, digits, trim ? 0 : digits));
 
   function set(next: number) {
     const kept = roundTo(Math.min(max, Math.max(min, next)), digits);
@@ -209,7 +212,8 @@ function StepButton({
       }}
       className={cn(
         'flex shrink-0 touch-manipulation select-none items-center justify-center rounded-[0.9375rem] text-brand outline-none transition-colors [-webkit-touch-callout:none] hover:bg-foreground/[0.04] focus-visible:ring-[3px] focus-visible:ring-ring/60 active:bg-foreground/[0.08] aria-disabled:text-muted-foreground aria-disabled:opacity-50',
-        large ? 'w-16' : 'w-12',
+        // Never more than a quarter, so the number fits at a large system font.
+        large ? 'w-[min(4rem,25%)]' : 'w-[min(3rem,25%)]',
       )}
     >
       <Icon className={large ? 'size-7' : 'size-5'} strokeWidth={2.25} aria-hidden />

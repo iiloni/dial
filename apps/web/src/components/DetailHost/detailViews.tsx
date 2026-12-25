@@ -1,5 +1,5 @@
 import { Bean, CupSoda, type LucideIcon, NotebookPen, Package, Settings2 } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { type ComponentType, lazy } from 'react';
 import { DetailView } from '@/components/DetailView/DetailView';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import type { DetailKind } from '@/lib/detailView';
@@ -11,8 +11,8 @@ export type DetailViewProps = { id: string };
  * `lazy(() => import('@/components/BagView/BagView'))` in place of its `missing(…)`.
  */
 export const DETAIL_VIEWS: Record<DetailKind, ComponentType<DetailViewProps>> = {
-  bag: missing('bag'),
-  coffee: missing('coffee'),
+  bag: lazy(() => import('@/components/BagView/BagView')),
+  coffee: lazy(() => import('@/components/CoffeeView/CoffeeView')),
   grinder: missing('grinder'),
   brewer: missing('brewer'),
   brew: missing('brew'),

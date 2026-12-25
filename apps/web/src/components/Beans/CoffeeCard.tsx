@@ -1,0 +1,113 @@
+import type { Coffee } from '@dial/shared';
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { BagRow } from '@/components/BagRow/BagRow';
+import { openCellarSheet } from '@/lib/cellarSheets';
+import { coffeeLine, plural } from '@/lib/cellarText';
+import type { CoffeeGroup } from '@/lib/cellarView';
+import { openDetail, openedDetail } from '@/lib/detailView';
+import { haptics } from '@/lib/haptics';
+import { cn } from '@/lib/utils';
+
+const row =
+  'flex w-full min-w-0 items-center gap-2 px-4 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset';
+
+/** Plain words, as every tasting note is (docs/branding.md, "Rules"). */
+export function TastingNotes({ coffee }: { coffee: Pick<Coffee, 'tastingNotes'> }) {
+  if (coffee.tastingNotes.length === 0) return null;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {coffee.tastingNotes.map((note) => (
+        <span
+          key={note}
+          className="wrap-anywhere rounded-lg bg-foreground/[0.05] px-2 py-0.5 text-foreground/80 text-xs leading-5"
+        >
+          {note}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * A coffee with its bags: beside each other where there is room, and the bags under it where not.
+ * Finished ones are folded, and one without a bag in use offers the next.
+ */
+export function CoffeeCard({
+  group: { coffee, bags, finished },
+  zone,
+  today,
+  showFinished,
+}: {
+  group: CoffeeGroup;
+  zone: string;
+  today: string;
+  /** Whether finished bags are what is looked for. */
+  showFinished: boolean;
+}) {
+  const [unfolded, setUnfolded] = useState(false);
+  const isOpen = openedDetail.use()?.id === coffee.id;
+  const line = coffeeLine(coffee);
+  const shown = unfolded || showFinished;
+  return (
+    <article
+      aria-label={coffee.name}
+      className="grid min-w-0 overflow-hidden rounded-2xl border bg-card text-card-foreground @xl:grid-cols-[2fr_3fr]"
+    >
+      <button
+        type="button"
+        aria-current={isOpen || undefined}
+        onClick={() => openDetail({ kind: 'coffee', id: coffee.id })}
+        className={cn(row, 'min-h-14 py-3 @xl:items-start', isOpen && 'bg-foreground/[0.05]')}
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="flex flex-col">
+            <span className="wrap-anywhere font-display font-semibold text-lg leading-snug">
+              {coffee.name}
+            </span>
+            {line && <span className="wrap-anywhere text-muted-foreground text-sm">{line}</span>}
+          </span>
+          <TastingNotes coffee={coffee} />
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground @xl:mt-1.5" aria-hidden />
+      </button>
+      <div className="flex min-w-0 flex-col divide-y border-t @xl:border-t-0 @xl:border-l">
+        {bags.map((facts) => (
+          <BagRow key={facts.bag.id} facts={facts} zone={zone} today={today} />
+        ))}
+        {bags.length === 0 && coffee.archivedAt === null && (
+          <button
+            type="button"
+            aria-label={`New bag of ${coffee.name}`}
+            onClick={() => openCellarSheet({ kind: 'newBag', coffeeId: coffee.id })}
+            className={cn(row, 'min-h-12 font-medium text-brand text-sm')}
+          >
+            <Plus className="size-4" aria-hidden />
+            New bag
+          </button>
+        )}
+        {finished.length > 0 && !showFinished && (
+          <button
+            type="button"
+            aria-expanded={unfolded}
+            onClick={() => {
+              haptics.selection();
+              setUnfolded(!unfolded);
+            }}
+            className={cn(row, 'min-h-12 text-muted-foreground text-sm tabular-nums')}
+          >
+            {plural(finished.length, 'finished', 'finished')}
+            <ChevronDown
+              className={cn('size-4 transition-transform duration-200', unfolded && 'rotate-180')}
+              aria-hidden
+            />
+          </button>
+        )}
+        {shown &&
+          finished.map((facts) => (
+            <BagRow key={facts.bag.id} facts={facts} zone={zone} today={today} />
+          ))}
+      </div>
+    </article>
+  );
+}

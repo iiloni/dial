@@ -102,7 +102,9 @@ export function SheetFrame({
                 // An open view is rendered from outside the sheet (`DetailHost`), so Radix takes
                 // what happens in it for something beside the sheet.
                 const { target } = event.detail.originalEvent;
-                if (target instanceof Node && content.current?.contains(target))
+                if (!(target instanceof Element)) return;
+                // A toast is over the sheet: its Undo leaves the sheet as it is.
+                if (content.current?.contains(target) || target.closest('[data-sonner-toaster]'))
                   event.preventDefault();
               }}
               onEscapeKeyDown={leaveOwnEscape}

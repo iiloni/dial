@@ -1,0 +1,207 @@
+import { roastLevelSchema } from '@dial/shared';
+import { Bean, Plus, SearchX } from 'lucide-react';
+import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { ChoicePills, toggled } from '@/components/ChoicePills/ChoicePills';
+import { EmptyState } from '@/components/EmptyState/EmptyState';
+import { FilterSheet } from '@/components/FilterSheet/FilterSheet';
+import { Narrowed, SearchBar } from '@/components/SearchBar/SearchBar';
+import { Button } from '@/components/ui/button';
+import { getSignedInUser } from '@/lib/auth';
+import { STATUS_ORDER } from '@/lib/bagFacts';
+import { cellarFiltersKey } from '@/lib/cellarFilters';
+import { useAskedSearch } from '@/lib/cellarSearch';
+import { openCellarSheet } from '@/lib/cellarSheets';
+import { plural, ROAST_LEVEL_NAMES, STATUS_NAMES } from '@/lib/cellarText';
+import {
+  type CellarFilters,
+  type CoffeeGroup,
+  cellarFiltersSchema,
+  cellarGroups,
+  filterCount,
+  NO_FILTERS,
+  type Roaster,
+  roastersOf,
+} from '@/lib/cellarView';
+import { usePersistentState } from '@/lib/storage';
+import { useCellar, useToday } from '@/lib/useCellar';
+import { CoffeeCard } from './CoffeeCard';
+
+const newBag = () => openCellarSheet({ kind: 'newBag' });
+
+/** The Cellar's bags under their coffees (docs/spec.md, "Beans"). */
+export function Beans() {
+  const { coffees, bags, zone, isAwaited } = useCellar();
+  const today = useToday();
+  const [filters, setFilters] = usePersistentState(
+    cellarFiltersKey(getSignedInUser()?.id ?? ''),
+    cellarFiltersSchema,
+    NO_FILTERS,
+  );
+  const [search, setSearch] = useState('');
+  const [filtering, setFiltering] = useState(false);
+  // Typing stays ahead of a long list.
+  const searched = useDeferredValue(search);
+  const groups = useMemo(
+    () => cellarGroups(coffees, bags, filters, searched),
+    [coffees, bags, filters, searched],
+  );
+  const field = useRef<HTMLInputElement>(null);
+  useAskedSearch(field);
+
+  if (isAwaited) return null;
+  if (coffees.length === 0)
+    return (
+      <EmptyState
+        icon={Bean}
+        title="No coffee yet"
+        action={
+          <Button className="h-12 rounded-xl px-5" onClick={newBag}>
+            <Plus aria-hidden />
+            New bag
+          </Button>
+        }
+      >
+        Add the bag you're drinking now.
+      </EmptyState>
+    );
+
+  const roasters = roastersOf(coffees);
+  const archived = coffees.filter(({ archivedAt }) => archivedAt !== null).length;
+  const count = filterCount(filters);
+  const isNarrowed = count > 0 || searched.trim() !== '';
+  const clear = () => {
+    setSearch('');
+    setFilters(NO_FILTERS);
+  };
+  return (
+    <div className="@container flex flex-col gap-4 pb-2">
+      <SearchBar
+        label="Search coffees"
+        value={search}
+        onChange={setSearch}
+        inputRef={field}
+        filters={count}
+        onFilters={() => setFiltering(true)}
+      >
+        <Button
+          className="h-12 rounded-2xl px-4 @max-[20rem]:w-12 @max-[20rem]:px-0"
+          aria-label="New bag"
+          onClick={newBag}
+        >
+          <Plus className="size-5" aria-hidden />
+          <span className="@max-[20rem]:hidden">New bag</span>
+        </Button>
+      </SearchBar>
+      {isNarrowed && (
+        <Narrowed
+          shown={plural(groups.length, 'coffee')}
+          by={filterWords(filters, roasters)}
+          onClear={clear}
+        />
+      )}
+      {groups.length === 0 ? (
+        isNarrowed ? (
+          <EmptyState
+            icon={SearchX}
+            title="No coffee matches"
+            action={
+              <Button variant="secondary" className="h-12 rounded-xl px-5" onClick={clear}>
+                {count > 0 ? 'Clear filters' : 'Clear search'}
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState icon={Bean} title="Every coffee is archived">
+            They show with the Archived filter.
+          </EmptyState>
+        )
+      ) : (
+        <CoffeeList
+          groups={groups}
+          zone={zone}
+          today={today}
+          showFinished={filters.statuses.includes('finished')}
+        />
+      )}
+      <FilterSheet
+        open={filtering}
+        onOpenChange={setFiltering}
+        onClear={count > 0 ? () => setFilters(NO_FILTERS) : undefined}
+        showing={`Show ${plural(groups.length, 'coffee')}`}
+      >
+        <ChoicePills
+          legend="Bags"
+          options={STATUS_ORDER.map((value) => ({ value, label: STATUS_NAMES[value] }))}
+          chosen={filters.statuses}
+          onToggle={(status) =>
+            setFilters({ ...filters, statuses: toggled(filters.statuses, status) })
+          }
+        />
+        <ChoicePills
+          legend="Roast level"
+          options={roastLevelSchema.options.map((value) => ({
+            value,
+            label: ROAST_LEVEL_NAMES[value],
+          }))}
+          chosen={filters.roastLevels}
+          onToggle={(level) =>
+            setFilters({ ...filters, roastLevels: toggled(filters.roastLevels, level) })
+          }
+        />
+        {roasters.length > 0 && (
+          <ChoicePills
+            legend="Roaster"
+            options={roasters.map(({ key, name }) => ({ value: key, label: name }))}
+            chosen={filters.roasters}
+            onToggle={(roaster) =>
+              setFilters({ ...filters, roasters: toggled(filters.roasters, roaster) })
+            }
+          />
+        )}
+        {(archived > 0 || filters.archived) && (
+          <ChoicePills
+            legend="Archive"
+            options={[{ value: 'archived', label: `Archived coffees (${archived})` }]}
+            chosen={filters.archived ? ['archived'] : []}
+            onToggle={() => setFilters({ ...filters, archived: !filters.archived })}
+          />
+        )}
+      </FilterSheet>
+    </div>
+  );
+}
+
+/** What is on, in words. */
+function filterWords(filters: CellarFilters, roasters: readonly Roaster[]) {
+  const { statuses, roastLevels, archived } = filters;
+  return [
+    ...statuses.map((status) => STATUS_NAMES[status]),
+    ...roastLevels.map((level) => `${ROAST_LEVEL_NAMES[level]} roast`),
+    // One whose last coffee is gone has only its key left.
+    ...filters.roasters.map((key) => roasters.find((each) => each.key === key)?.name ?? key),
+    ...(archived ? ['Archived'] : []),
+  ];
+}
+
+/** Drawn again only when the list itself changes, not with every letter of a search. */
+const CoffeeList = memo(function CoffeeList({
+  groups,
+  zone,
+  today,
+  showFinished,
+}: {
+  groups: readonly CoffeeGroup[];
+  zone: string;
+  today: string;
+  showFinished: boolean;
+}) {
+  return (
+    <ul className="flex flex-col gap-3" aria-label="Coffees">
+      {groups.map((group) => (
+        <li key={group.coffee.id}>
+          <CoffeeCard group={group} zone={zone} today={today} showFinished={showFinished} />
+        </li>
+      ))}
+    </ul>
+  );
+});
