@@ -453,7 +453,13 @@ export function correctGrinder(draft: BrewDraft, grinderId: string | null): Brew
 // What follows from the numbers.
 
 /** Grams in the cup, or poured, for each gram of coffee. Null while one is missing. */
-export function ratioOf(archetype: Archetype, values: BrewFormValues) {
+export function ratioOf(
+  archetype: Archetype,
+  values: Pick<
+    BrewFormValues,
+    'doseGrams' | 'yieldGrams' | 'waterWeightGrams' | 'iceWeightGrams' | 'temperatureMode'
+  >,
+) {
   const { doseGrams, yieldGrams, waterWeightGrams, iceWeightGrams } = values;
   const ice = values.temperatureMode === 'iced' ? (iceWeightGrams ?? 0) : 0;
   const poured =
@@ -466,7 +472,10 @@ export function ratioOf(archetype: Archetype, values: BrewFormValues) {
 }
 
 /** An immersion that was diluted, as it is drunk. Null without both waters. */
-export function strengthOf(archetype: Archetype, values: BrewFormValues) {
+export function strengthOf(
+  archetype: Archetype,
+  values: Pick<BrewFormValues, 'doseGrams' | 'waterWeightGrams' | 'dilutionWaterGrams'>,
+) {
   const { doseGrams, waterWeightGrams: water, dilutionWaterGrams: dilution } = values;
   return archetype === 'immersion' && water && dilution && doseGrams
     ? fix6((water + dilution) / doseGrams)

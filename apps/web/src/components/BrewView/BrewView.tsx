@@ -1,6 +1,5 @@
 import type { BrewLog, CaffeineEntry } from '@dial/shared';
 import { localDate } from '@dial/shared/engine/days';
-import { fix6 } from '@dial/shared/engine/rounding';
 import { Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import type { DetailViewProps } from '@/components/DetailHost/detailViews';
 import { MissingDetail } from '@/components/DetailHost/detailViews';
@@ -11,6 +10,7 @@ import { TASTE_LABELS, TasteMark } from '@/components/TasteMark/TasteMark';
 import { Button } from '@/components/ui/button';
 import { useBag } from '@/lib/bags';
 import { removeBrew } from '@/lib/brewActions';
+import { ratioOf, strengthOf } from '@/lib/brewForm';
 import { useOpenBrew } from '@/lib/brewPage';
 import { useBrew } from '@/lib/brews';
 import {
@@ -122,14 +122,13 @@ function Actions({ brew: { id, archetype } }: { brew: BrewLog }) {
 const grams = (value: number | null) => value !== null && gramsText(value);
 const time = (value: number | null) => value !== null && durationText(value);
 
-/** Grams in the cup, or poured, for each gram of coffee, and an immersion as it is drunk. */
-function ratioOf(brew: BrewLog) {
-  const { archetype, doseGrams, yieldGrams, waterWeightGrams: water } = brew;
-  const ratio = (poured: number | null) => (poured ? ratioText(fix6(poured / doseGrams)) : null);
-  if (archetype === 'espresso') return ratio(yieldGrams);
-  const own = ratio(water && water + (brew.iceWeightGrams ?? 0));
-  const dilution = archetype === 'immersion' ? brew.dilutionWaterGrams : null;
-  return own && water && dilution ? `${own}, ${ratio(water + dilution)} diluted` : own;
+/** "1:16.0, 1:20.0 diluted". */
+function ratiosText(brew: BrewLog) {
+  const ratio = ratioOf(brew.archetype, brew);
+  const strength = strengthOf(brew.archetype, brew);
+  return [ratio && ratioText(ratio), strength && `${ratioText(strength)} diluted`]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** How much of the caffeine was this user's, where that is not all of it. */
@@ -160,7 +159,7 @@ function Details({ brew }: { brew: BrewLog }) {
           ['Water', grams(brew.waterWeightGrams)],
           ['Ice', grams(brew.iceWeightGrams)],
           ['Dilution water', grams(brew.dilutionWaterGrams)],
-          ['Ratio', ratioOf(brew)],
+          ['Ratio', ratiosText(brew)],
           ['Water temperature', brew.waterTempC !== null && format(brew.waterTempC)],
           ['Pre-infusion', time(brew.preInfusionSeconds)],
           ['Steep time', time(brew.steepTimeSeconds)],
