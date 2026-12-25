@@ -1,6 +1,6 @@
 import { type BackupItem, type BackupOverview, DEFAULT_BACKUP_SCHEDULE } from '@dial/shared';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { type ReactNode, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { formatMoment } from '@/lib/admin';
@@ -219,6 +219,32 @@ describe('server backups', () => {
         expect.objectContaining({ time: '04:00', keep: 9 }),
       ),
     );
+  });
+
+  it('keeps what is being typed when a save before it is done', async () => {
+    const schedule = { enabled: false, time: '03:00', timeZone: 'UTC', keep: 7 };
+    // As the hook has it: its answer is on its way to the page when `refresh` is done.
+    vi.mocked(useServerBackups).mockImplementation(() => {
+      const [state, setState] = useState(overview({ schedule }));
+      return {
+        state: { status: 'ready', overview: state },
+        refresh: async () => setState(overview({ schedule: { ...schedule, enabled: true } })),
+        expectRestore: vi.fn(),
+      };
+    });
+    render(
+      <TooltipProvider>
+        <ServerBackups onAccessDenied={vi.fn()} />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole('switch', { name: 'Back up every day' }));
+    const keep = screen.getByLabelText('Backups to keep');
+    fireEvent.change(keep, { target: { value: '9' } });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(keep).toBeInTheDocument();
+    expect(keep).toHaveValue(9);
   });
 
   it('says when the last update had no backup, until there is one', () => {

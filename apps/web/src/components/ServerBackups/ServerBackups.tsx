@@ -452,16 +452,17 @@ function Schedule({
   // Edited here and saved as a whole, one save after another. Until all are done the server's
   // answers may be from before them.
   const [draft, setDraft] = useState(schedule);
-  const newest = useRef({ draft, schedule, save: 0, settled: 0, saved: Promise.resolve() }).current;
-  newest.schedule = schedule;
+  const newest = useRef({ draft, save: 0, saved: Promise.resolve() }).current;
+  /** The save that the server's answer is newer than. State, so that it never overtakes the answer. */
+  const [settled, setSettled] = useState(0);
   function show(next: BackupSchedule) {
     newest.draft = next;
     setDraft(next);
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new answer resets the draft.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only an answer from after the last save resets the draft.
   useEffect(() => {
-    if (newest.save === newest.settled) show(schedule);
-  }, [schedule]);
+    if (newest.save === settled) show(schedule);
+  }, [schedule, settled]);
 
   async function save(change: Partial<BackupSchedule>) {
     // A time entered or turned on here means this device's time zone. Another change keeps
@@ -485,9 +486,7 @@ function Schedule({
     if (save === newest.save) await onSaved();
     // Another may have been made meanwhile. It does not wait for this one's answer: whoever left
     // the page now would lose it.
-    if (save !== newest.save) return;
-    newest.settled = save;
-    show(newest.schedule);
+    if (save === newest.save) setSettled(save);
   }
 
   return (
