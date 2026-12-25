@@ -11,9 +11,9 @@ Android 7 (API 24) or later.
 
 Each channel is a product flavor with its own source set, so they install beside each other. Their launcher icons and
 launch screens are generated from `dial-brand/`, and dev and preview builds can wear the icon of an earlier channel
-([branding.md](branding.md#the-brand-package)). There are no releases yet, and the app does not update itself: Settings
-> Update links to the releases page when the server runs a newer release of the app's channel, and `AppUpdatePrompt`
-does so by itself once the server needs one.
+([branding.md](branding.md#the-brand-package)). When the server runs a newer
+release of the app's channel, `AppUpdatePrompt` says so and Settings > Update installs it, through `AppUpdatesPlugin`
+([releases.md](releases.md#how-clients-update)).
 
 ## Build it
 

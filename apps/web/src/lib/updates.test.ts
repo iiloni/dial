@@ -1,10 +1,13 @@
+import { Capacitor } from '@capacitor/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { checkCompatibility } from './compatibility';
+import { fetchServerVersion } from './serverVersion';
 import { watchUpdates } from './updates';
 import { checkForWebUpdates } from './webUpdates';
 
 vi.mock('./compatibility', () => ({ checkCompatibility: vi.fn(async () => {}) }));
 vi.mock('./webUpdates', () => ({ checkForWebUpdates: vi.fn(async () => {}) }));
+vi.mock('./serverVersion', () => ({ fetchServerVersion: vi.fn(async () => {}) }));
 
 let stop = () => {};
 beforeEach(() => {
@@ -15,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   stop();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 const checks = () => {
   const count = vi.mocked(checkForWebUpdates).mock.calls.length;
@@ -49,4 +53,13 @@ it('takes a server that cannot be reached for no news', async () => {
   // It is asked as soon as there is a connection, however recent that was.
   window.dispatchEvent(new Event('online'));
   expect(checks()).toBe(3);
+});
+
+it('asks which release the server runs only in the Android app, which updates to it', () => {
+  vi.advanceTimersByTime(5 * 60_000);
+  expect(fetchServerVersion).not.toHaveBeenCalled();
+  vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+  vi.mocked(fetchServerVersion).mockRejectedValueOnce(new Error('Offline'));
+  vi.advanceTimersByTime(5 * 60_000);
+  expect(fetchServerVersion).toHaveBeenCalledOnce();
 });

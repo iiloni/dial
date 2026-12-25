@@ -1,11 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import {
-  androidUpdateAvailable,
-  RELEASES_URL,
-  REPOSITORY_URL,
-  type ReleaseChannel,
-  type VersionInfo,
-} from '@dial/shared';
+import { RELEASES_URL, REPOSITORY_URL, type ReleaseChannel, type VersionInfo } from '@dial/shared';
 import {
   CodeXml,
   Download,
@@ -18,6 +12,12 @@ import {
 import { BrandLockup } from '@/components/BrandLockup/BrandLockup';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
 import { Button } from '@/components/ui/button';
+import {
+  APP_VERSION,
+  canInstallRelease,
+  installServerRelease,
+  useAndroidUpdate,
+} from '@/lib/androidUpdate';
 import { haptics } from '@/lib/haptics';
 import { useServerVersion, type VersionFailure } from '@/lib/serverVersion';
 import { useSyncStatus } from '@/lib/syncStatus';
@@ -28,11 +28,6 @@ const CHANNELS: Record<ReleaseChannel, string> = {
   stable: 'Stable channel',
   preview: 'Preview channel',
   dev: 'Development build',
-};
-/** What this app was built as. Its server's is asked for. */
-const APP: VersionInfo = {
-  version: import.meta.env.DIAL_VERSION || null,
-  channel: import.meta.env.DIAL_CHANNEL,
 };
 
 const FAILURES: Record<VersionFailure, string> = {
@@ -46,20 +41,22 @@ const FAILURES: Record<VersionFailure, string> = {
 export function AppUpdate() {
   const { incompatibility } = useSyncStatus();
   const { server, checking, failed, check } = useServerVersion();
-  const { target, reloading, error } = useWebUpdates();
+  const { target, reloading, error: reloadError } = useWebUpdates();
+  const { installing, error: installError } = useAndroidUpdate();
   const isReloadBlocked = useUpdateReloadBlocked();
   // The Android app brings its own files: a reload gets it nothing, a newer release does.
   const isNative = Capacitor.isNativePlatform();
+  const canInstall = canInstallRelease(server);
   const isBehind =
-    incompatibility === 'client-too-old' ||
-    (isNative ? androidUpdateAvailable(APP, server) : target !== null);
+    incompatibility === 'client-too-old' || (isNative ? canInstall : target !== null);
+  const error = isNative ? installError : reloadError;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex justify-center py-2">
         <BrandLockup iconSize={48} />
       </div>
       <SettingsSection title="Version">
-        <VersionRow icon={Smartphone} label="App" info={APP} />
+        <VersionRow icon={Smartphone} label="App" info={APP_VERSION} />
         <VersionRow
           icon={Server}
           label="Server"
@@ -82,7 +79,26 @@ export function AppUpdate() {
                       ? FAILURES[failed]
                       : 'You have the newest version from your server.'}
           </p>
-          {isBehind && isNative && (
+          {canInstall && (
+            <>
+              <Button
+                disabled={checking || installing}
+                onClick={() => {
+                  haptics.selection();
+                  void installServerRelease();
+                }}
+              >
+                <Download aria-hidden />
+                {installing ? 'Preparing update…' : `Update to ${server?.version}`}
+              </Button>
+              <p className="text-muted-foreground text-xs">
+                Android asks you to confirm, and the first time to let Dial install updates. Your
+                changes stay on this device.
+              </p>
+            </>
+          )}
+          {/* Too old for its server, which has no release this app can install by itself. */}
+          {isBehind && isNative && !canInstall && (
             <Button asChild>
               <a
                 href={RELEASES_URL}
@@ -115,7 +131,7 @@ export function AppUpdate() {
           <Button
             variant="ghost"
             className="-ml-3"
-            disabled={checking || reloading}
+            disabled={checking || reloading || installing}
             onClick={() => {
               haptics.selection();
               void check();

@@ -4,10 +4,18 @@ import { getAuthToken } from './auth';
 import { checkCompatibility } from './compatibility';
 import { ServerRequestError, withTimeout } from './serverRequest';
 import { getServerUrl } from './serverUrl';
+import { createStore } from './store';
 import { checkForWebUpdates } from './webUpdates';
 
-/** Answered to an app of any protocol, so not a `serverRequest`, which one too old cannot make. */
-async function fetchServerVersion(signal?: AbortSignal) {
+const known = createStore<VersionInfo | null>(null);
+/** What the server last said it runs, or null while it has not. */
+export const useKnownServerVersion = known.use;
+
+/**
+ * Asks the server what it runs. Answered to an app of any protocol, so not a `serverRequest`, which
+ * one too old cannot make.
+ */
+export async function fetchServerVersion(signal?: AbortSignal) {
   const response = await fetch(`${getServerUrl()}/api/updates`, {
     cache: 'no-store',
     credentials: 'omit',
@@ -16,7 +24,9 @@ async function fetchServerVersion(signal?: AbortSignal) {
   });
   if (!response.ok)
     throw new ServerRequestError(response.status, 'Could not read the server version.');
-  return versionInfoSchema.parse(await response.json());
+  const version = versionInfoSchema.parse(await response.json());
+  known.set(version);
+  return version;
 }
 
 /** Why the server's version is not known. */
@@ -34,20 +44,19 @@ const failureOf = (error: unknown): VersionFailure =>
  * answered. `lib/updates` looks by itself; this is for the page that shows the result.
  */
 export function useServerVersion() {
-  const [server, setServer] = useState<VersionInfo | null>(null);
+  const server = useKnownServerVersion();
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState<VersionFailure | null>(null);
 
   const check = useCallback(async (signal?: AbortSignal) => {
     setChecking(true);
     try {
-      const [version] = await Promise.all([
+      await Promise.all([
         fetchServerVersion(signal),
         checkCompatibility(true),
         checkForWebUpdates(),
       ]);
       if (signal?.aborted) return;
-      setServer(version);
       setFailed(null);
     } catch (error) {
       if (!signal?.aborted) setFailed(failureOf(error));
