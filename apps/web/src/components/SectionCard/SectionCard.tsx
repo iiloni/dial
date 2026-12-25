@@ -8,12 +8,15 @@ import { cn } from '@/lib/utils';
  */
 export function SectionCard({
   title,
+  label,
   action,
   flush = false,
   className,
   children,
 }: {
   title?: string;
+  /** Names it for a screen reader, where what is in it says enough without a heading. */
+  label?: string;
   /** A compact control at the end of the heading, such as an icon button. */
   action?: ReactNode;
   flush?: boolean;
@@ -22,7 +25,11 @@ export function SectionCard({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={title && id} className={cn('flex min-w-0 flex-col gap-2', className)}>
+    <section
+      aria-label={title ? undefined : label}
+      aria-labelledby={title && id}
+      className={cn('flex min-w-0 flex-col gap-2', className)}
+    >
       {(title || action) && (
         <div className="flex min-h-6 items-center gap-2 px-1">
           <h3 id={id} className="min-w-0 flex-1 font-display font-semibold text-base">

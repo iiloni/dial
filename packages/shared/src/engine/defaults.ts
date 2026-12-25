@@ -24,6 +24,10 @@ export const TASTE_WEIGHTS = { balanced: 1, untasted: 0.5, other: 0.2 };
  */
 export const DRIFT_SHARE = 0.15;
 
+/** "Drift in words": the brews a line needs, and the standard errors its slope has to be clear of. */
+export const TREND_LEAST_BREWS = 5;
+export const TREND_LEAST_ERRORS = 2;
+
 /** "Caffeine": the share of the caffeine that a brewer of the Custom archetype gets out. */
 export const CUSTOM_EXTRACTION = 0.8;
 

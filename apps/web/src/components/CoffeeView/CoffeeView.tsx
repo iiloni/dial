@@ -7,6 +7,7 @@ import type { DetailViewProps } from '@/components/DetailHost/detailViews';
 import { MissingDetail } from '@/components/DetailHost/detailViews';
 import { DetailRows, NotesCard } from '@/components/DetailRows/DetailRows';
 import { DetailView } from '@/components/DetailView/DetailView';
+import { DriftLink } from '@/components/Drift/DriftLink';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { Button } from '@/components/ui/button';
@@ -77,6 +78,7 @@ export default function CoffeeView({ id }: DetailViewProps) {
           ))}
         </SectionCard>
       )}
+      <DriftLink coffeeId={id} />
       <DetailRows
         title="Details"
         rows={[
