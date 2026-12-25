@@ -1,4 +1,4 @@
-import type { Archetype, BrewLog } from '@dial/shared';
+import type { Archetype, BrewLog, DrinkStyle } from '@dial/shared';
 import { roundTo } from '@dial/shared/engine/rounding';
 import type { BrewerRow } from './barView';
 import { gramsText } from './cellarText';
@@ -91,3 +91,34 @@ export function nextText({ last, next }: BrewerRow) {
   ].filter((part) => part !== null);
   return said.length === 0 ? null : said.join(' · ');
 }
+
+export const DRINK_STYLE_NAMES: Record<DrinkStyle, string> = {
+  straight_espresso: 'Straight Espresso',
+  americano: 'Americano',
+  cortado: 'Cortado',
+  flat_white: 'Flat White',
+  cappuccino: 'Cappuccino',
+  latte: 'Latte',
+  filter_black: 'Filter/Black',
+  cold_brew: 'Cold Brew',
+  custom: 'Custom',
+};
+
+/** The whole time, by what a brewer calls it. */
+export const TOTAL_TIME_NAMES: Record<Archetype, string> = {
+  espresso: 'Shot time',
+  pour_over: 'Brew time',
+  immersion: 'Total time',
+  stovetop: 'Brew time',
+  custom: 'Brew time',
+};
+
+const oneDecimal = new Intl.NumberFormat(undefined, {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+/** "1:2.0". */
+export const ratioText = (ratio: number) => `1:${oneDecimal.format(roundTo(ratio, 1))}`;
+
+/** For a grind as finely as its grinder reads, or as it already is: 4.35 is not shown as 4.4. */
+export const decimalsOf = (value: number) => String(roundTo(value, 2)).split('.')[1]?.length ?? 0;

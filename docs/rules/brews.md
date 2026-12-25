@@ -3,7 +3,8 @@ paths:
   - "apps/server/src/db/demoBrews.ts"
   - "apps/server/src/lib/{brews,brewRefs}.ts"
   - "apps/server/src/routes/{brews,caffeineEntries}.ts"
-  - "apps/web/src/lib/{brews,brewRefs,caffeine}.ts"
+  - "apps/web/src/components/{BrewLogger,TasteQuestion}/**"
+  - "apps/web/src/lib/{brews,brewAdvice,brewDraft,brewForm,brewRefs,caffeine,newBrew,saveBrew}.ts"
   - "apps/web/src/lib/synced/{brewLogs,caffeineEntries}.ts"
   - "packages/shared/src/{brews,brewWrites,caffeineEntries}.ts"
 ---
@@ -21,6 +22,8 @@ paths:
   [the data model](../data-model.md#snapshots) names, when an edit of that brew sends them.
 - The device sends only the fields that differ from its row, because a sent field takes snapshots and weight again. A taste goes with
   its recommendation, always (`BREW_SENT_TOGETHER`).
+- **Nothing typed in the logger is lost.** It goes into the draft (`lib/brewDraft.ts`) at every change, never only into a component's state, and what takes a
+  draft away offers Undo. A new thing that is typed there gets a place in `brewDraftSchema`.
 - `useBrews` and `useCaffeineEntries` have the deleted rows too. Leave out those with a `deletedAt` wherever they are shown or counted.
 - A new kind of edit gets a row in the data model's table, a case in `brewWrites.test.ts`, one in `brews.integration.test.ts` that
   sends it with `expectEditTouchesRow`, and a line in the offline test of `e2e/brews-sync.spec.ts`.

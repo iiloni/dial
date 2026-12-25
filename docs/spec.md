@@ -133,6 +133,8 @@ an unchanged recipe needs only the timer and Save.
 A value filled in by a prediction or an accepted recommendation says so under its field. Dose is the only field that must have a value. A dose above what the
 counter has is allowed, with "Only 10 g left".
 
+On a phone held upright the timer stays in view while the fields scroll under it, unless a keyboard or a very large font leaves too little room for both.
+
 Leaving without saving keeps the draft on the device. There is one for each account. The dock's Brew then reads **Resume**, and the logger offers Discard,
 with Undo. Brew on another bag or brewer replaces the draft, with Undo; while its timer runs, it opens the draft instead.
 
@@ -302,7 +304,8 @@ taste. A bag's view shows the same list for that bag.
 
 - **A brew's view** shows everything about it and its **session**: the chain of shots that led to it, with grind, yield, time and taste for each, and what changed from
   one to the next.
-- **Edit** opens the logger's fields. **Delete** removes it with Undo, which brings back the weight and the caffeine as well.
+- **Edit** opens the logger's fields, without the timer and with the brew's date and time, rating and notes. Nothing is filled in anew. Changes that are left
+  unsaved are kept apart from the draft of a new brew. **Delete** removes it with Undo, which brings back the weight and the caffeine as well.
 - **Brew again** [clones](algorithms.md#cloning-a-brew) it.
 
 **Empty.** "No brews yet", with Brew if there is a bag. With a filter that matches nothing: "No brews match", with Clear filters.

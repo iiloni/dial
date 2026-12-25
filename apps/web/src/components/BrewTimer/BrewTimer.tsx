@@ -16,6 +16,7 @@ import {
   wasPaused,
 } from '@/lib/brewClock';
 import type { BrewSearch } from '@/lib/brewSearch';
+import { TOTAL_TIME_NAMES } from '@/lib/brewText';
 import {
   pauseBrewTimer,
   pressAge,
@@ -34,14 +35,6 @@ import { cn } from '@/lib/utils';
 
 /** One toast for the timer, and long enough for wet hands to reach its Undo. */
 const TOAST = { id: 'brew-timer', duration: 8000 };
-
-const TOTAL_LABELS: Record<Archetype, string> = {
-  espresso: 'Shot time',
-  pour_over: 'Brew time',
-  immersion: 'Total time',
-  stovetop: 'Brew time',
-  custom: 'Brew time',
-};
 
 /** Each press fills in only what it settled: the rest may have been corrected by hand since. */
 const wholeTime = ({ brewTimeSeconds }: TimedFields): TimedFields =>
@@ -76,7 +69,7 @@ export function BrewTimer({
   const running = isRunning(timer);
   const kind = timer?.archetype ?? archetype;
   const splitLabel = SPLIT_LABELS[kind];
-  const totalLabel = TOTAL_LABELS[kind];
+  const totalLabel = TOTAL_TIME_NAMES[kind];
 
   function start(age: number) {
     if (!startBrewTimer(archetype, brew, age)) return;

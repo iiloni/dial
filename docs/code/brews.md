@@ -2,7 +2,8 @@
 
 Brew logs, what each takes from the cellar, and everything a user drank. Fields and what each write does are in
 [the data model](../data-model.md#brew), and the rules are in [brews.md](../rules/brews.md). The caffeine page has [its own map](caffeine.md), and
-[the Bar](bar.md) shows the last and the next brew of each bag.
+[the Bar](bar.md) shows the last and the next brew of each bag, and
+[the brew logger](brew-logger.md) makes and edits them.
 
 ## Shared
 

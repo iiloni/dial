@@ -1,0 +1,229 @@
+import { useNavigate } from '@tanstack/react-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { uuidv7 } from 'uuidv7';
+import { BrewFrame } from '@/components/BrewFrame/BrewFrame';
+import { BrewTimer } from '@/components/BrewTimer/BrewTimer';
+import { SetupSteps } from '@/components/SetupSteps/SetupSteps';
+import { Button } from '@/components/ui/button';
+import type { BagFacts } from '@/lib/bagFacts';
+import { compareBags } from '@/lib/bagFacts';
+import { brewToStart } from '@/lib/barOrder';
+import { isRunning } from '@/lib/brewClock';
+import {
+  getBrewDraft,
+  offerUnsaved,
+  putBrewDraft,
+  takeUnsaved,
+  useBrewDraft,
+  useOpenLogger,
+} from '@/lib/brewDraft';
+import {
+  type BrewDraft,
+  type BrewFormValues,
+  groundInto,
+  hasTyped,
+  refilled,
+  timeInto,
+  typeInto,
+  valuesOf,
+  withGrinder,
+} from '@/lib/brewForm';
+import { BREW_PATH, isEmptyBrew, isSameBrew } from '@/lib/brewPath';
+import type { BrewSearch } from '@/lib/brewSearch';
+import { getBrewTimer, moveBrewTimer, useBrewTimer } from '@/lib/brewTimer';
+import { newBrewDraft, pairOf, predictFor } from '@/lib/newBrew';
+import { saveNewBrew } from '@/lib/saveBrew';
+import { useBrewHistory } from '@/lib/useBrewHistory';
+import { BrewForm } from './BrewForm';
+import { BrewHeader } from './BrewHeader';
+import { finishTyping, useFinishTyping, useLeaveLogger } from './useLeaveLogger';
+
+/**
+ * The logger of a new brew. It shows the account's draft if there is one, and else what the address
+ * asks for, filled in from the rows. That becomes the draft with the first thing that is set, or
+ * with the timer.
+ */
+export function NewBrew({ search }: { search: BrewSearch }) {
+  const { bags, brewers, history, isAwaited } = useBrewHistory();
+  const bar = useMemo(() => ({ bags, brewers, history }), [bags, brewers, history]);
+  const navigate = useNavigate();
+  const openLogger = useOpenLogger();
+  const leave = useLeaveLogger();
+  useFinishTyping();
+  const kept = useBrewDraft('new');
+  const timer = useBrewTimer();
+  // One time for as long as it is open: a predicted grind must not move with the clock.
+  const [opened] = useState(() => ({ id: uuidv7(), at: Date.now() }));
+
+  // Once there is a draft, its end is the logger's: saved or discarded, here or in another tab.
+  const [hadDraft, setHadDraft] = useState(kept !== null);
+  if (kept && !hadDraft) setHadDraft(true);
+  const isGone = hadDraft && !kept;
+  useEffect(() => {
+    if (isGone) leave();
+  }, [isGone, leave]);
+
+  const fresh = useMemo(
+    () => (kept || isGone || isAwaited ? null : newBrewDraft(search, bar, opened)),
+    [kept, isGone, isAwaited, search, bar, opened],
+  );
+  const shown = kept ?? fresh;
+
+  const setAddress = useCallback(
+    (to: BrewSearch) => void navigate({ to: BREW_PATH, search: to, replace: true }),
+    [navigate],
+  );
+  // A reload, a link or Back can lead to another address than the draft's.
+  const start =
+    !kept && !isGone && !isAwaited && isEmptyBrew(search)
+      ? brewToStart(
+          bags.map(({ bag }) => bag),
+          brewers,
+          history.brews,
+        )
+      : null;
+  const address = kept?.brew ?? start;
+  useEffect(() => {
+    if (address && !isSameBrew(address, search)) setAddress(address);
+  }, [address, search, setAddress]);
+
+  // The timer is this brew's, whichever way they came to be apart.
+  useEffect(() => {
+    if (!timer || !shown) return;
+    if (!kept) putBrewDraft('new', shown);
+    const { archetype, brew } = shown;
+    if (timer.archetype !== archetype || !isSameBrew(timer.brew, brew))
+      moveBrewTimer({ archetype, brew });
+  }, [timer, kept, shown]);
+
+  // From what is stored now: another tab, or the event before this one, may have changed it.
+  const latest = useRef(fresh);
+  latest.current = fresh;
+  const update = useCallback((change: (draft: BrewDraft) => BrewDraft) => {
+    const now = getBrewDraft('new') ?? latest.current;
+    if (now) putBrewDraft('new', change(now));
+  }, []);
+
+  const pair = pairOf(search, bar);
+  const values = shown && valuesOf(shown);
+  const facts = values ? (bags.find(({ bag }) => bag.id === values.bagId) ?? null) : pair.facts;
+  const brewer = values ? (brewers.find(({ id }) => id === values.brewerId) ?? null) : pair.brewer;
+  const grinder = values && (history.grinders.find(({ id }) => id === values.grinderId) ?? null);
+  const predict = facts && brewer && predictFor(facts, brewer, history);
+
+  /** Another bag or brewer: filled in anew, with what the user has set. */
+  function move(to: { facts: BagFacts | null; brewerId: string | undefined }) {
+    const brew: BrewSearch = {
+      ...(to.facts && { bag: to.facts.bag.id }),
+      ...(to.brewerId && { brewer: to.brewerId }),
+    };
+    const next = newBrewDraft(brew, bar, opened);
+    const now = getBrewDraft('new');
+    const used = brewers.find(({ id }) => id === to.brewerId);
+    if (now && next && to.facts && used)
+      putBrewDraft('new', refilled(now, next, predictFor(to.facts, used, history)));
+    else if (!now) setAddress(brew);
+  }
+
+  function type(changes: Partial<BrewFormValues>) {
+    update((now) => {
+      const next = typeInto(now, changes);
+      const running = getBrewTimer();
+      return changes.brewTimeSeconds !== undefined && isRunning(running)
+        ? { ...next, timedByHand: running?.run ?? null }
+        : next;
+    });
+  }
+
+  const canSave = facts !== null && brewer !== null && shown !== null;
+  const save = useRef(() => {});
+  save.current = () => {
+    finishTyping();
+    const draft = getBrewDraft('new') ?? latest.current;
+    if (draft && saveNewBrew(draft, hadDraft, openLogger)) leave();
+    else if (!draft && hadDraft) leave();
+  };
+  const action = useMemo(
+    () => ({ label: 'Save', onPress: () => save.current(), disabled: !canSave }),
+    [canSave],
+  );
+
+  function discard() {
+    finishTyping();
+    offerUnsaved(takeUnsaved('new'), 'Brew discarded', openLogger);
+    leave();
+  }
+
+  const usable = bags.filter(({ bag }) => bag.status !== 'finished' || bag === facts?.bag);
+  const machines = brewers.filter((each) => each.archivedAt === null || each === brewer);
+  const steps = [
+    ...(machines.length === 0 ? (['brewer'] as const) : []),
+    ...(usable.length === 0 ? (['bag'] as const) : []),
+  ];
+  return (
+    <BrewFrame
+      timer={
+        (brewer || timer) && (
+          <BrewTimer
+            archetype={shown?.archetype ?? brewer?.archetype ?? 'espresso'}
+            brew={shown?.brew ?? search}
+            onFill={(times) => update((now) => timeInto(now, times))}
+          />
+        )
+      }
+      action={shown ? action : null}
+    >
+      {isAwaited && !(facts && brewer) ? null : steps.length > 0 && !shown ? (
+        <>
+          <p className="text-balance text-center text-muted-foreground">
+            A brew needs a bag and a brewer.
+          </p>
+          <SetupSteps steps={steps} />
+        </>
+      ) : (
+        <>
+          <BrewHeader
+            facts={facts}
+            brewer={brewer}
+            grinder={shown ? grinder : undefined}
+            bags={usable.sort(compareBags)}
+            brewers={machines}
+            grinders={history.grinders.filter(
+              ({ id, archivedAt }) => archivedAt === null || id === grinder?.id,
+            )}
+            onBag={(picked) => move({ facts: picked, brewerId: brewer?.id })}
+            onBrewer={({ id }) => move({ facts, brewerId: id })}
+            onGrinder={(picked) =>
+              predict &&
+              update((now) =>
+                withGrinder(now, picked, newBrewDraft(now.brew, bar, opened), predict),
+              )
+            }
+          />
+          {/* DIA-23: the four-step strip of Guided espresso stands here. */}
+          {shown && (
+            <BrewForm
+              draft={shown}
+              facts={facts}
+              grinder={grinder}
+              onUpdate={update}
+              onType={type}
+              onGround={(changes) => predict && update((now) => groundInto(now, changes, predict))}
+            >
+              {kept && (timer !== null || hasTyped(kept)) && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-12 self-center rounded-xl px-5 text-muted-foreground"
+                  onClick={discard}
+                >
+                  Discard
+                </Button>
+              )}
+            </BrewForm>
+          )}
+        </>
+      )}
+    </BrewFrame>
+  );
+}

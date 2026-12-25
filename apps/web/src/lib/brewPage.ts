@@ -1,13 +1,13 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useCallback, useLayoutEffect } from 'react';
 import { isRunning } from './brewClock';
+import { getUnfinishedBrew, offerUnsaved, takeUnsaved, useOpenLogger } from './brewDraft';
+import { BREW_PATH, isBrewPath, isSameBrew } from './brewPath';
 import type { BrewSearch } from './brewSearch';
-import { getBrewTimer, resetBrewTimer } from './brewTimer';
-import { trimPath } from './dockState';
+import { getBrewTimer } from './brewTimer';
 import { createStore } from './store';
 
-export const BREW_PATH = '/brew';
-export const isBrewPath = (pathname: string) => trimPath(pathname) === BREW_PATH;
+export { BREW_PATH, isBrewPath, isSameBrew };
 
 /** What `/brew` offers to do with the brew: Save. */
 export type BrewAction = { label: string; onPress: () => void; disabled?: boolean };
@@ -21,27 +21,38 @@ export function useBrewAction(action: BrewAction | null) {
   useLayoutEffect(() => () => brewAction.set(null), []);
 }
 
-const FIELDS = ['bag', 'brewer', 'from', 'edit'] as const satisfies (keyof BrewSearch)[];
-/** Whether two addresses of the logger are of the same brew. */
-export const isSameBrew = (a: BrewSearch, b: BrewSearch) =>
-  FIELDS.every((field) => a[field] === b[field]);
+/** A second touch of a wet finger lands where Save was, on what has just taken its place. */
+const BOUNCE_MS = 400;
+let leftAt = Number.NEGATIVE_INFINITY;
+/** Called as the logger closes by a button of its own. */
+export const noteLoggerLeft = () => {
+  leftAt = performance.now();
+};
+export const hasJustLeft = () => performance.now() - leftAt < BOUNCE_MS;
 
 /**
  * Opens the logger for a bag and brewer. While a timer runs, it leads back to the brew that is being
- * made instead. A paused one of another brew is reset, since its time says nothing about this one.
- * Does nothing on the page itself.
+ * made instead. A brew that was left unsaved makes room for another one, with Undo, and its timer
+ * with it. An edit leaves both alone. Does nothing on the page itself.
  */
 export function useOpenBrew() {
   const navigate = useNavigate();
+  const openLogger = useOpenLogger();
   const brewing = useRouterState({ select: ({ location }) => isBrewPath(location.pathname) });
   return useCallback(
     (search: BrewSearch) => {
-      if (brewing) return;
-      const timer = getBrewTimer();
-      const goesBack = timer !== null && isRunning(timer);
-      if (timer && !goesBack && !isSameBrew(timer.brew, search)) resetBrewTimer();
-      void navigate({ to: BREW_PATH, search: goesBack ? timer.brew : search });
+      if (brewing || hasJustLeft()) return;
+      let to = search;
+      if (!search.edit) {
+        const timer = getBrewTimer();
+        const unsaved = getUnfinishedBrew() ?? timer?.brew;
+        if (unsaved && isRunning(timer)) to = unsaved;
+        else if (!unsaved || !isSameBrew(unsaved, search))
+          // With nothing in it, it goes without a word.
+          offerUnsaved(takeUnsaved('new'), 'Put away the unsaved brew', openLogger);
+      }
+      void navigate({ to: BREW_PATH, search: to });
     },
-    [brewing, navigate],
+    [brewing, navigate, openLogger],
   );
 }

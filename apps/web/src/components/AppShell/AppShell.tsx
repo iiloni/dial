@@ -9,6 +9,7 @@ import { MainPagePager } from '@/components/MainPagePager/MainPagePager';
 import { PageBottomBlur } from '@/components/PageBottomBlur/PageBottomBlur';
 import { PageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
 import { SyncHost } from '@/components/SyncHost/SyncHost';
+import { TasteSheet } from '@/components/TasteQuestion/TasteSheet';
 import { useSearchCellar } from '@/lib/cellarSearch';
 import { detailAt, followDetail } from '@/lib/detailView';
 import { noteFocus } from '@/lib/keepFocus';
@@ -85,6 +86,7 @@ export function AppShell() {
       <DetailHost layout={layout} />
       {side ? <SideDock /> : <Dock />}
       <CellarSheets />
+      <TasteSheet />
       <SignOutAccountHost />
       <SyncHost />
     </PaneGeometryContext>
