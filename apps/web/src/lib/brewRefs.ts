@@ -2,10 +2,18 @@ import { brewLogs } from './synced/brewLogs';
 import { caffeineEntries } from './synced/caffeineEntries';
 
 /**
- * What becomes of brews when something they name is deleted. Call these inside `predict`: the
- * server does the same (its `lib/brewRefs.ts`). It refuses to delete what a brew that is not
- * deleted was made with, but for a portion.
+ * What becomes of brews when something they name is deleted, as the server does it (its
+ * `lib/brewRefs.ts`). Call the ones that change brews inside `predict`.
  */
+
+/** Whether a brew that is not deleted was made with it. Then it can be archived, not deleted. */
+export const hasBrews = (what: 'bagId' | 'brewerId' | 'grinderId', id: string) =>
+  [...brewLogs.values()].some((brew) => brew[what] === id && brew.deletedAt === null);
+
+/** The server refuses it, which offline shows only later. */
+export function refuseWhileBrewed(what: 'bagId' | 'brewerId' | 'grinderId', id: string) {
+  if (hasBrews(what, id)) throw new Error('It still has brews.');
+}
 
 /** Takes a grinder or portion that goes out of the brews that name it. */
 export function forgetInBrews(what: 'grinderId' | 'freezeIntervalId', id: string) {

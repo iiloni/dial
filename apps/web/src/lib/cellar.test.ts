@@ -1,84 +1,21 @@
-import type { PendingMutation } from '@tanstack/react-db';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ZodObject } from 'zod';
-import type { Predict } from './collections';
-import type { WriteRules } from './syncedCollection';
-
-type Definition = WriteRules & {
-  id: string;
-  version: number;
-  schema: ZodObject;
-  key: (row: object) => string;
-};
+import type { Mocks } from '../test/operations';
 
 /**
- * The operations on gear and the cellar over collections in memory. `write` keeps every change on
- * screen as an unsent one does, and hands what would be sent to `sent`. `collections.test.ts` tests
- * the real one, and `e2e/cellar-sync.spec.ts` that the server then has what a device showed.
+ * The operations on gear and the cellar over collections in memory (`test/operations.ts`).
+ * `e2e/cellar-sync.spec.ts` tests that the server then has what a device showed.
  */
-const mocks = vi.hoisted(() => ({
-  sent: [] as unknown[][],
-  rules: new Map<string, unknown>(),
-}));
+const mocks = vi.hoisted((): Mocks => ({ sent: [], rules: new Map() }));
 
-vi.mock('./api', () => ({
-  api: new Proxy(
-    {},
-    {
-      get:
-        (_, name: string) =>
-        (...values: unknown[]) => {
-          mocks.sent.push([name, ...values]);
-        },
-    },
-  ),
-}));
+vi.mock('./api', async () => (await import('../test/operations')).mockApi(mocks));
 vi.mock('./syncedCollection', async () => {
-  const { createCollection } = await import('@tanstack/react-db');
-  return {
-    syncedCollection: ({ id, schema, key, version: _, ...rules }: Definition) => {
-      mocks.rules.set(id, rules);
-      return createCollection({
-        id,
-        schema,
-        getKey: key,
-        startSync: true,
-        sync: { sync: ({ markReady }: { markReady: () => void }) => markReady() },
-      });
-    },
-  };
+  const { mockSyncedCollection } = await import('../test/operations');
+  return mockSyncedCollection(mocks, await import('@tanstack/react-db'));
 });
 vi.mock('./collections', async () => {
+  const { mockCollections } = await import('../test/operations');
   const { createTransaction } = await import('@tanstack/react-db');
-  const { appliedChanges } = await import('./writeRequests');
-  return {
-    write(mutate: (predict: Predict) => void) {
-      const transaction = createTransaction({ autoCommit: false, mutationFn: async () => {} });
-      const predicted = new Set<string>();
-      transaction.mutate(() =>
-        mutate((change) => {
-          const before = new Set(transaction.mutations.map(({ globalKey }) => globalKey));
-          change();
-          for (const { globalKey } of transaction.mutations)
-            if (!before.has(globalKey)) predicted.add(globalKey);
-        }),
-      );
-      const own = transaction.mutations.filter(({ globalKey }) => !predicted.has(globalKey));
-      if (predicted.size > 0 && own.length === 0) throw new Error('Nothing is sent.');
-      for (const mutation of own as unknown as PendingMutation[]) {
-        const rules = mocks.rules.get(mutation.collection.id) as WriteRules;
-        const key = String(mutation.key);
-        // The outbox keeps a change as JSON.
-        const kept = JSON.parse(
-          JSON.stringify({ changes: mutation.changes, modified: mutation.modified }),
-        );
-        if (mutation.type === 'insert') rules.requests.insert?.(kept.modified);
-        else if (mutation.type === 'delete') rules.requests.delete?.(key, mutation.original);
-        else rules.requests.update?.(key, appliedChanges(rules, { ...kept, type: 'update' }));
-      }
-      return transaction;
-    },
-  };
+  return mockCollections(mocks, { createTransaction, ...(await import('./writeRequests')) });
 });
 
 let cellar: typeof import('./bags') &

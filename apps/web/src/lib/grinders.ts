@@ -11,7 +11,7 @@ import {
 } from '@dial/shared';
 import { eq, useLiveQuery } from '@tanstack/react-db';
 import { uuidv7 } from 'uuidv7';
-import { forgetInBrews } from './brewRefs';
+import { forgetInBrews, refuseWhileBrewed } from './brewRefs';
 import { write } from './collections';
 import { sinceFlag } from './flags';
 import { type New, newRow } from './newRow';
@@ -73,6 +73,7 @@ export function updateGrinder(id: string, values: UpdateGrinder) {
 
 /** Its Burr & Zero Log goes with it. Offer it only without brews: the server refuses. */
 export function deleteGrinder(id: string) {
+  refuseWhileBrewed('grinderId', id);
   return write((predict) => {
     grinders.delete(id);
     predict(() => {

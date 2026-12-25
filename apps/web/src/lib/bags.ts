@@ -17,7 +17,7 @@ import {
 } from '@dial/shared';
 import { useLiveQuery } from '@tanstack/react-db';
 import { uuidv7 } from 'uuidv7';
-import { forgetInBrews, removeBrewsOf } from './brewRefs';
+import { forgetInBrews, refuseWhileBrewed, removeBrewsOf } from './brewRefs';
 import { write } from './collections';
 import { sinceFlag } from './flags';
 import { type New, newRow } from './newRow';
@@ -96,8 +96,9 @@ export function updateBag(id: string, values: UpdateBag) {
   );
 }
 
-/** Its portions and deleted brews go with it. Offer it only without other brews: the server refuses. */
+/** Its portions and deleted brews go with it. Offer it only when `hasBrews` finds no others. */
 export function deleteBag(id: string) {
+  refuseWhileBrewed('bagId', id);
   return write((predict) => {
     bags.delete(id);
     predict(() => {

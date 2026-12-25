@@ -97,9 +97,6 @@ collection they are in.
 
 PATCH and DELETE name the row in the path (`/api/bags/:id`), except for the first two.
 
-What these tables say about brews (the 409s, cleared references and removed brews) can only be built once the
-`brewLogs` table exists, and is added to their routes and their device writes with it.
-
 ## Bar
 
 | Field | Who sets it | Notes |
@@ -358,7 +355,8 @@ their weight with them too.
   that is hidden keeps its value.
 - `extractionParams` is for the Custom archetype, as pairs the user names ("Bloom": "45 s").
 - Changing `tasteBucket` without sending `guidedRecommendation` clears it and `guidedAccepted`, which were
-  about the old taste.
+  about the old taste. The app always sends the three together, so that one that stays the same is not cleared.
+- A create without `drinkStyle` gets the first of the brewer's archetype.
 - A create or edit that names a grinder, portion or previous brew the bar does not have stores null for it.
   Losing the reference is better than losing the brew. A bag or brewer that is gone answers 404.
 - A portion of another bag, or a `freezeIntervalId` without `groundFrozen`, answers 400. An edit of `bagId` that
@@ -378,22 +376,24 @@ takes the shortfall from the other balance.
 
 ### What each write does
 
-Every write locks the bag, then its portions, the brew and its caffeine entry, in that order; two bags are
-locked in the order of their ids. **The bag, and the portion the brew names, before and after the write, are always
+Every write locks the bar, then the bag, its portions, the brew and its caffeine entry, in that order; two bags are
+locked in the order of their ids. Deleting a bag, portion, brewer or grinder locks the bar first too, so that no brew
+is logged with it meanwhile. **The bag, and the portion the brew names, before and after the write, are always
 changed**, even when their weights are not: a device that has not heard of a thaw yet takes from the portion what the
 server takes from the counter, and waits for both rows.
 
 | Write | The brew | Also changes |
 | --- | --- | --- |
-| **Log** (POST) | Stored, with `deductedGrams` and its snapshots. | The portion. The bag: its weight when the counter is the source, `openedDate` when null (the date of `brewedAt` in the bar's zone), and `status`. A new caffeine entry. |
+| **Log** (POST) | Stored, with `deductedGrams` and its snapshots. A brew whose id a drink from outside has answers 409. | The portion. The bag: its weight when the counter is the source, `openedDate` when null (the date of `brewedAt` in the bar's zone), and `status`. A new caffeine entry. |
 | **Edit** (PATCH) | The sent fields. If `doseGrams`, `bagId` or the frozen field is among them, `deductedGrams` is first given back to its source and then taken again. `bagId` takes `coffeeId` again and opens the new bag as Log does; `brewerId` takes `archetype` again. Snapshots as [below](#snapshots). | The portions and bags it came from, and those it comes from now. The caffeine entry's `caffeineMg`, `consumedAt` and `label`. |
 | **Delete** (PATCH `deleted: true`) | `deletedAt` is set, and `deductedGrams` is given back and becomes 0. | The portion, the bag, and the entry's `deletedAt`. |
-| **Restore** (PATCH `deleted: false`) | `deletedAt` is cleared and the dose is taken again. Snapshots stay. | The same three. |
+| **Restore** (PATCH `deleted: false`) | `deletedAt` is cleared and the dose is taken again. Snapshots stay. | The same three. The bag is opened as Log does. |
 
 - Giving back uses the source as it is at that moment, so a brew from a portion that was thawed since goes
   back on the counter.
 - Deleting a deleted brew, or restoring one that is not deleted, moves no weight and touches the same rows.
-- Editing a deleted brew stores the fields and moves no weight: `deductedGrams` stays 0 until it is restored.
+- Editing a deleted brew stores the fields, moves no weight and opens no bag: `deductedGrams` stays 0 until it is
+  restored.
 - Undoing a brew does not close a bag that it opened.
 - A weight typed in by hand is not remembered. Deleting a brew from before an Adjust Weight still gives its
   beans back, and Adjust Weight corrects that in one tap.

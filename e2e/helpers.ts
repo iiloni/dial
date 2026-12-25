@@ -229,7 +229,9 @@ export type CollectionId =
   | 'brewers'
   | 'coffees'
   | 'bags'
-  | 'freezeIntervals';
+  | 'freezeIntervals'
+  | 'brewLogs'
+  | 'caffeineEntries';
 type Row = Record<string, unknown>;
 
 /** Moves the page's bar to a zone, through the code its controls use, once it has the bar. */
