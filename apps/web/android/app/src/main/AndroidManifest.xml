@@ -15,7 +15,7 @@
         <!-- Folding, unfolding, turning and split screen must not restart it: a page that loads again
              loses what was typed. A foldable's two screens can also differ in color and touch. -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|colorMode|touchscreen"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|colorMode|touchscreen|fontScale|fontWeightAdjustment|layoutDirection|grammaticalGender"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"

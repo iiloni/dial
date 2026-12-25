@@ -36,7 +36,9 @@ public class ChannelTest {
         int kept = ActivityInfo.CONFIG_SCREEN_SIZE | ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE
             | ActivityInfo.CONFIG_SCREEN_LAYOUT | ActivityInfo.CONFIG_ORIENTATION | ActivityInfo.CONFIG_DENSITY
             | ActivityInfo.CONFIG_COLOR_MODE | ActivityInfo.CONFIG_TOUCHSCREEN | ActivityInfo.CONFIG_KEYBOARD
-            | ActivityInfo.CONFIG_KEYBOARD_HIDDEN | ActivityInfo.CONFIG_NAVIGATION | ActivityInfo.CONFIG_UI_MODE;
+            | ActivityInfo.CONFIG_KEYBOARD_HIDDEN | ActivityInfo.CONFIG_NAVIGATION | ActivityInfo.CONFIG_UI_MODE
+            | ActivityInfo.CONFIG_FONT_SCALE | ActivityInfo.CONFIG_FONT_WEIGHT_ADJUSTMENT | ActivityInfo.CONFIG_LOCALE
+            | ActivityInfo.CONFIG_LAYOUT_DIRECTION | ActivityInfo.CONFIG_GRAMMATICAL_GENDER;
         assertEquals(kept, activity.configChanges & kept);
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.screenOrientation);
     }

@@ -1,10 +1,12 @@
 package org.iloni.dial;
 
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.WebView;
+import androidx.annotation.NonNull;
 import androidx.core.splashscreen.SplashScreen;
 import com.getcapacitor.BridgeActivity;
 
@@ -36,6 +38,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KeyboardInsetsPlugin.class);
         registerPlugin(AppIconsPlugin.class);
         super.onCreate(savedInstanceState);
+        // Without a WebView, as while it is being updated, Capacitor says so on a page of its own.
+        if (getBridge() == null) {
+            finishLaunch();
+            return;
+        }
         // Nested CSS scrollers own the page's scrollbars.
         WebView webView = getBridge().getWebView();
         webView.setBackgroundColor(getColor(R.color.splashBackground));
@@ -47,19 +54,29 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        resumeRepaint.resumed();
+        if (resumeRepaint != null) resumeRepaint.resumed();
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) resumeRepaint.focused();
+        if (hasFocus && resumeRepaint != null) resumeRepaint.focused();
     }
 
     @Override
     public void onStop() {
         super.onStop();
-        resumeRepaint.stopped();
+        if (resumeRepaint != null) resumeRepaint.stopped();
+    }
+
+    /** What a restart would have brought along: the manifest keeps the activity through all of these. */
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration config) {
+        super.onConfigurationChanged(config);
+        if (getBridge() == null) return;
+        WebView webView = getBridge().getWebView();
+        webView.setBackgroundColor(getColor(R.color.splashBackground));
+        webView.getSettings().setTextZoom(Math.round(100 * config.fontScale));
     }
 
     @Override

@@ -103,7 +103,14 @@ public class KeyboardInsetsPlugin extends Plugin {
 
                 @Override
                 public void onEnd(@NonNull WindowInsetsAnimationCompat animation) {
-                    if (isIme(animation)) animating = false;
+                    if (!isIme(animation)) return;
+                    animating = false;
+                    // It can have changed while it moved, such as by a row of suggestions.
+                    WindowInsetsCompat now = ViewCompat.getRootWindowInsets(decor);
+                    float height = now == null ? 0 : imeHeight(now);
+                    if (height == keyboardHeight) return;
+                    keyboardHeight = height;
+                    notifyKeyboard(height, height, 0, null);
                 }
             }
         );
