@@ -32,6 +32,10 @@ clocks repeat, local time goes back, and an age with it, by up to an hour.
 - Roasted 2026-10-25, at 2026-11-08 00:30 (clocks went back in between): 14.0208.
 - Roasted 2026-03-01, at 2026-03-15 00:30: 14.0208.
 
+`instantAt(day, zone)` is the other way round: the instant at which a clock in the zone shows that day number. A time that
+the clocks repeat is the first of the two, and one that they skip is the moment they jump. In New York 01:30 on 2026-11-01 is
+05:30 UTC, not 06:30, and 02:30 on 2026-03-08 is 07:00 UTC, when 02:00 became 03:00. A day starts at `instantAt` of its date.
+
 ### Days since opened
 
 The date of the instant minus `openedDate`, in whole days, at least 0. Null when the bag has not been opened. Time
@@ -232,7 +236,10 @@ there is one per baseline and feeding style.
 | `step` | 1 to 4: the brew's `guidedStep`. |
 | `grindSetting`, `grinder` | The setting and the four `scale…` fields, or null. |
 | `basketGrams` | The brewer's `defaultBasketGrams`, else the dose of the first brew of the [session](#sessions). |
-| `last` | The recommendation of the previous brew if it was accepted, else null. A `manual` one counts as null. Its step is its `nextStep`. |
+| `previous` | The **previous shot**: the brew that `previousBrewId` leads to, passing over deleted ones and those whose recommendation was `puck_prep` or `measure`, since they were only to be pulled again. Null when there is none. |
+
+`last` is the recommendation of the previous shot if it was accepted, else null. A `manual` one counts as null. Its step is its
+`nextStep`.
 
 Two numbers come from the shot. **Ratio** is `fix6(yield / dose)`. **Flow** is `fix6(time × 2 × dose / yield)`: how long the shot would
 have taken to reach 1:2, so a shot stopped early or late is still judged fairly. Each is null when a part it needs is missing or 0, so a
@@ -246,26 +253,31 @@ Take the first that applies. "Go on" means carry on with the next step's rules f
 2. **`balanced`**, at any step: `keep`, with `dialedIn: true`. Next step 4.
 3. **Step 1, dose.** If `fix6(|dose − basketGrams|)` is above 0.5: `dose`, with `basketGrams`. Stay at step 1. Otherwise go
    on to step 2.
-4. **Steps 3 and 4, drifted.** If flow is below 20 or above 40 s, and `last` is null or has no `value`: go back to step 2. This is
-   a bag that has aged since it was dialed in.
+4. **Steps 3 and 4, drifted.** If flow is below 20 or above 40 s, and `last` is null or did not ask for a change: go back to step 2.
+   This is a bag that has aged since it was dialed in. It does not apply when `last` was `between` or a limit and the previous shot's
+   flow was already out on the same side. That is as close as the grinder gets, and going back would start the same round again,
+   for good.
 5. **Step 2, coarse grind.**
    - No flow: `measure`. Stay at step 2.
    - Flow below 25 s: `grind_finer`. Above 35 s: `grind_coarser`. Stay at step 2. The number of grinder steps is
      `max(1, min(3, floor(fix6(0.05 × (scaleMax − scaleMin) / scaleStep))))`, but 1 if `last` was a step 2 grind move of 1, or in
      the other direction. If `last` was both, the window falls between two settings: go on to step 3 without looking at the ratio.
-   - Ratio, rounded to 2 decimals, below 1.8 or above 2.2: `yield_up` or `yield_down`, to 2 × dose. Stay at step 2.
+     Without a grinder the number is null, except where it is 1.
+   - Ratio, rounded to 2 decimals, below 1.8 or above 2.2: `yield_up` or `yield_down`, to 2 × dose. Stay at step 2, or
+     go on to step 3 when the new yield in whole grams does not move that way.
    - Otherwise go on to step 3.
 6. **Step 3, yield.** No ratio: `measure`. `sour` and `syrupy` want `yield_up`, to yield + 0.3 × dose; `bitter` and `watery` want
    `yield_down`, to yield − 0.3 × dose. Either is kept between 1.3 × dose and 3 × dose. Stay at step 3. Go on to step 4 when the ratio is
    already at or past 3 (up) or 1.3 (down), when the new yield in whole grams does not move that way, or when `last` was a step 3 yield
    move the other way.
 7. **Step 4, fine grind.** `sour` and `watery` want `grind_finer`, `bitter` and `syrupy` `grind_coarser`, by 1 step. If `last` was a
-   step 4 grind move the other way: `between`. Stay at step 4.
+   step 4 grind move the other way, or was `between` and the previous shot's taste wanted the same as this one: `between`. Stay at step 4.
 
 Yields are rounded to whole grams. New grind settings are snapped. If snapping leaves the setting where it was, or moves it the wrong
 way, the grinder is at its end: `limit_finer` or `limit_coarser`. Without a grinder or a setting, a grind action only says which way to
 turn. `steps` is the number the rule asked for, also when the end of the scale cut it short. Whenever there is no value for the next shot,
-`field`, `from`, `value` and `steps` are all null. All windows include their ends.
+`field`, `from` and `value` are all null, and so is `steps`, except for a grind action, where the next shot's rules need it. All windows
+include their ends.
 
 ### The recommendation
 
@@ -279,13 +291,14 @@ What `diagnose` returns and `guidedRecommendation` stores, validated by the shar
   field: 'doseGrams' | 'grindSetting' | 'yieldGrams' | null,
   from: number | null,      // the shot's value
   value: number | null,     // for the next shot
-  steps: number | null,     // grinder steps asked for, for a grind action
+  steps: number | null,     // grinder steps asked for, 1 to 3, for a grind action
   nextStep: 1 | 2 | 3 | 4 | null,
   dialedIn: boolean,
 }
 ```
 
-No text is stored. `guidedText(recommendation)` makes it, so wording can improve later. `manual` is never returned by `diagnose`: it
+No text is stored. `guidedText(recommendation, format)` makes it, so wording can improve later, with `format` writing the numbers in the
+user's locale. `manual` is never returned by `diagnose`: it
 is the next grind a user sets by hand. It takes the `nextStep` of the recommendation it replaces, or the brew's own `guidedStep` when there is
 none.
 
@@ -306,12 +319,14 @@ none.
 | `between` | Stay with this grind | You are between two settings, which is as close as this grinder gets. |
 | `limit_finer` | Your grinder is at its finest | It can't go finer, so try a slightly larger dose. |
 | `limit_coarser` | Your grinder is at its coarsest | It can't go coarser, so try a slightly smaller dose. |
+| `manual` | Next grind: {value} | You set this one yourself. |
 
 Without a value the headline drops the colon and what follows.
 
 ### Examples
 
-18 g dose, 36 g yield, 28 s, sour, grind 4.0 on 0 to 10 by 0.1 (`lower_is_finer`), 18 g basket and no `last`, except as given.
+18 g dose, 36 g yield, 28 s, sour, grind 4.0 on 0 to 10 by 0.1 (`lower_is_finer`), 18 g basket and no previous shot, except as given. With a
+`last`, the previous shot was the same but for what is given of it.
 
 | Step | Shot | Flow | Result | Next step |
 | --- | --- | --- | --- | --- |
@@ -329,6 +344,9 @@ Without a value the headline drops the colon and what follows.
 | 3 | 54 g in 42 s, the 1:3 limit | 28 | `grind_finer` 3.9, 1 step | 4 |
 | 4 | Watery | 28 | `grind_finer` 3.9, 1 step | 4 |
 | 4 | Bitter; `last` `grind_finer` by 1 at step 4 | 28 | `between` | 4 |
+| 4 | Bitter; `last` `between`, also bitter | 28 | `between` | 4 |
+| 4 | 44 s, bitter; `last` `between`, also bitter and 44 s | 44 | `between` | 4 |
+| 4 | 44 s, bitter; `last` `between`, also bitter | 44 | `grind_coarser` 4.3, 3 steps | 2 |
 | 4 | 15 s; `last` `keep` | 15 | `grind_finer` 3.7, 3 steps | 2 |
 | 4 | Grind 0 | 28 | `limit_finer` | 4 |
 | 3 | Both sour and bitter | 28 | `puck_prep` | 3 |
@@ -336,21 +354,21 @@ Without a value the headline drops the colon and what follows.
 | 2 | No time | | `measure` | 2 |
 | 2 | 18 s; grind 20 on 0 to 40 by 1, `higher_is_finer` | 18 | `grind_finer` 22, 2 steps | 2 |
 
-A test should also pull simulated shots until the engine stops suggesting changes, on several scales, to prove that it never swings
-between two settings for good.
+A test also pulls simulated shots until the engine stops suggesting changes, on several scales, and then some more, to prove that it never
+swings between two settings for good.
 
 ### The next shot
 
-- `guidedStep` of the next brew is `nextStep`, or the last brew's own `guidedStep` if the recommendation was declined or there is none. The
-  first brew of a session starts at 1.
-- `keep` is stored with `guidedAccepted: true` at once, since there is nothing to accept.
+- `guidedStep` of the next brew is `nextStep`, or the last brew's own `guidedStep` if the recommendation was declined or there is none. One that
+  was not answered moves the step on, but does not count as `last`. The first brew of a session starts at 1.
+- `keep`, `puck_prep`, `measure`, `between` and the two limits are stored with `guidedAccepted: true` at once, since there is nothing to accept.
 - Accepting sets `guidedAccepted` to true. The next brew cloned from this one gets `value` in `field`. The user can change `value`
   before accepting, and the changed one is stored.
 
 ### Sessions
 
 A session is every brew that leads back to the same first brew through `previousBrewId`, in the order of `brewedAt`, then `id`. Deleted
-brews are followed but not shown.
+brews are followed but not shown, and "the first brew of the session" is the first one shown.
 
 ## Cloning a brew
 
@@ -415,8 +433,9 @@ A brewer's `extractionFactorOverride` replaces B. An AeroPress is an `immersion`
 `activeMg(entries, t)` adds `caffeineMg × servings × 0.5^(h / halfLife)` over the entries that are not deleted, where `h` is the hours from
 `consumedAt` to `t` and `0 ≤ h < 48`. A drink counts in full from the moment it is logged; there is no rise.
 
-**Bedtime** is the first instant at or after now that is `bedtime` in the bar's zone. The projection is `activeMg` at that instant of what has
-been drunk so far, and it is over when it is above `bedtimeCutoffMg`.
+**Bedtime** is the first instant at or after now that is `bedtime` in the bar's zone. Each date has one, given by [`instantAt`](#days): in an hour
+that the clocks repeat it is the first of the two, and in one that they skip it is the moment they jump. The projection is `activeMg` at that
+instant of what has been drunk so far, and it is over when it is above `bedtimeCutoffMg`.
 
 **Example**, with a half-life of 5 h: 188 mg at 08:00, and half of a 202 mg brew at 13:00.
 
@@ -430,10 +449,11 @@ been drunk so far, and it is over when it is above `bedtimeCutoffMg`.
 ### The day
 
 A day is a calendar date in the bar's zone. Its total is the sum of `caffeineMg × servings` of its entries, and what remains is the limit minus
-that, at least 0. The state is `over` above the limit, `near` from 80 % of it **(default)** and `under` below that. Amounts are shown rounded to
+that, at least 0. The state is `over` above the limit, `near` from 80 % of it **(default)** and `under` below that, or with nothing drunk. Amounts are shown rounded to
 whole mg, and judged unrounded. With a limit of 400: 319 is under, 320 and 400 are near, and 400.5 is over.
 
 ### The curve
 
 Points from midnight at the start of today to 2 hours after bedtime **(default)**, every 15 minutes, with two more at each `consumedAt` in that
-range, just before and just after the drink, so its rise is upright. It also gives the points for now and bedtime.
+range, just before and just after the drink, so its rise is upright. Both have the instant of the drink. Like the projection, it has only
+what has been drunk so far. It also gives the points for now and bedtime, which are on the line too.

@@ -5,18 +5,24 @@ that page. Each is imported by its own path.
 
 | File | Has | Built on |
 | --- | --- | --- |
-| `days.ts` | `localDay`, `localDate`, `daysSinceOpened`, and `Instant`, which takes a row's text or a `Date` | |
+| `days.ts` | `localDay` and its inverse `instantAt`, `localDate`, `daysSinceOpened`, and `Instant`, which takes a row's text or a `Date` | |
 | `age.ts` | `effectiveAge`, and `beanAge` with its working. `shownLot`, `brewLot` and `firstOpenPortion` pick the lot | `days` |
 | `freshness.ts` | `freshness`, `freshnessBadge` | |
 | `burrs.ts` | `burrHistory`, which prepares a grinder's events for many readings, and `stitch` for one | `days` |
 | `trend.ts` | `fitTrend`, the one least-squares line, and `trendLines` for the drift chart | |
 | `predictor.ts` | `predictGrind` | `burrs`, `trend`, `scale` |
 | `cost.ts` | `doseCost`, `costPerCup` | |
-| `rounding.ts`, `scale.ts` | `roundTo`, `fix6`, `snap` | |
+| `session.ts` | `brewSession`, the shots of a session, and `earlierBrews`, those a brew leads back through | `days` |
+| `guided.ts` | `diagnose` and its schema, `guidedText`, and what goes in and comes after: `previousShot`, `sessionBasket`, `needsAnswer`, `nextGuidedStep`, `manualGrind` | `scale`, `session` |
+| `caffeine.ts` | `estimateCaffeine`, `activeMg`, `bedtimeProjection`, `caffeineDay`, `caffeineCurve` | `days` |
+| `rounding.ts`, `scale.ts` | `roundTo`, `fix6`, `snap`, `turnGrind` | |
 | `defaults.ts` | Every number the page marks **(default)** | |
 
 - An age needs the lot, so a caller asks for it first: `shownLot(bag.status, portions)` for a bag, `brewLot(brew, portions)`
   for a brew. `portions` are that bag's alone. Nothing checks it, since a portion here has no bag id.
+- To judge a shot: `previousShot(brew, brews)`, and `sessionBasket(brewer, brewSession(brew, brews))`, go into `diagnose`. Its result is
+  stored with `guidedAccepted: true` unless `needsAnswer` says otherwise. The next brew's step is `nextGuidedStep` of the brew before it.
+- `now` for the caffeine functions must not be older than the drink just logged, which would count for nothing yet.
 - `predictGrind` takes brews that already carry their coffee's fields and their age. The caller joins them.
 - The fixed lists (archetypes, tastes and so on) are in `packages/shared/src/lists.ts`, outside the engine.
 - `packages/shared/src/testRandom.ts` gives the tests their random inputs, from a fixed seed.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayNumber, daysSinceOpened, instantMs, localDate, localDay } from './days';
+import { seededRandom } from '../testRandom';
+import { dayNumber, daysSinceOpened, instantAt, instantMs, localDate, localDay } from './days';
 
 const NEW_YORK = 'America/New_York';
 
@@ -56,5 +57,47 @@ describe('daysSinceOpened', () => {
   it('is never negative, and null for a bag that is not open', () => {
     expect(daysSinceOpened('2026-12-10', '2026-12-01T12:00:00.000Z', NEW_YORK)).toBe(0);
     expect(daysSinceOpened(null, '2026-12-01T12:00:00.000Z', NEW_YORK)).toBeNull();
+  });
+});
+
+describe('instantAt', () => {
+  const at = (date: string, hours: number, zone = NEW_YORK) =>
+    new Date(instantAt(dayNumber(date) + hours / 24, zone)).toISOString();
+
+  it('is the instant a clock in the zone shows a time', () => {
+    expect(at('2026-12-16', 8)).toBe('2026-12-16T13:00:00.000Z');
+    expect(at('2026-07-16', 22.5)).toBe('2026-07-17T02:30:00.000Z');
+    expect(at('2026-12-16', 0, 'Asia/Kathmandu')).toBe('2026-12-15T18:15:00.000Z');
+  });
+
+  it('is the first of a time that repeats, and the jump over one that is skipped', () => {
+    expect(at('2026-11-01', 1.5)).toBe('2026-11-01T05:30:00.000Z');
+    expect(at('2026-11-01', 2)).toBe('2026-11-01T07:00:00.000Z');
+    expect(at('2026-03-08', 2.5)).toBe('2026-03-08T07:00:00.000Z');
+    expect(at('2026-03-08', 3)).toBe('2026-03-08T07:00:00.000Z');
+    // In Chile the clocks jump at midnight, so the day starts at 01:00.
+    expect(at('2026-09-06', 0, 'America/Santiago')).toBe('2026-09-06T04:00:00.000Z');
+  });
+
+  it('undoes localDay, in any zone and season', () => {
+    const random = seededRandom(3);
+    const zones = [
+      NEW_YORK,
+      'America/St_Johns',
+      'America/Nuuk',
+      'America/Santiago',
+      'Australia/Lord_Howe',
+      'Pacific/Kiritimati',
+      'UTC',
+    ];
+    for (let run = 0; run < 3000; run += 1) {
+      const zone = random.pick(zones);
+      const instant = Date.UTC(2026, 0, 1) + random.int(0, 2 * 365 * 86_400) * 1000;
+      const day = localDay(instant, zone);
+      const back = instantAt(day, zone);
+      expect(localDay(back, zone)).toBe(day);
+      // Only a time that repeats has a second instant, and this is the later one.
+      expect([0, 1_800_000, 3_600_000]).toContain(instant - back);
+    }
   });
 });
