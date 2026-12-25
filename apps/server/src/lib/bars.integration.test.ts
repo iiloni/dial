@@ -251,9 +251,19 @@ describe.skipIf(!testPostgres)('bars against Postgres', { timeout: 30_000 }, () 
     });
 
     it('lists no bar in the admin directory or an invite', async () => {
+      // Only the names of the fields tell: a name or a random id can spell "bar" too.
+      await account('Asia/Kathmandu', { name: 'Barista' });
+      const bars = await sql`SELECT id FROM bars`;
+      expect(bars.length).toBeGreaterThan(0);
       for (const path of ['admin/users?limit=100', 'admin/invites']) {
         const text = await (await request(path, { token: admin.token })).text();
-        expect(text).not.toMatch(/bar|timeZone/i);
+        const fields = new Set<string>();
+        JSON.parse(text, (field, value) => {
+          fields.add(field);
+          return value;
+        });
+        expect([...fields].filter((field) => /bar|timeZone/i.test(field))).toEqual([]);
+        for (const { id } of bars) expect(text).not.toContain(id);
       }
     });
 
