@@ -8,8 +8,10 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 | --- | --- |
 | [app-shell.md](app-shell.md) | The dock, the main pages, the header, the open view, layouts and folding |
 | [brew-timer.md](brew-timer.md) | The brew timer, its cues and sounds, and the wake lock |
-| [accounts.md](accounts.md) | Accounts, invites, user administration, the hidden bar and user settings |
+| [accounts.md](accounts.md) | Accounts, invites, user administration, the hidden bar and a user's own account |
+| [settings.md](settings.md) | The Settings pages, reading and changing a setting, and the app's version |
 | [cellar.md](cellar.md) | Grinders, the Burr & Zero Log, brewers, coffees, bags and frozen portions |
+| [brews.md](brews.md) | Brew logs, what they take from the cellar, and the caffeine timeline |
 | [engine.md](engine.md) | The calculations in `packages/shared/src/engine` |
 | [sync.md](sync.md) | Synced rows, offline writes, the protocol gate and the installable app |
 | [../ci.md](../ci.md) | The CI jobs, the merge gate and the scripts behind them |

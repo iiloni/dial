@@ -13,7 +13,7 @@ paths:
 - **Only `packages/shared/src/weights.ts` moves weight**, on the device and on the server. Beans are on the counter or in an open
   portion, never in both: what leaves one place is added to the other by the same call.
 - On the server, a write that can change a bag's weight or `status` starts with `lockBag` and ends with `saveBag`
-  (`apps/server/src/lib/cellar.ts`). `saveBag` also touches a bag whose values stay the same, because devices wait for it.
+  (`apps/server/src/lib/cellar.ts`). A delete, which brews may stand in the way of, locks the bar before that. `saveBag` also touches a bag whose values stay the same, because devices wait for it.
 - Never send or accept `status`, a portion's `thawShare` or the new weight of a freeze or thaw. They follow from the rest.
 - A new write to a bag or portion gets a test that sends it twice, one that sends it at the same moment as another, and one that
   sends it after another device's. The total must come out right in each.

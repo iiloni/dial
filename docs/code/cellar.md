@@ -28,7 +28,8 @@ Paths are in `apps/server/src`.
 | `lib/cellar.ts` | Every write to a bag or a portion, each under `lockBag` |
 | `routes/bags.ts`, `routes/freezeIntervals.ts` | The routes in front of it |
 | `routes/coffees.ts`, `grinders.ts`, `brewers.ts`, `burrZeroEvents.ts` | These write their one table themselves. A new default is set under `lockBar`, which takes the mark from the others |
-| `db/demo.ts` | Gear and a cellar with a bag in every state, for `./scripts/dev.sh seed` |
+| `lib/brewRefs.ts` | What deleting any of these does to [brews](brews.md) |
+| `db/demo.ts` | Gear and a cellar with a bag in every state, for `./scripts/dev.sh seed`. Its brews are in `db/demoBrews.ts` |
 
 `routes/gear.integration.test.ts` and `routes/cellar.integration.test.ts` cover repeats, races, late writes and other bars.
 

@@ -21,6 +21,9 @@ WORKDIR /workspace
 COPY package.json ./
 RUN npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
 ARG DIAL_CHANNEL=dev
+# The release this image is built from: the app shows it, and so does /api/updates below. A
+# checkout's build has none.
+ARG DIAL_VERSION=
 COPY . .
 RUN --mount=type=cache,id=dial-pnpm-store,target=/pnpm-store \
     export PNPM_CONFIG_STORE_DIR=/pnpm-store \
@@ -35,10 +38,14 @@ RUN node scripts/check-deployed-modules.mjs /out/node_modules
 
 FROM node:24-slim AS production
 WORKDIR /app
+ARG DIAL_VERSION=
+ARG DIAL_CHANNEL=dev
 ENV NODE_ENV=production \
     PORT=3000 \
     WEB_DIST_DIR=/app/web \
-    MIGRATIONS_DIR=/app/drizzle
+    MIGRATIONS_DIR=/app/drizzle \
+    DIAL_VERSION=${DIAL_VERSION} \
+    DIAL_CHANNEL=${DIAL_CHANNEL}
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/package.json ./package.json
 COPY --from=build /workspace/apps/server/dist ./dist

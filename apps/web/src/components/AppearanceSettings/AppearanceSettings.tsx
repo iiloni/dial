@@ -1,7 +1,12 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { SegmentedChoice } from '@/components/SegmentedChoice/SegmentedChoice';
-import { SettingsSection } from '@/components/SettingsSection/SettingsSection';
+import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
+import { Switch } from '@/components/ui/switch';
+import { haptics } from '@/lib/haptics';
+import { canVibrate, useHapticsPreference } from '@/lib/hapticsSetting';
+import { playSound } from '@/lib/sound';
 import { type ThemePreference, useThemePreference } from '@/lib/theme';
+import { updateUserSettings, useUserSettings } from '@/lib/userSettings';
 
 const THEMES = [
   { value: 'system', label: 'System', icon: Monitor },
@@ -9,7 +14,7 @@ const THEMES = [
   { value: 'dark', label: 'Dark', icon: Moon },
 ] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string; icon: unknown }>;
 
-/** How the app looks on this device. */
+/** How the app looks, sounds and feels. */
 export function AppearanceSettings() {
   const [theme, setTheme] = useThemePreference();
   return (
@@ -17,6 +22,46 @@ export function AppearanceSettings() {
       <SettingsSection title="Theme" description="Only on this device.">
         <SegmentedChoice flush legend="Theme" options={THEMES} value={theme} onChange={setTheme} />
       </SettingsSection>
+      <SettingsSection title="Feedback">
+        <Sound />
+        {canVibrate() && <Haptics />}
+      </SettingsSection>
     </div>
+  );
+}
+
+function Sound() {
+  const { sound, isAwaited } = useUserSettings();
+  return (
+    <SettingsRow roomy label="Sound" description="From the brew timer, on all your devices.">
+      <Switch
+        aria-label="Sound"
+        checked={sound}
+        disabled={isAwaited}
+        onCheckedChange={(on) => {
+          haptics.toggle();
+          updateUserSettings({ sound: on });
+          // What was just turned on. The click also lets the browser start its audio.
+          playSound('start', on);
+        }}
+      />
+    </SettingsRow>
+  );
+}
+
+function Haptics() {
+  const [on, setOn] = useHapticsPreference();
+  return (
+    <SettingsRow roomy label="Haptics" description="Vibrations, only on this device.">
+      <Switch
+        aria-label="Haptics"
+        checked={on}
+        onCheckedChange={(next) => {
+          setOn(next);
+          // Felt when turned on, and quiet when turned off.
+          haptics.toggle();
+        }}
+      />
+    </SettingsRow>
   );
 }

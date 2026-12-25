@@ -6,11 +6,14 @@ import {
 } from '@dial/shared';
 import { createMiddleware } from 'hono/factory';
 
-/** Bootstrap and auth requests must work before a client knows the server's protocol. */
+/**
+ * Bootstrap and auth requests must work before a client knows the server's protocol. The version
+ * is one of them: an app that is too old has to be able to say which one it needs.
+ */
 export function isExempt(method: string, path: string) {
   if (path.startsWith('/api/auth/')) return true;
   if (method !== 'GET' && method !== 'HEAD') return false;
-  return ['/api/health', '/api/compatibility'].includes(path);
+  return ['/api/health', '/api/compatibility', '/api/updates'].includes(path);
 }
 
 /**

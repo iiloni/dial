@@ -31,7 +31,7 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 - `components/SyncHost`, in `AppShell`, starts all of it on every signed-in page. It has a place of its own there, so a fold
   never starts it again. `components/SyncIndicator`, in `PageHeader`'s toolbar, and `components/WebUpdatePrompt` say what it has
   to say.
-- `components/BarSettings` shows and changes the bar's zone. The E2E tests of sync and the smoke test watch it there, at
+- `components/BarSettings` shows and changes the bar's zone, among [other settings](settings.md). The E2E tests of sync and the smoke test watch it there, at
   `/settings/bar` (`expectBarOf` and `zoneShown` in `e2e/helpers.ts`, `shows` in `scripts/production-offline.mjs`).
 - `src/sw.ts` is the service worker. `vite.config.ts` has what it caches, the manifest and each channel's icons.
 - `patches/` changes the SQLite persistence package. `lib/collections.ts` uses private parts of `@tanstack/offline-transactions`:

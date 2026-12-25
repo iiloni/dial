@@ -334,7 +334,7 @@ How the grind for a coffee moves as it ages. It opens on the coffee and grinder 
 | **Appearance** | Theme (system, light or dark), sound, haptics, and the app icon on preview and dev builds |
 | **Account** | Name, password, sessions, sign out, delete account |
 | **Update** | The app's version, and new ones |
-| **Users**, for admins | Users, registration open or closed, invite links |
+| **Users**, for admins | Users, whether registration is open or closed (`REGISTRATION` on the server sets it), invite links |
 | **Backups**, for admins | Make, download and restore server backups |
 
 ## First run

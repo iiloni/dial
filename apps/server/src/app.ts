@@ -15,15 +15,19 @@ import { bodyLimit } from './lib/bodyLimit';
 import { CLIENT_IP_HEADER, clientIp, proxyList } from './lib/clientIp';
 import { markAnswer, requireCompatibleProtocol } from './lib/protocol';
 import { requestLogger } from './lib/requestLogger';
+import { accountRoutes } from './routes/account';
 import { adminRoutes } from './routes/admin';
 import { bagRoutes } from './routes/bags';
 import { barRoutes } from './routes/bar';
 import { brewerRoutes } from './routes/brewers';
+import { brewRoutes } from './routes/brews';
 import { burrZeroEventRoutes } from './routes/burrZeroEvents';
+import { caffeineEntryRoutes } from './routes/caffeineEntries';
 import { coffeeRoutes } from './routes/coffees';
 import { freezeIntervalRoutes } from './routes/freezeIntervals';
 import { grinderRoutes } from './routes/grinders';
 import { shapeRoutes } from './routes/shapes';
+import { updateRoutes } from './routes/updates';
 import { userSettingsRoutes } from './routes/userSettings';
 
 /** JSON bodies are read into memory whole. */
@@ -102,15 +106,19 @@ export function createApp() {
   const api = app
     .basePath('/api')
     .get('/health', (c) => c.json({ ok: true } satisfies Health))
+    .route('/account', accountRoutes)
     .route('/admin', adminRoutes)
     .route('/bags', bagRoutes)
     .route('/bar', barRoutes)
     .route('/brewers', brewerRoutes)
+    .route('/brews', brewRoutes)
     .route('/burr-zero-events', burrZeroEventRoutes)
+    .route('/caffeine-entries', caffeineEntryRoutes)
     .route('/coffees', coffeeRoutes)
     .route('/freeze-intervals', freezeIntervalRoutes)
     .route('/grinders', grinderRoutes)
     .route('/shapes', shapeRoutes)
+    .route('/updates', updateRoutes)
     .route('/user-settings', userSettingsRoutes);
 
   return api;

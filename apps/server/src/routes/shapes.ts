@@ -9,7 +9,7 @@ const IN_BAR = `bar_id IN (${MEMBER_BARS})`;
 
 /**
  * What clients may sync: an explicit column list per table, and the filter that keeps a shape
- * to the rows of the user's bar (ADR 0002), or a settings row to its user. Server-only columns
+ * to the rows of the user's bar (ADR 0002), or a user's own rows to that user. Server-only columns
  * stay out. Electric needs the key columns, so `bar_id` is synced where it is one; devices
  * drop it. `docs/sync.md` says how to add a collection.
  */
@@ -153,6 +153,77 @@ export const SHAPES: Record<string, { table: string; columns: string[]; where: s
       'updated_at',
     ],
     where: IN_BAR,
+  },
+  brewLogs: {
+    table: 'brew_logs',
+    columns: [
+      'bar_id',
+      'id',
+      'logged_by',
+      'brewed_at',
+      'bag_id',
+      'coffee_id',
+      'grinder_id',
+      'brewer_id',
+      'archetype',
+      'previous_brew_id',
+      'ground_frozen',
+      'freeze_interval_id',
+      'deducted_grams',
+      'temperature_mode',
+      'drink_style',
+      'drink_style_custom',
+      'dose_grams',
+      'grind_setting',
+      'slow_fed',
+      'water_temp_c',
+      'yield_grams',
+      'water_weight_grams',
+      'ice_weight_grams',
+      'dilution_water_grams',
+      'pre_infusion_seconds',
+      'brew_time_seconds',
+      'steep_time_seconds',
+      'pressure_note',
+      'extraction_params',
+      'taste_bucket',
+      'rating',
+      'notes',
+      'guided_step',
+      'guided_recommendation',
+      'guided_accepted',
+      'snapshot_coffee_name',
+      'snapshot_roaster',
+      'snapshot_grinder_name',
+      'snapshot_brewer_name',
+      'snapshot_effective_age_days',
+      'snapshot_days_since_opened',
+      'snapshot_cost_cents',
+      'snapshot_estimated_caffeine_mg',
+      'deleted_at',
+      'created_at',
+      'updated_at',
+    ],
+    where: IN_BAR,
+  },
+  // What a user drank is theirs, also in a bar with other members.
+  caffeineEntries: {
+    table: 'caffeine_entries',
+    columns: [
+      'bar_id',
+      'id',
+      'user_id',
+      'source',
+      'brew_log_id',
+      'consumed_at',
+      'label',
+      'caffeine_mg',
+      'servings',
+      'deleted_at',
+      'created_at',
+      'updated_at',
+    ],
+    where: 'user_id = $1',
   },
 };
 

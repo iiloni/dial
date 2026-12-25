@@ -35,7 +35,7 @@ vi.mock('@/components/ManagementSurface/ManagementSurface', () => ({
     ),
 }));
 
-const { AdminRequestError } = await import('@/lib/admin');
+const { ServerRequestError } = await import('@/lib/serverRequest');
 
 const DAY = 86_400_000;
 const invite = (id: string, overrides: Partial<Invite> = {}): Invite => ({
@@ -59,7 +59,7 @@ const token = 'a'.repeat(43);
 
 beforeEach(() => {
   for (const mock of Object.values(adminApi)) mock.mockReset();
-  adminApi.invites.mockResolvedValue({ invites: [usable, used, expired] });
+  adminApi.invites.mockResolvedValue({ registration: 'closed', invites: [usable, used, expired] });
 });
 
 function renderInvites(onAccessDenied = vi.fn()) {
@@ -115,7 +115,7 @@ test('makes a labelled invite and shows its link once', async () => {
 });
 
 test('says when there are too many usable invites', async () => {
-  adminApi.createInvite.mockRejectedValue(new AdminRequestError(409, 'Too many'));
+  adminApi.createInvite.mockRejectedValue(new ServerRequestError(409, 'Too many'));
   renderInvites();
   fireEvent.click(await screen.findByRole('button', { name: 'Create invite' }));
   fireEvent.click(
@@ -135,7 +135,17 @@ test('revokes an invite', async () => {
 });
 
 test('leaves when the server turns this admin away', async () => {
-  adminApi.invites.mockRejectedValue(new AdminRequestError(403, 'Admin access required'));
+  adminApi.invites.mockRejectedValue(new ServerRequestError(403, 'Admin access required'));
   const onAccessDenied = renderInvites();
   await waitFor(() => expect(onAccessDenied).toHaveBeenCalled());
+});
+
+test.each([
+  ['closed', 'Closed', 'Only someone with an invite can make an account.'],
+  ['open', 'Open', 'Anyone who reaches this server can make an account.'],
+])('says that registration is %s', async (registration, name, description) => {
+  adminApi.invites.mockResolvedValue({ registration, invites: [] });
+  renderInvites();
+  expect(await screen.findByText(name)).toBeVisible();
+  expect(screen.getByText(new RegExp(`^${description}`))).toBeVisible();
 });

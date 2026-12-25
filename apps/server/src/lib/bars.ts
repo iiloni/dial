@@ -27,8 +27,13 @@ export async function barOf(queryable: Db | Transaction, userId: string) {
 
 /**
  * Makes writes to a bar that look at several of its rows wait for each other. Rows that refer to
- * the bar can still be added meanwhile.
+ * the bar can still be added meanwhile. Undefined when the bar has just gone with its account.
  */
 export async function lockBar(tx: Transaction, barId: string) {
-  await tx.select({ id: bars.id }).from(bars).where(eq(bars.id, barId)).for('no key update');
+  const [bar] = await tx
+    .select({ timeZone: bars.timeZone })
+    .from(bars)
+    .where(eq(bars.id, barId))
+    .for('no key update');
+  return bar;
 }
