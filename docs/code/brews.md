@@ -1,7 +1,8 @@
 # Brews and caffeine: where the code is
 
 Brew logs, what each takes from the cellar, and everything a user drank. Fields and what each write does are in
-[the data model](../data-model.md#brew), and the rules are in [brews.md](../rules/brews.md). There are no screens yet.
+[the data model](../data-model.md#brew), and the rules are in [brews.md](../rules/brews.md). [The Bar](bar.md) shows the last
+and the next of each bag; there is no other screen yet.
 
 ## Shared
 

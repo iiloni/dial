@@ -92,10 +92,11 @@ The home page answers "what am I brewing?".
   - cost per cup, when the bag has a price;
   - a row for each brewer it has been used with, the last used first, at most 3: the brewer's name, the last recipe
     ("18 g → 36 g · 4.3 · 29 s") and its taste mark, with a **Brew** button (**Pull** for espresso). An accepted change for the next
-    shot shows on the row: "Next: 4.1".
-  - **Another brewer**, which picks one that has not been used with this bag. For a new pair the row shows the predicted
+    shot shows on the row: "Next: 4.1". So does a grind that reads differently since the zero was adjusted, and "Burrs swapped since".
+    A bag that has not been brewed yet has a row for the brewer that the dock's Brew would pick;
+  - **Another brewer**, which picks one that has no row, and starts the brew. For a new pair the row shows the predicted
     grind and its basis: "Start at 4.3 · Same coffee · 5 brews". With no prediction it says "No history yet".
-- **In the freezer**: a collapsed row for `frozen` bags, with the count. Each offers Thaw, and Brew from frozen.
+- **In the freezer**: a collapsed row for `frozen` bags, with the count, open from the start when there is nothing else to brew. Each offers Thaw, and Brew from frozen.
 - **A caffeine chip** at the top: "188 mg today", in the over-budget color with "over" when it is. It opens Insights. Its **+** opens
   the quick-add sheet.
 - A bag with an empty counter says "Empty" and offers **Thaw** if some is frozen, and **Finish bag** otherwise.
@@ -347,7 +348,7 @@ Every new account first chooses a mode, on a full screen: **How do you want to u
 It can't be skipped, and says that it can be changed in Settings. It shows once the settings have synced and `mode` is null. A device that has not synced yet
 behaves as Streamlined and does not ask.
 
-The Bar then lists three steps, each done in any order or skipped: **Add your grinder**, **Add your brewer** and **Add your bag**. They disappear as they are done. A brew needs a
+The Bar then lists three steps, each done in any order or skipped: **Add your grinder**, **Add your brewer** and **Add your bag**. They disappear as they are done, and all of them once there is a bag and a brewer. A brew needs a
 bag and a brewer; without a grinder it has no grind setting.
 
 ## Platform

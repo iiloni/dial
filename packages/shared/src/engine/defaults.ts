@@ -1,8 +1,9 @@
-import type { RoastLevel } from '../lists';
+import type { Archetype, RoastLevel } from '../lists';
 
 /**
- * Every number docs/algorithms.md marks **(default)**: a starting point the owner did not decide.
- * Changing one needs no migration, only the same change in that page.
+ * Every number docs/algorithms.md marks **(default)**, and the starting recipes of docs/spec.md: a
+ * starting point the owner did not decide. Changing one needs no migration, only the same change in
+ * that page.
  */
 
 /** "Freshness": the peak window in days, both ends included. */
@@ -31,3 +32,15 @@ export const NEAR_LIMIT_SHARE = 0.8;
 
 /** "The curve": how long after bedtime it ends. */
 export const CURVE_HOURS_AFTER_BEDTIME = 2;
+
+/** docs/spec.md, "Starting recipes": what a brewer without defaults of its own starts from. */
+export const STARTING_RECIPES: Record<
+  Archetype,
+  { doseGrams: number; ratio: number; waterTempC: number | null }
+> = {
+  espresso: { doseGrams: 18, ratio: 2, waterTempC: 93 },
+  pour_over: { doseGrams: 15, ratio: 16, waterTempC: 94 },
+  immersion: { doseGrams: 15, ratio: 15, waterTempC: 94 },
+  stovetop: { doseGrams: 15, ratio: 10, waterTempC: null },
+  custom: { doseGrams: 15, ratio: 16, waterTempC: 94 },
+};
