@@ -14,9 +14,10 @@ Start in `lib/brewForm.ts`. It holds the draft and what each control does to it,
 | `lib/brewPage.ts`, `lib/brewPath.ts` | `useOpenBrew`, which every button that brews calls, and Save for the dock |
 | `lib/saveBrew.ts` | `saveNewBrew` and `saveBrewEdit`, with their Undo |
 | `lib/brewAdvice.ts` | `setTaste` and `adviceFor`: a taste with the recommendation that goes with it. `setNextGrind` is Streamlined's Next shot |
+| `lib/guidedPlan.ts` | What Guided says of an espresso before it is pulled: `guidedPlan` with the step, the field that stands out and advice that still waits, and `lockedWhy` |
 | `lib/tasteQuestion.ts` | `askTaste` and `closeTaste`: which brew is asked about |
-| `components/BrewLogger` | `NewBrew` and `EditBrew`, which share `BrewHeader`, `BrewForm`, `BrewFields` and `BrewOptions` |
-| `components/TasteQuestion` | `TasteQuestion`, the six buttons alone. `TasteSheet` asks after Save over any page, and the shell renders it. `NextShot` |
+| `components/BrewLogger` | `NewBrew` and `EditBrew`, which share `BrewHeader`, `BrewForm`, `BrewFields` and `BrewOptions`. `StepCard` has Guided's four steps and `LockedRow` |
+| `components/TasteQuestion` | `TasteQuestion`, the six buttons alone. `TasteSheet` asks after Save over any page, and the shell renders it. `Advice` is Guided's answer to a taste, `NextShot` Streamlined's |
 
 ## The draft
 
@@ -46,12 +47,24 @@ Start in `lib/brewForm.ts`. It holds the draft and what each control does to it,
 - **An edit is sent as it was typed**, and what a recommendation is worked out from brings the advice along (`JUDGED`).
 - `BrewFrame` keeps the timer in view on an upright phone. The rule is in `styles.css`, since it depends on the height as well.
 
+## Guided
+
+- **`guidedPlan` judges nothing.** The advice was stored with the taste, and the plan reads it from the brew that `previousBrewId` names. "Dialed in" comes from
+  `history.previousShot`, so a shot that was not tasted or had an uneven puck does not end it.
+- **Advice can still wait for an answer**: it was given in Streamlined, its sheet was swiped away, or the taste changed. The step card then offers it, with **Use** and
+  **Not now**, for as long as no shot has followed. A draft that was filled in from advice that has changed since is asked again, not changed: its coffee may be ground.
+  `withAnswer` brings such a draft along, and puts back what the old advice had filled in.
+- **A field is locked** when the plan is about another one, it has a value, and nobody has set it in this draft. Change anyway lasts as long as the page: once a value is set
+  it is typed, and that is kept. It stays in its place in the list, also when setting it makes it the main one. An empty grind is never locked.
+- **The sheet keeps the value the user moves to itself** until Apply, and stores it through `withValue`. Each `askTaste` starts it anew.
+- **Where a tap swaps a button for something else**, `useTouchGuard` keeps that from taking a second touch: the advice where the taste was, the field where Use was.
+- An edit that changes the advice opens the sheet again, since what was applied no longer counts. Once a shot has followed, nothing is asked.
+- Modes differ only in what is drawn. The one exception is `adviceFor`: a grind set by hand outlives another taste in Streamlined, and in Guided only where there is no new advice.
+
 ## Where to add
 
 - **A field:** `valuesSchema`, `BrewField` and `FIELDS` in `brewForm.ts`, and how it is drawn in `BrewFields.tsx`.
-- **The steps of Guided:** the marked place between `BrewHeader` and `BrewForm` in `NewBrew.tsx`. Locking a field is for `BrewFields`.
-- **The advice after a taste:** the marked place in `TasteSheet.tsx`, where Guided now closes at once.
 - **The taste of a brew that was saved before:** `TasteQuestion` with `setTaste`, or `askTaste(id)` for the sheet.
 
-`BrewLogger.test.tsx` has Save, Undo, the draft and edits against a bar in memory, `brewForm.test.ts` each change to a draft, and `e2e/brew-logger.spec.ts` what needs
+`BrewLogger.test.tsx` has Save, Undo, the draft and edits against a bar in memory, `brewForm.test.ts` each change to a draft, `guidedPlan.test.ts` whole sessions of shots, and `e2e/brew-logger.spec.ts` what needs
 a real device: offline, reload, folding, two tabs, two accounts and every page size.

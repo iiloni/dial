@@ -33,7 +33,7 @@ import { bags } from '@/lib/synced/bags';
 import { brewLogs } from '@/lib/synced/brewLogs';
 import { caffeineEntries } from '@/lib/synced/caffeineEntries';
 import { freezeIntervals } from '@/lib/synced/freezeIntervals';
-import { closeTaste, tasteQuestion } from '@/lib/tasteQuestion';
+import { askTaste, closeTaste, tasteQuestion } from '@/lib/tasteQuestion';
 import { updateUserSettings } from '@/lib/userSettings';
 import { bagOf, emptyBar, frozenBagOf, gear, pull, setMode } from '@/test/barRows';
 import { EditBrew } from './EditBrew';
@@ -409,6 +409,75 @@ describe('a new brew', () => {
     expect(field('Grind').value).toBe(ground);
   });
 
+  describe('in Guided, when the grinder’s log comes late', () => {
+    async function advised(brewTimeSeconds: number) {
+      const rows = kenya();
+      const { setTaste } = await import('@/lib/brewAdvice');
+      const { updateBrew } = await import('@/lib/brews');
+      act(() => {
+        updateBrew(rows.last, { brewTimeSeconds });
+        setTaste(rows.last, 'sour');
+        setMode('guided');
+      });
+      await open(rows.espresso);
+      // From here on the draft is kept, and no longer follows the rows by itself.
+      await type('Shot time', '30');
+      expect(getBrewDraft('new')).not.toBeNull();
+      return { ...rows, setTaste };
+    }
+    const steps = () => screen.getByRole('region', { name: 'Dialing in' });
+    const use = () => screen.queryByRole('button', { name: /^Use / });
+
+    it('keeps the grind that was taken, as the grinder reads now', async () => {
+      const { grinderId } = await advised(18);
+      await press('Use 4.0');
+      await adjustZero(grinderId);
+      expect(field('Grind').value).toBe('4.5');
+      expect(steps()).toHaveTextContent('Grind finer: 4.5');
+      expect(use()).toBeNull();
+    });
+
+    it('asks on about a waiting grind, and leaves the locked one', async () => {
+      const { grinderId } = await advised(18);
+      await adjustZero(grinderId);
+      expect(button(/^Grind 4\.8.*locked/)).toBeVisible();
+      await press('Use 4.5');
+      expect(field('Grind').value).toBe('4.5');
+    });
+
+    it('does not bring declined advice back', async () => {
+      const { grinderId } = await advised(18);
+      await press('Not now');
+      await adjustZero(grinderId);
+      expect(button(/^Grind 4\.8.*locked/)).toBeVisible();
+      expect(use()).toBeNull();
+    });
+
+    it('keeps a locked grind that was changed anyway', async () => {
+      const { grinderId } = await advised(28);
+      await press('Use 41 g');
+      await press(/^Grind 4\.3/);
+      await press('Change anyway');
+      await press('Less grind');
+      await adjustZero(grinderId);
+      expect(field('Grind').value).toBe('4.2');
+    });
+
+    it('keeps the yield that was taken, and puts it back once its advice is withdrawn', async () => {
+      const { grinderId, last, setTaste } = await advised(28);
+      await press('Use 41 g');
+      await adjustZero(grinderId);
+      expect(field('Yield').value).toBe('41');
+      expect(steps()).toHaveTextContent('Let it run to 41 g');
+      expect(button(/^Grind 4\.8.*locked/)).toBeVisible();
+
+      act(() => setTaste(last, 'bitter'));
+      await adjustZero(grinderId);
+      await press('Not now');
+      expect(button(/^Yield 36 g.*locked/)).toBeVisible();
+    });
+  });
+
   it('says when the dose is more than is left, and saves it', async () => {
     const { espresso, bag, last } = kenya();
     act(() => updateBag(bag, { remainingWeightGrams: 10 }));
@@ -506,6 +575,81 @@ describe('a new brew', () => {
     await press('More');
     expect(field('Pre-infusion')).toBeVisible();
   });
+
+  it('has one field of the step to change in Guided, and the others once the user asks', async () => {
+    setMode('guided');
+    const { espresso, last } = kenya();
+    const { setTaste, answerAdvice } = await import('@/lib/brewAdvice');
+    act(() => {
+      setTaste(last, 'sour');
+      answerAdvice(last, { value: null });
+    });
+    await open(espresso);
+    const steps = within(screen.getByRole('region', { name: 'Dialing in' }));
+    expect(steps.getByText('Let it run to 41 g in the cup')).toBeVisible();
+    expect(steps.getByRole('listitem', { current: 'step' })).toHaveTextContent('3Yield');
+    expect(steps.getByRole('group', { name: 'Yield' })).toBeVisible();
+    for (const name of ['Dose', 'Grind']) expect(screen.queryByRole('group', { name })).toBeNull();
+    expect(field('Shot time')).toBeVisible();
+
+    await press(/^Grind 4/);
+    await press('Change anyway');
+    expect(button('Less grind')).toHaveFocus();
+    await press('Less grind');
+    expect(field('Grind').value).toBe('4.2');
+    expect(screen.queryByRole('group', { name: 'Dose' })).toBeNull();
+    // What was set stays open, and nothing is locked in Streamlined.
+    act(() => setMode('streamlined'));
+    expect(field('Dose').value).toBe('18.0');
+    expect(screen.queryByRole('region', { name: 'Dialing in' })).toBeNull();
+    expect(field('Grind').value).toBe('4.2');
+    act(() => setMode('guided'));
+    expect(field('Yield').value).toBe('41');
+    expect(screen.queryByRole('group', { name: 'Dose' })).toBeNull();
+    await save();
+    expect(made().find(({ id }) => id !== last)).toMatchObject({
+      guidedStep: 3,
+      grindSetting: 4.2,
+      yieldGrams: 41,
+    });
+  });
+
+  it('offers advice that nobody has answered, also with the timer started', async () => {
+    const { espresso, last } = kenya();
+    const { setTaste } = await import('@/lib/brewAdvice');
+    act(() => {
+      setTaste(last, 'sour');
+      setMode('guided');
+    });
+    await open(espresso);
+    await press('Start');
+    await press('Use 41 g');
+    expect(field('Yield').value).toBe('41');
+    expect(getBrewTimer()).not.toBeNull();
+    expect(brewLogs.get(last)?.guidedAccepted).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Dialing in' })).toHaveFocus();
+  });
+
+  it('keeps a field under the finger that is set instead of the waiting advice', async () => {
+    const { espresso, last } = kenya();
+    const { setTaste } = await import('@/lib/brewAdvice');
+    const { updateBrew } = await import('@/lib/brews');
+    act(() => {
+      updateBrew(last, { brewTimeSeconds: 18 });
+      setTaste(last, 'sour');
+      setMode('guided');
+    });
+    await open(espresso);
+    expect(button('Use 4.0')).toBeVisible();
+    await press(/^Grind 4\.3/);
+    await press('Change anyway');
+    const less = button('Less grind');
+    await press('Less grind');
+    expect(screen.queryByRole('button', { name: 'Use 4.0' })).toBeNull();
+    expect(button('Less grind')).toBe(less);
+    expect(less).toHaveFocus();
+  });
 });
 
 describe('a saved brew', () => {
@@ -600,12 +744,128 @@ describe('How did it taste?', () => {
     return { ...rows, id: brew.id };
   };
 
-  it('stores the answer with the advice, and closes at once in Guided', async () => {
+  it('gives one advice in Guided, which can be moved and is filled in on the next shot', async () => {
+    setMode('guided');
+    const { id, espresso } = await saved();
+    await press('Bitter / Harsh');
+    // 36 g with no time: nothing to judge it by.
+    expect(screen.getByRole('dialog', { name: 'Time and weigh the next shot' })).toBeVisible();
+    expect(brewLogs.get(id)).toMatchObject({ tasteBucket: 'bitter', guidedAccepted: true });
+    await press('Done');
+    expect(tasteQuestion.get()).toBeNull();
+
+    const { updateBrew } = await import('@/lib/brews');
+    const { setTaste } = await import('@/lib/brewAdvice');
+    act(() => {
+      updateBrew(id, { brewTimeSeconds: 45 });
+      setTaste(id, null);
+      askTaste(id);
+    });
+    await press('Sour / Sharp');
+    expect(screen.getByRole('dialog', { name: 'Grind coarser: 4.6' })).toBeVisible();
+    // Another taste, asked for from the advice.
+    await press('Change the taste');
+    await press('Bitter / Harsh');
+    expect(brewLogs.get(id)).toMatchObject({ tasteBucket: 'bitter', guidedAccepted: null });
+    await press('Less next grind');
+    expect(screen.getByRole('dialog', { name: 'Grind coarser: 4.5' })).toBeVisible();
+    await press('Apply to next shot');
+    expect(tasteQuestion.get()).toBeNull();
+    expect(brewLogs.get(id)).toMatchObject({
+      guidedAccepted: true,
+      guidedRecommendation: { action: 'grind_coarser', from: 4.3, value: 4.5, steps: 2 },
+    });
+    cleanup();
+    await open(espresso);
+    expect(field('Grind').value).toBe('4.5');
+    // The headline says it, so the field under it does not.
+    expect(screen.getByText('Grind coarser: 4.5')).toBeVisible();
+    expect(screen.queryByText('From the last shot')).toBeNull();
+  });
+
+  it('keeps the recipe with Not now, and gives no advice for other brewers', async () => {
+    setMode('guided');
+    const { grinderId, v60, bag, id, machine } = await saved().then((rows) => rows);
+    const { updateBrew } = await import('@/lib/brews');
+    act(() => void updateBrew(id, { brewTimeSeconds: 18 }));
+    await press('Sour / Sharp');
+    await press('Not now');
+    expect(tasteQuestion.get()).toBeNull();
+    expect(brewLogs.get(id)?.guidedAccepted).toBe(false);
+
+    const filter = pull(bag, v60, { grinderId, yieldGrams: null, waterWeightGrams: 250 });
+    act(() => askTaste(filter));
+    await press('Watery');
+    expect(tasteQuestion.get()).toBeNull();
+    expect(brewLogs.get(filter)?.guidedRecommendation).toBeNull();
+    expect(machine).toBeTruthy();
+  });
+
+  it('ends a balanced shot, and shows the new advice after a correction', async () => {
     setMode('guided');
     const { id } = await saved();
+    await press('Balanced');
+    expect(screen.getByRole('dialog', { name: "That's it. Keep this recipe" })).toBeVisible();
+    await press('Done');
+    const { setTaste } = await import('@/lib/brewAdvice');
+    act(() => setTaste(id, 'sour'));
+    cleanup();
+    await open({ edit: id });
+    expect(screen.queryByRole('region', { name: 'Dialing in' })).toBeNull();
+    await type('Shot time', '18');
+    await save();
+    await wait(500);
+    expect(screen.getByRole('dialog', { name: 'Grind finer: 4.0' })).toBeVisible();
+    await undo('Changes saved');
+    expect(tasteQuestion.get()).toBeNull();
+  });
+
+  it('starts anew for a corrected shot, and ignores a second touch on Save', async () => {
+    setMode('guided');
+    const { id } = await saved();
+    const { updateBrew } = await import('@/lib/brews');
+    act(() => void updateBrew(id, { brewTimeSeconds: 18 }));
     await press('Sour / Sharp');
-    expect(brewLogs.get(id)?.tasteBucket).toBe('sour');
-    expect(brewLogs.get(id)?.guidedRecommendation).not.toBeNull();
+    await press('More next grind');
+    await press('Change the taste');
+    await press('Sour / Sharp');
+    await press('More next grind');
+    await press('Apply to next shot');
+    expect(brewLogs.get(id)?.guidedRecommendation?.value).toBe(4.1);
+    cleanup();
+
+    // The same sheet goes on over the page the logger leads back to.
+    await open({ edit: id });
+    await act(async () => askTaste(id));
+    await press('Change the taste');
+    await act(async () => closeTaste(id));
+    await type('Shot time', '45');
+    await save();
+    await tap('Apply to next shot');
+    await tap('Not now');
+    await tap('Less next grind');
+    expect(brewLogs.get(id)?.guidedAccepted).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Grind coarser: 4.6' })).toBeVisible();
+    await wait(500);
+    await press('Apply to next shot');
+    expect(brewLogs.get(id)?.guidedRecommendation?.value).toBe(4.6);
+  });
+
+  it('asks nothing about a corrected shot that another has followed', async () => {
+    setMode('guided');
+    const { id, bag, machine, grinderId } = await saved();
+    await press('Sour / Sharp');
+    act(() => {
+      closeTaste();
+      pull(bag, machine, { grinderId, previousBrewId: id });
+    });
+    const { answerAdvice } = await import('@/lib/brewAdvice');
+    act(() => answerAdvice(id, null));
+    cleanup();
+    await open({ edit: id });
+    await type('Dose', '19');
+    await save();
+    expect(brewLogs.get(id)?.doseGrams).toBe(19);
     expect(tasteQuestion.get()).toBeNull();
   });
 

@@ -8,11 +8,13 @@ import { type BrewDraft, timeInto, typedOf, valuesOf } from './brewForm';
 import { deleteBrew, logBrew, updateBrew } from './brews';
 import { getBrewTimer, pauseBrewTimer } from './brewTimer';
 import { updateCaffeineEntry } from './caffeine';
+import { hasNextShot } from './guidedPlan';
 import { haptics } from './haptics';
 import { brewLogs } from './synced/brewLogs';
 import { caffeineEntries } from './synced/caffeineEntries';
 import { askTaste, closeTaste } from './tasteQuestion';
 import { undoToast } from './undoToast';
+import { getMode } from './userSettings';
 
 const SAVED = 'brew-saved';
 
@@ -123,8 +125,19 @@ export function saveBrewEdit(shown: BrewDraft) {
   }
   putBrewDraft('edit', null);
   haptics.success();
+  // The advice was worked out again, and what was taken over from the old one no longer counts.
+  if (
+    isChanged &&
+    getMode() === 'guided' &&
+    changes.guidedRecommendation &&
+    !changes.guidedAccepted &&
+    // From then on it is history, and stays as it was.
+    !hasNextShot(id, brewLogs.values())
+  )
+    askTaste(id);
   if (isChanged)
     undoToast(SAVED, 'Changes saved', () => {
+      closeTaste(id);
       if (Object.keys(before).length > 0) updateBrew(id, before);
       if (servings !== undefined) setServings(servingsBefore);
     });

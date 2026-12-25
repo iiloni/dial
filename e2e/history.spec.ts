@@ -245,6 +245,58 @@ test('filters narrow the list, stay on the device, and a bag opens its own', asy
   await expect(rows(page)).toHaveCount(2);
 });
 
+test('in Guided a skipped taste leads to advice after the last shot, and to none before it', async ({
+  page,
+}) => {
+  const { brews } = await openHistory(page, [
+    { coffee: 'Kenya', ago: 3, time: 18 },
+    { coffee: 'Kenya', ago: 2, time: 18, chained: true },
+  ]);
+  await page.evaluate(async () => {
+    const { updateUserSettings } = await import(/* @vite-ignore */ '/src/lib/userSettings.ts');
+    updateUserSettings({ mode: 'guided' });
+  });
+  const shots = page.getByRole('list', { name: 'Shots' }).getByRole('button');
+  const question = page.getByRole('dialog', { name: 'How did it taste?' });
+  const advice = page.getByRole('dialog', { name: /^Grind finer/ });
+  const answers = () =>
+    page.evaluate(async (ids) => {
+      const { brewLogs } = await import(/* @vite-ignore */ '/src/lib/synced/brewLogs.ts');
+      return ids.map((id) => {
+        const { tasteBucket, guidedRecommendation, guidedAccepted } = brewLogs.get(id);
+        return [tasteBucket, guidedRecommendation?.field ?? null, guidedAccepted];
+      });
+    }, brews);
+  const sayItWasSour = async () => {
+    await button(page, 'How did it taste?').click();
+    await settled(question);
+    await question.getByRole('button', { name: 'Sour / Sharp', exact: true }).click();
+    await expect(question).toBeHidden();
+    await expect(button(page, 'How did it taste?')).toBeHidden();
+  };
+
+  // The shot after it was made already, so there is nothing left to advise.
+  await rows(page).nth(1).click();
+  await expect(shots).toHaveCount(2);
+  await sayItWasSour();
+  await expect(advice).toBeHidden();
+  expect(await answers()).toEqual([
+    ['sour', null, null],
+    [null, null, null],
+  ]);
+
+  await shots.nth(1).click();
+  await expect(page.getByText('Shot 2 of 2')).toBeVisible();
+  await sayItWasSour();
+  await settled(advice);
+  await advice.getByRole('button', { name: 'Apply to next shot' }).click();
+  await expect(advice).toBeHidden();
+  expect(await answers()).toEqual([
+    ['sour', null, null],
+    ['sour', 'grindSetting', true],
+  ]);
+});
+
 test('an open brew is given the taste that was skipped, and is edited in place', async ({
   page,
 }) => {

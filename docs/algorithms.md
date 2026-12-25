@@ -329,15 +329,15 @@ none.
 | Action | Headline | Why |
 | --- | --- | --- |
 | `dose` | Use {value} g of coffee | Keeping the dose the same means only one thing changes at a time. |
-| `grind_finer`, next step 2 | Grind finer: {value} | The water ran through too fast, so the coffee is under-extracted. |
+| `grind_finer`, next step 2 | Grind finer: {value} | The water ran through too fast to take enough flavor from the coffee. |
 | `grind_coarser`, next step 2 | Grind coarser: {value} | The water ran through too slowly, which pulls out bitterness. |
-| `yield_up`, next step 2 | Let it run to {value} g | A 1:2 shot is the starting point to compare from. |
-| `yield_down`, next step 2 | Stop at {value} g | A 1:2 shot is the starting point to compare from. |
-| `yield_up`, next step 3 | Let it run to {value} g | More water through the coffee softens sharp or heavy flavors. |
-| `yield_down`, next step 3 | Stop at {value} g | Stopping sooner leaves bitterness behind and keeps the cup stronger. |
+| `yield_up`, next step 2 | Let it run to {value} g in the cup | Twice the weight of the dose is the starting point to compare from. |
+| `yield_down`, next step 2 | Stop at {value} g in the cup | Twice the weight of the dose is the starting point to compare from. |
+| `yield_up`, next step 3 | Let it run to {value} g in the cup | More water through the coffee softens sharp or heavy flavors. |
+| `yield_down`, next step 3 | Stop at {value} g in the cup | Stopping sooner leaves bitterness behind and keeps the cup stronger. |
 | `grind_finer`, next step 4 | Grind a touch finer: {value} | A small step brings out a little more sweetness and body. |
-| `grind_coarser`, next step 4 | Grind a touch coarser: {value} | A small step takes the harsh edge off. |
-| `puck_prep` | Keep the recipe, redo the puck | Sour and bitter together usually means water found a crack, so spread and tamp the grounds evenly. |
+| `grind_coarser`, next step 4 | Grind a touch coarser: {value} | A small step takes the harsh or heavy edge off. |
+| `puck_prep` | Keep the recipe, redo the puck | Sour and bitter together usually means water found a crack in the puck, the pressed coffee, so spread and tamp it evenly. |
 | `keep` | That's it. Keep this recipe | You found the balance, so repeat it. |
 | `measure` | Time and weigh the next shot | Without the time and the weight in the cup, the next change would be a guess. |
 | `between` | Stay with this grind | You are between two settings, which is as close as this grinder gets. |

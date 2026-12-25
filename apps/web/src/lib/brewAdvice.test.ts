@@ -1,7 +1,7 @@
 import { act } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { bagOf, emptyBar, gear, pull } from '@/test/barRows';
-import { adviceFor, nextGrindOf, setNextGrind, setTaste } from './brewAdvice';
+import { bagOf, emptyBar, gear, pull, setMode } from '@/test/barRows';
+import { adviceFor, answerAdvice, nextGrindOf, setNextGrind, setTaste } from './brewAdvice';
 import { deleteBrew, updateBrew } from './brews';
 import { addGrinder } from './grinders';
 import { brewLogs } from './synced/brewLogs';
@@ -82,4 +82,27 @@ it('keeps a grind that was set by hand, for as long as its grinder stays', () =>
   const grinderId = addGrinder({ name: 'C40', scaleMin: 0, scaleMax: 40, scaleStep: 1 });
   updateBrew(id, { grinderId, ...adviceFor({ ...get(id), grinderId }, 'sour') });
   expect(nextGrindOf(get(id))).toBeNull();
+});
+
+it('keeps a grind that was set by hand in Guided too, where there is no advice instead', () => {
+  const { bag, v60, grinderId } = shot();
+  const id = pull(bag, v60, {
+    grinderId,
+    grindSetting: 6,
+    yieldGrams: null,
+    waterWeightGrams: 250,
+  });
+  setNextGrind(id, 6.2);
+  setMode('guided');
+  updateBrew(id, { doseGrams: 17, ...adviceFor({ ...get(id), doseGrams: 17 }, null) });
+  expect(nextGrindOf(get(id))).toBe(6.2);
+});
+
+it('stores advice that was not moved as it was given', () => {
+  const { id } = shot({ brewTimeSeconds: 18, grindSetting: 0.1 });
+  setTaste(id, 'sour');
+  const { guidedRecommendation: given } = get(id);
+  expect(given).toMatchObject({ value: 0, steps: 3 });
+  answerAdvice(id, { value: 0 });
+  expect(get(id)).toMatchObject({ guidedRecommendation: given, guidedAccepted: true });
 });

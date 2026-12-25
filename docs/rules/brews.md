@@ -4,7 +4,7 @@ paths:
   - "apps/server/src/lib/{brews,brewRefs}.ts"
   - "apps/server/src/routes/{brews,caffeineEntries}.ts"
   - "apps/web/src/components/{BrewLogger,BrewRow,BrewView,History,LatestBrews,TasteQuestion}/**"
-  - "apps/web/src/lib/{brews,brewActions,brewAdvice,brewDraft,brewForm,brewRefs,caffeine,newBrew,saveBrew}.ts"
+  - "apps/web/src/lib/{brews,brewActions,brewAdvice,brewDraft,brewForm,brewRefs,caffeine,guidedPlan,newBrew,saveBrew}.ts"
   - "apps/web/src/lib/{history*,sessionText,showHistory,useCupCosts}.ts"
   - "apps/web/src/lib/synced/{brewLogs,caffeineEntries}.ts"
   - "packages/shared/src/{brews,brewWrites,caffeineEntries}.ts"

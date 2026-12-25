@@ -6,6 +6,7 @@ import {
   type DrinkStyle,
   firstDrinkStyle,
   type Grinder,
+  type GuidedField,
   guidedFieldSchema,
   type TemperatureMode,
 } from '@dial/shared';
@@ -354,6 +355,8 @@ export function groundInto(
   return isPredicted && !isTyped(draft, 'grindSetting') ? predicted(next, predict) : next;
 }
 
+const isOfGrind = (field: GuidedField | null) => field === null || field === 'grindSetting';
+
 /**
  * A grind that was filled in before all it is worked out from was there. `before` and `after` are the
  * brew as it is filled in without and with that. What the user set, or was filled in otherwise, stays.
@@ -363,7 +366,11 @@ export function corrected(draft: BrewDraft, before: BrewDraft | null, after: Bre
     (field) => !isTyped(draft, field) && draft.filled[field] === before?.filled[field],
   );
   if (!after || !isAsFilled || after.filled.grinderId !== draft.filled.grinderId) return draft;
-  const { basis, burrsSwapped, recommended } = after;
+  const { basis, burrsSwapped } = after;
+  // Advice for the dose or the yield says what filled that in, and the log changes neither.
+  const { recommended } = [draft, after].every(({ recommended: field }) => isOfGrind(field))
+    ? after
+    : draft;
   return {
     ...draft,
     filled: { ...draft.filled, grindSetting: after.filled.grindSetting },
