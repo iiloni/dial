@@ -20,7 +20,7 @@ Start in `lib/driftView.ts`. It is pure, and works in three steps so that turnin
 | `components/Drift` | The tab: the coffee picker, the filters, the bags, the legend and what an empty chart says. `DriftLink` is the row in a coffee's view |
 | `components/DriftChart` | The chart. `chartLayout.ts` places the axes, with finer at the top, and `readings.ts` the marks, and finds those near a point |
 
-- **A choice is a wish.** `driftChoice` can name a coffee, burrs or a bag that is no longer there. Each step falls back to what the chart opens on, so nothing
+- **A choice is a wish.** Any filter also keeps the coffee and grinder it was picked for. `driftChoice` can name a coffee, burrs or a bag that is no longer there. Each step falls back to what the chart opens on, so nothing
   has to be cleaned up when rows change.
 - **What takes the pointer is not what takes the focus.** The focus and the arrow keys go to a `role="slider"`. The layer over it that is tapped and hovered is
   hidden from screen readers, so that a swipe between pages can start on the chart. The table has every brew for a screen reader.

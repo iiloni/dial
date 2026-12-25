@@ -4,6 +4,7 @@ import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import { DriftChart } from '@/components/DriftChart/DriftChart';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { SearchList } from '@/components/SearchList/SearchList';
+import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { Button } from '@/components/ui/button';
 import { ARCHETYPE_NAMES } from '@/lib/brewText';
 import { openCellarSheet } from '@/lib/cellarSheets';
@@ -65,78 +66,77 @@ export function Drift() {
       >
         <div className="flex min-w-0 flex-col gap-3">
           <CoffeePicker subject={subject} />
-          <section
-            aria-label="Grind drift"
-            className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-4 short:gap-2 short:p-3"
-          >
-            <div className="flex flex-col gap-0.5">
-              {said.length === 1 && (
-                <p className="text-balance font-medium tabular-nums">{said[0]}</p>
-              )}
-              <p className="text-muted-foreground text-sm tabular-nums">{shown}</p>
-            </div>
-            {view.marks.length > 0 ? (
-              <>
-                <DriftChart
-                  view={view}
-                  grinder={grinder}
-                  swaps={marks.swaps}
-                  bagNames={names}
-                  label={[
-                    `Grind of ${coffee.name} by days since roast, finer at the top`,
-                    shown,
-                    ...said,
-                  ].join('. ')}
-                  dates={dates}
-                />
-                <DriftLegend view={view} />
-                {/* Several would push the chart off a small page. */}
-                {said.length > 1 && (
-                  <ul aria-label="What the trends show" className="flex flex-col gap-0.5 text-sm">
-                    {said.map((sentence) => (
-                      <li key={sentence} className="tabular-nums">
-                        {sentence}
-                      </li>
-                    ))}
-                  </ul>
+          <SectionCard label="Grind drift">
+            <div className="flex min-w-0 flex-col gap-3 short:gap-2">
+              <div className="flex flex-col gap-0.5">
+                {said.length === 1 && (
+                  <p className="text-balance font-medium tabular-nums">{said[0]}</p>
                 )}
-              </>
-            ) : view.bags.length > 0 ? (
-              <EmptyState
-                icon={ChartSpline}
-                title="Every bag is turned off"
-                action={
-                  <Button
-                    variant="secondary"
-                    className="h-12 rounded-xl px-5"
-                    onClick={() => choose({ hidden: [] })}
-                  >
-                    Show them
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                icon={Snowflake}
-                title="All of these were ground from frozen"
-                action={
-                  <Button
-                    variant="secondary"
-                    className="h-12 rounded-xl px-5"
-                    onClick={() => choose({ frozen: true })}
-                  >
-                    Show them
-                  </Button>
-                }
-              />
-            )}
-            {left && <LeftOutLine text={left} />}
-          </section>
+                <p className="text-muted-foreground text-sm tabular-nums">{shown}</p>
+              </div>
+              {view.marks.length > 0 ? (
+                <>
+                  <DriftChart
+                    view={view}
+                    grinder={grinder}
+                    swaps={marks.swaps}
+                    bagNames={names}
+                    label={[
+                      `Grind of ${coffee.name} by days since roast, finer at the top`,
+                      shown,
+                      ...said,
+                    ].join('. ')}
+                    dates={dates}
+                  />
+                  <DriftLegend view={view} />
+                  {/* Several would push the chart off a small page. */}
+                  {said.length > 1 && (
+                    <ul aria-label="What the trends show" className="flex flex-col gap-0.5 text-sm">
+                      {said.map((sentence) => (
+                        <li key={sentence} className="tabular-nums">
+                          {sentence}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ) : view.bags.length > 0 ? (
+                <EmptyState
+                  icon={ChartSpline}
+                  title="Every bag is turned off"
+                  action={
+                    <Button
+                      variant="secondary"
+                      className="h-12 rounded-xl px-5"
+                      onClick={() => choose(subject, { hidden: [] })}
+                    >
+                      Show them
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  icon={Snowflake}
+                  title="All of these were ground from frozen"
+                  action={
+                    <Button
+                      variant="secondary"
+                      className="h-12 rounded-xl px-5"
+                      onClick={() => choose(subject, { frozen: true })}
+                    >
+                      Show them
+                    </Button>
+                  }
+                />
+              )}
+              {left && <LeftOutLine text={left} />}
+            </div>
+          </SectionCard>
         </div>
         {hasSide && (
           <div className="flex min-w-0 flex-col gap-4">
             <DriftFilters subject={subject} view={view} marks={marks} dates={dates} />
-            <DriftBags view={view} names={names} />
+            <DriftBags subject={subject} view={view} names={names} />
           </div>
         )}
       </div>
@@ -189,8 +189,8 @@ function CoffeePicker({ subject: { coffee, coffees } }: { subject: DriftSubject 
 }
 
 /** What a coffee without a single mark lacks. */
-function NothingToShow({ subject: { leftOut, undatedBagId } }: { subject: DriftSubject }) {
-  if (undatedBagId === null || leftOut.grind + leftOut.grinder > 0)
+function NothingToShow({ subject: { undatedBagId } }: { subject: DriftSubject }) {
+  if (undatedBagId === null)
     return (
       <EmptyState icon={ChartSpline} title="Log a few brews of one coffee to see its drift">
         Only brews with a grinder and a grind have a place in the chart.

@@ -6,7 +6,7 @@ import { SwitchField } from '@/components/SwitchField/SwitchField';
 import { Switch } from '@/components/ui/switch';
 import { ARCHETYPE_NAMES } from '@/lib/brewText';
 import { plural } from '@/lib/cellarText';
-import { choose, chooseCoffee, driftChoice } from '@/lib/driftChoice';
+import { choose, driftChoice } from '@/lib/driftChoice';
 import { baselineText, type Dates } from '@/lib/driftText';
 import type { DriftMarks, DriftSubject, DriftView } from '@/lib/driftView';
 import { haptics } from '@/lib/haptics';
@@ -32,7 +32,7 @@ export function DriftFilters({
   marks: DriftMarks;
   dates: Dates;
 }) {
-  const { coffee, grinders, grinder, archetypes, archetype } = subject;
+  const { grinders, grinder, archetypes, archetype } = subject;
   const { baselines, baseline, hasBothFeedings, feeding, frozenCount } = view;
   const { frozen } = driftChoice.use();
   if (!hasFilters(subject, view)) return null;
@@ -45,9 +45,9 @@ export function DriftFilters({
             options={grinders.map(({ id, name }) => ({ value: id, label: name }))}
             chosen={grinder ? [grinder.id] : []}
             onToggle={(grinderId) => {
+              if (grinderId === grinder?.id) return;
               // Its burrs, and how it is fed, are its own.
-              chooseCoffee(coffee.id);
-              choose({ grinderId, archetype, frozen });
+              choose(subject, { grinderId, baseline: null, feeding: null });
             }}
           />
         )}
@@ -56,9 +56,9 @@ export function DriftFilters({
             legend="Brewed as"
             options={archetypes.map((value) => ({ value, label: ARCHETYPE_NAMES[value] }))}
             chosen={archetype ? [archetype] : []}
-            onToggle={(next) =>
-              choose({ grinderId: grinder?.id ?? null, archetype: next, feeding: null })
-            }
+            onToggle={(next) => {
+              if (next !== archetype) choose(subject, { archetype: next, feeding: null });
+            }}
           />
         )}
         {baselines.length > 1 && (
@@ -66,13 +66,13 @@ export function DriftFilters({
             legend="Burrs"
             options={[
               ...baselines.map((each) => ({
-                value: String(each),
+                value: swaps[each]?.id ?? 'current',
                 label: baselineText(each, swaps, dates),
               })),
               { value: 'all', label: 'All' },
             ]}
-            chosen={[String(baseline)]}
-            onToggle={(value) => choose({ baseline: value === 'all' ? value : Number(value) })}
+            chosen={[baseline === 'all' ? baseline : (swaps[baseline]?.id ?? 'current')]}
+            onToggle={(value) => choose(subject, { baseline: value })}
           />
         )}
         {hasBothFeedings && (
@@ -88,7 +88,7 @@ export function DriftFilters({
                 { value: 'both', label: 'Both' },
               ]}
               value={feeding}
-              onChange={(next) => choose({ feeding: next })}
+              onChange={(next) => choose(subject, { feeding: next })}
             />
           </div>
         )}
@@ -97,7 +97,7 @@ export function DriftFilters({
             label="Ground from frozen"
             hint={`${plural(frozenCount, 'brew')}, not in the trend`}
             checked={frozen}
-            onChange={(next) => choose({ frozen: next })}
+            onChange={(next) => choose(subject, { frozen: next })}
           />
         )}
       </div>
@@ -110,9 +110,11 @@ const FEW_BAGS = 6;
 
 /** The bags on the chart: each can be turned off, and a tap on its name picks it out. */
 export function DriftBags({
+  subject,
   view: { bags, bagId },
   names,
 }: {
+  subject: DriftSubject;
   view: DriftView;
   names: ReadonlyMap<string, string>;
 }) {
@@ -137,7 +139,7 @@ export function DriftBags({
               disabled={isHidden}
               onClick={() => {
                 haptics.selection();
-                choose({ bagId: isPicked ? null : bag.id });
+                choose(subject, { bagId: isPicked ? null : bag.id });
               }}
               className="flex min-h-13 min-w-0 flex-1 flex-col justify-center py-2 pl-4 text-left outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
             >
@@ -153,7 +155,7 @@ export function DriftBags({
               checked={!isHidden}
               onCheckedChange={(on) => {
                 haptics.toggle();
-                choose({
+                choose(subject, {
                   hidden: on ? hidden.filter((id) => id !== bag.id) : [...hidden, bag.id],
                 });
               }}

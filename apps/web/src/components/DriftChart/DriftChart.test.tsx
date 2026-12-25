@@ -150,6 +150,9 @@ describe('reading it', () => {
     expect(press('ArrowRight')).toBe('Zero point moved by -0.2, Nov 15 · 14.0 days, Roasted Nov 1');
     expect(press('End')).toMatch(/^5 · Balanced/);
     expect(press('ArrowRight')).toMatch(/^5 · Balanced/);
+    // Back in the browser, not here.
+    expect(fireEvent.keyDown(slider, { key: 'ArrowLeft', altKey: true })).toBe(true);
+    expect(slider).toHaveAttribute('aria-valuenow', '3');
     expect(press('Home')).toMatch(/^4.1/);
     press('Escape');
     expect(reading()).toBeNull();

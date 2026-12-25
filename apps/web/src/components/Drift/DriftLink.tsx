@@ -17,11 +17,12 @@ export function DriftLink({ coffeeId }: { coffeeId: string }) {
 
 function Row({ coffeeId }: { coffeeId: string }) {
   const choice = useMemo(() => ({ ...NO_CHOICE, coffeeId }), [coffeeId]);
-  const { subject, marks, view, zone } = useDrift(choice);
+  const { subject, marks, view, zone, isAwaited } = useDrift(choice);
   const today = useToday();
   const openDrift = useOpenDrift();
   // Without a brew of its own, the chart would be of another coffee.
-  if (subject?.coffee.id !== coffeeId || !subject.grinder || !marks || !view) return null;
+  if (isAwaited || subject?.coffee.id !== coffeeId || !subject.grinder || !marks || !view)
+    return null;
   const [said] = trendTexts(view.lines, subject.grinder, marks.swaps, { zone, today });
   return (
     <SectionCard flush>

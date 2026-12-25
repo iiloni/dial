@@ -24,14 +24,16 @@ const MARKS: Record<TasteBucket, { color: string; shape: ReactNode; hollow?: boo
 export function tasteGlyph(taste: TasteBucket | null, frozen = false) {
   const mark = taste && MARKS[taste];
   const hollow = frozen || mark?.hollow;
+  const isOutline = !mark || !!hollow;
   return {
-    shape: mark ? mark.shape : <path d="M4.5 8h7" strokeWidth={2} strokeLinecap="round" />,
-    isHollow: !!hollow,
+    shape: mark ? mark.shape : <path d="M4.5 8h7" strokeLinecap="round" />,
+    /** Drawn by its outline alone, so an edge around it has to be wider. */
+    isOutline,
     color: frozen ? 'text-fresh-frozen' : (mark?.color ?? 'text-muted-foreground'),
     paint: {
       fill: hollow ? 'none' : 'currentColor',
       stroke: 'currentColor',
-      strokeWidth: hollow ? 2 : 0,
+      strokeWidth: isOutline ? 2 : 0,
       strokeLinejoin: 'round',
       strokeDasharray: frozen ? '2.6 1.8' : undefined,
     },

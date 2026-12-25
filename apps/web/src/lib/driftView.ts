@@ -27,8 +27,8 @@ export type DriftChoice = {
   coffeeId: string | null;
   grinderId: string | null;
   archetype: Archetype | null;
-  /** How many burr swaps came before the brews, or all of them. */
-  baseline: number | 'all' | null;
+  /** The burrs in the grinder now, all of them, or those that the swap of this id ended. */
+  baseline: 'current' | 'all' | (string & {}) | null;
   feeding: Feeding | null;
   frozen: boolean;
   /** Bags that are turned off. */
@@ -168,6 +168,7 @@ export type DriftMarks = {
   currentBaseline: number;
   /** When each baseline but the current one ended. */
   swaps: BurrZeroEvent[];
+  /** Of this grinder alone. */
   events: readonly BurrZeroEvent[];
   portions: ReadonlyMap<string, FreezeInterval[]>;
   zone: string;
@@ -182,13 +183,14 @@ export function driftMarks(
 ): DriftMarks {
   const portions = groupBy(freezeIntervals, ({ bagId }) => bagId);
   const history = burrHistory(grinder?.id ?? '', events);
+  const own = events.filter(({ grinderId }) => grinderId === grinder?.id);
   const marks = brews.flatMap((brew): Mark[] => {
     const bag = bags.get(brew.bagId);
     if (!bag || brew.grindSetting === null) return [];
-    const own = portions.get(bag.id) ?? [];
+    const stays = portions.get(bag.id) ?? [];
     const { roastDate } = bag;
-    const lot = brewLot(brew, own);
-    const age = effectiveAge({ roastDate, portions: own, at: brew.brewedAt, zone, lot });
+    const lot = brewLot(brew, stays);
+    const age = effectiveAge({ roastDate, portions: stays, at: brew.brewedAt, zone, lot });
     if (age === null) return [];
     const { brewedAt, grindSetting } = brew;
     return [{ key: brew.id, brew, bag, age, ...history.stitch({ brewedAt, grindSetting }) }];
@@ -196,10 +198,10 @@ export function driftMarks(
   return {
     marks,
     currentBaseline: history.currentBaseline,
-    swaps: events
+    swaps: own
       .filter(({ eventType }) => eventType === 'swap_burrs')
       .sort((a, b) => instantMs(a.occurredAt) - instantMs(b.occurredAt)),
-    events,
+    events: own,
     portions,
     zone,
   };
@@ -231,16 +233,25 @@ const isFed = (feeding: Feeding, slowFed: boolean) =>
 
 /** What is left of the marks by the user's choice, with the trend of just those. */
 export function driftView(all: DriftMarks, choice: DriftChoice): DriftView {
-  const { currentBaseline, events, portions, zone } = all;
+  const { currentBaseline, swaps, events, portions, zone } = all;
+  /** What it opens on goes by the brews that show at once, or by the frozen ones without any. */
+  const atOnce = (marks: Mark[]) => {
+    const thawed = marks.filter(({ brew }) => !brew.groundFrozen);
+    return thawed.length > 0 ? thawed : marks;
+  };
   const baselines = [...new Set(all.marks.map(({ baseline }) => baseline))].sort((a, b) => b - a);
-  const isKnown = choice.baseline === 'all' || baselines.includes(choice.baseline ?? -1);
+  const swap = swaps.findIndex(({ id }) => id === choice.baseline);
+  const wanted = choice.baseline === 'current' ? currentBaseline : swap;
   // New burrs with no brews yet have nothing to show, so the ones before them do.
-  const baseline = (isKnown ? choice.baseline : null) ?? baselines[0] ?? currentBaseline;
+  const latest = Math.max(...atOnce(all.marks).map(({ baseline }) => baseline));
+  const baseline = choice.baseline === 'all' ? 'all' : baselines.includes(wanted) ? wanted : latest;
   const ground = all.marks.filter((mark) => baseline === 'all' || mark.baseline === baseline);
 
   const slow = ground.filter(({ brew }) => brew.slowFed).length;
   const hasBothFeedings = slow > 0 && slow < ground.length;
-  const usual = slow > ground.length - slow ? 'slow' : 'normal';
+  const usually = atOnce(ground);
+  const usual =
+    usually.filter(({ brew }) => brew.slowFed).length > usually.length / 2 ? 'slow' : 'normal';
   const feeding = (hasBothFeedings && choice.feeding) || usual;
   const fed = ground.filter(({ brew }) => isFed(feeding, brew.slowFed));
   const thawed = choice.frozen ? fed : fed.filter(({ brew }) => !brew.groundFrozen);

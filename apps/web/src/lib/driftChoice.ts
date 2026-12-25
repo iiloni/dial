@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback } from 'react';
-import { type DriftChoice, NO_CHOICE } from './driftView';
+import { type DriftChoice, type DriftSubject, NO_CHOICE } from './driftView';
 import { haptics } from './haptics';
 import { createStore } from './store';
 
@@ -10,8 +10,21 @@ import { createStore } from './store';
  */
 export const driftChoice = createStore<DriftChoice>(NO_CHOICE);
 
-export function choose(changes: Partial<DriftChoice>) {
-  driftChoice.set({ ...driftChoice.get(), ...changes });
+/**
+ * Changes a filter of what is on show, and stays with that: a brew of another coffee, logged
+ * meanwhile or on another device, must not come under filters that were never meant for it.
+ */
+export function choose(
+  { coffee, grinder, archetype }: DriftSubject,
+  changes: Partial<DriftChoice>,
+) {
+  driftChoice.set({
+    ...driftChoice.get(),
+    coffeeId: coffee.id,
+    grinderId: grinder?.id ?? null,
+    archetype,
+    ...changes,
+  });
 }
 
 /** Another coffee has bags, grinders and burrs of its own, so all else starts over. */

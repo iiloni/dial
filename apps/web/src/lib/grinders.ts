@@ -26,6 +26,12 @@ export function useGrinders() {
   return { grinders: data, isLoading };
 }
 
+/** The Burr & Zero Logs of every grinder, for `burrHistory`, which takes its own from them. */
+export function useBurrHistories() {
+  const { data, isLoading } = useLiveQuery((q) => q.from({ event: burrZeroEvents }));
+  return { events: data, isLoading };
+}
+
 /** A grinder's Burr & Zero Log, newest first. */
 export function useBurrZeroEvents(grinderId: string) {
   const { data, isLoading } = useLiveQuery(

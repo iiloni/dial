@@ -145,6 +145,34 @@ describe('the view', () => {
     expect(view.marks).toHaveLength(1);
   });
 
+  it('keeps to the burrs that were picked when others follow', () => {
+    const brews = [brew(8, 10), brew(14, 11), brew(20, 12)];
+    const events = [event(12), event(18)];
+    const shown = (baseline: string) =>
+      look(brews, { baseline }, events).view.marks.map(({ raw }) => raw);
+    expect(shown('event 12')).toEqual([10]);
+    expect(shown('event 18')).toEqual([11]);
+    expect(shown('current')).toEqual([12]);
+    expect(shown('gone')).toEqual([12]);
+  });
+
+  it('never opens on what is hidden, when other brews could show', () => {
+    const slow = [9, 10, 11].map((day) => brew(day, 9, { slowFed: true, groundFrozen: true }));
+    const { view } = look([brew(8, 10), ...slow]);
+    expect(view.feeding).toBe('normal');
+    expect(view.marks).toHaveLength(1);
+    const swapped = look([brew(8, 10), brew(14, 9, { groundFrozen: true })], {}, [event(12)]);
+    expect(swapped.view).toMatchObject({ baseline: 0, baselines: [1, 0] });
+    expect(look(slow).view).toMatchObject({ feeding: 'slow', frozenCount: 3 });
+  });
+
+  it('takes no event of another grinder', () => {
+    const other = { ...event(12), id: 'other', grinderId: 'hand' };
+    const { view, marks } = look([brew(8, 10), brew(14, 10)], { baseline: 'all' }, [other]);
+    expect(view.events).toEqual([]);
+    expect(marks.swaps).toEqual([]);
+  });
+
   it('starts with the feeding that has more brews, and never mixes a trend', () => {
     const slow = [8, 10, 12, 14, 16, 18].map((day) => brew(day, 20 - day / 2, { slowFed: true }));
     const normal = [8, 11, 15].map((day) => brew(day, 12));

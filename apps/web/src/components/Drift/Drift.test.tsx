@@ -135,6 +135,34 @@ it('turns bags off and picks one out', () => {
   expect(screen.getByText('Espresso · Niche · 6 brews')).toBeInTheDocument();
 });
 
+it('stays with the coffee that a filter was picked for', () => {
+  const { coffeeId, shot } = seedDrift('Kenya');
+  const other = seedBag('Kenya', 40, coffeeId);
+  logBrew({ ...shot, bagId: other.id, brewedAt: daysAgo(25), grindSetting: 16 });
+  show();
+  const [bag] = screen.getAllByRole('switch', { name: /^Show Roasted/ });
+  if (!bag) throw new Error('No bag');
+  fireEvent.click(bag);
+  act(() => {
+    const { id } = seedBag('Brazil', 20);
+    logBrew({ ...shot, bagId: id, brewedAt: daysAgo(1), grindSetting: 20 });
+  });
+  expect(button('Coffee: Kenya')).toBeInTheDocument();
+});
+
+it('leaves everything as it is when the grinder on show is pressed', () => {
+  const { shot } = seedDrift();
+  const second = addGrinder({ name: 'Hand', scaleMin: 0, scaleMax: 50, scaleStep: 1 });
+  logBrew({ ...shot, grinderId: second, brewedAt: daysAgo(1), grindSetting: 20 });
+  show();
+  fireEvent.click(button('Niche'));
+  const picked = driftChoice.get();
+  fireEvent.click(button('Niche'));
+  expect(driftChoice.get()).toBe(picked);
+  fireEvent.click(button('Hand'));
+  expect(screen.getByText('Espresso · Hand · 1 brew')).toBeInTheDocument();
+});
+
 it('links a coffee to its own chart, in Streamlined alone', () => {
   const { coffeeId } = seedDrift('Colombia');
   seedDrift('Brazil');

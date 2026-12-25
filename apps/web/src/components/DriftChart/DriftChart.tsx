@@ -247,7 +247,7 @@ function Marks({
   return (
     <g opacity={opacity}>
       {marks.map(({ mark: { key, brew }, x, y }) => {
-        const { shape, paint, color, isHollow } = tasteGlyph(brew.tasteBucket, brew.groundFrozen);
+        const { shape, paint, color, isOutline } = tasteGlyph(brew.tasteBucket, brew.groundFrozen);
         return (
           <g
             key={key}
@@ -258,7 +258,7 @@ function Marks({
             {/* An edge of the card's color keeps marks apart where they overlap. */}
             <g
               className="fill-card stroke-card"
-              strokeWidth={isHollow ? 5 : 3}
+              strokeWidth={isOutline ? 5 : 3}
               strokeLinejoin="round"
             >
               {shape}
@@ -358,6 +358,8 @@ function Readout({
     if (key) setPicked({ key, stack: [], at: null });
   };
   const onKeyDown = (event: KeyboardEvent) => {
+    // Those are the browser's, such as Alt and an arrow for Back.
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Escape' && isOpen) {
       event.stopPropagation();
       setPicked(null);
