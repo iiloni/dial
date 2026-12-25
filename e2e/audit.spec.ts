@@ -63,7 +63,7 @@ const PAGES: Audited[] = [
   { name: 'What do you brew with?', path: '/cellar?view=gear', open: press('New brewer') },
   { name: 'Caffeine', path: '/insights' },
   { name: 'History', path: '/insights?view=history' },
-  { name: 'A brew', path: '/insights?view=history', open: press(/^Kenya/) },
+  { name: 'A brew', path: '/insights?view=history', open: press(/Kenya.*Harbor/) },
   { name: 'History filters', path: '/insights?view=history', open: press('Filter') },
   { name: 'Drift', path: '/insights?view=drift' },
   { name: 'Brew', path: ({ ids, machine }) => `/brew?bag=${ids[0]}&brewer=${machine}` },

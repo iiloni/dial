@@ -132,6 +132,32 @@ test('a brew that is on its way is finished before the question comes', async ({
   await asked(page);
 });
 
+test('a new account gets to its first saved shot in ten presses and one name', async ({ page }) => {
+  await page.setViewportSize(DUO.folded);
+  await openAs(page, await newAccount(page), '/');
+  await asked(page);
+  let presses = 0;
+  const press = async (name: string | RegExp) => {
+    presses++;
+    await page.getByRole('button', { name, exact: typeof name === 'string' }).click();
+  };
+  await press(/^Guided/);
+  await press(/^Add your brewer/);
+  await press('Espresso machine');
+  await press('Add brewer');
+  await press(/^Add your bag/);
+  // The cursor is in the only field that has to be filled in.
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
+  await page.keyboard.type('Kenya');
+  await press('Add 250 g');
+  await press('Pull Kenya with Espresso machine');
+  await press('Start');
+  await press('Pause');
+  await press('Save');
+  await expect(page.getByRole('dialog', { name: 'How did it taste?' })).toBeVisible();
+  expect(presses).toBe(10);
+});
+
 test('one tab answers for the other', async ({ page, context }) => {
   await openAs(page, await newAccount(page), '/');
   await asked(page);
