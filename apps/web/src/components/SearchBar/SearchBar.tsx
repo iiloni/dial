@@ -72,6 +72,34 @@ export function SearchField({
   );
 }
 
+/** Opens the filters of a list, with how many are on. */
+export function FilterButton({ filters, onPress }: { filters: number; onPress: () => void }) {
+  return (
+    <IconButton
+      label={filters > 0 ? `Filter, ${filters} on` : 'Filter'}
+      aria-haspopup="dialog"
+      onClick={() => {
+        haptics.toggle();
+        onPress();
+      }}
+      className={cn(
+        'relative size-12 rounded-2xl border bg-card [&_svg]:size-5',
+        filters > 0 && 'text-brand',
+      )}
+    >
+      <SlidersHorizontal />
+      {filters > 0 && (
+        <span
+          aria-hidden
+          className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 font-semibold text-[0.625rem] text-brand-foreground tabular-nums"
+        >
+          {filters}
+        </span>
+      )}
+    </IconButton>
+  );
+}
+
 /**
  * The row over a list that can be searched and filtered: the search, the button that opens the
  * filters with how many are on, and what adds to the list.
@@ -94,28 +122,7 @@ export function SearchBar({
   return (
     <div className="flex gap-2">
       <SearchField {...search} className="flex-1" />
-      <IconButton
-        label={filters > 0 ? `Filter, ${filters} on` : 'Filter'}
-        aria-haspopup="dialog"
-        onClick={() => {
-          haptics.toggle();
-          onFilters();
-        }}
-        className={cn(
-          'relative size-12 rounded-2xl border bg-card [&_svg]:size-5',
-          filters > 0 && 'text-brand',
-        )}
-      >
-        <SlidersHorizontal />
-        {filters > 0 && (
-          <span
-            aria-hidden
-            className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 font-semibold text-[0.625rem] text-brand-foreground tabular-nums"
-          >
-            {filters}
-          </span>
-        )}
-      </IconButton>
+      <FilterButton filters={filters} onPress={onFilters} />
       {children}
     </div>
   );

@@ -35,7 +35,18 @@ export function bagStatusText(
  * A bag in a list under its coffee: what is left of it, how fresh it is, and since when it is in
  * use. The whole row opens it.
  */
-export function BagRow({ facts, zone, today }: { facts: BagFacts; zone: string; today: string }) {
+export function BagRow({
+  facts,
+  zone,
+  today,
+  cupCost,
+}: {
+  facts: BagFacts;
+  zone: string;
+  today: string;
+  /** Of `useCupCosts`. */
+  cupCost: string | undefined;
+}) {
   const { bag, openedDays } = facts;
   const isOpen = openedDetail.use()?.id === bag.id;
   const line = [
@@ -43,6 +54,7 @@ export function BagRow({ facts, zone, today }: { facts: BagFacts; zone: string; 
     bag.roastDate && `Roasted ${dateText(bag.roastDate, today)}`,
     // The badge of an unopened one says it already.
     !bag.roastDate && openedDays !== null && 'No roast date',
+    cupCost && `${cupCost} a cup`,
   ]
     .filter(Boolean)
     .join(' · ');

@@ -12,7 +12,7 @@ that page. Each is imported by its own path.
 | `trend.ts` | `fitTrend`, the one least-squares line, `trendLines` for the drift chart, and `driftOf`, what one of them says in words | `scale` |
 | `predictor.ts` | `predictGrind` | `burrs`, `trend`, `scale` |
 | `cost.ts` | `doseCost`, `costPerCup` | |
-| `session.ts` | `brewSession`, the shots of a session, and `earlierBrews`, those a brew leads back through | `days` |
+| `session.ts` | `brewSession`, the shots of a session, `earlierBrews`, those a brew leads back through, and `grindChange` from one shot to the next | `days`, `burrs` |
 | `guided.ts` | `diagnose` and its schema, `guidedText`, and what goes in and comes after: `previousShot`, `sessionBasket`, `needsAnswer`, `nextGuidedStep`, `withValue`, `manualGrind` | `burrs`, `scale`, `session` |
 | `history.ts` | `brewHistory`, which makes every brew ready for many questions: the last of a bag or brewer, and `startingGrind`, the predictor with its brews joined | `age`, `burrs`, `predictor` |
 | `nextBrew.ts` | `nextBrew`, what a new brew starts from | `history`, `guided`, `age` |

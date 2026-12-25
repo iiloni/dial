@@ -63,6 +63,27 @@ export function useBrewsWith(what: 'grinderId' | 'brewerId', id: string) {
   return { brews, isAwaited };
 }
 
+const NONE: BrewLog[] = [];
+
+/**
+ * The same in no order, for what opens while something slides: it reads the collection as it is,
+ * where ordering thousands of brews in a query of its own takes many frames on a slow phone.
+ */
+export function useAllBrews() {
+  const { data, isLoading } = useLiveQuery(() => brewLogs);
+  return { brews: data ?? NONE, isLoading };
+}
+
+/** A bag's brews that are not deleted, newest first. */
+export function useBagBrews(bagId: string) {
+  const { brews, isLoading } = useAllBrews();
+  const ofBag = useMemo(
+    () => newestFirst(brews.filter((brew) => brew.bagId === bagId && brew.deletedAt === null)),
+    [brews, bagId],
+  );
+  return { brews: ofBag, isLoading };
+}
+
 /** One brew, deleted or not. Undefined when there is none, or none yet while it is loading. */
 export function useBrew(id: string) {
   const { data, isLoading } = useLiveQuery(
@@ -71,6 +92,10 @@ export function useBrew(id: string) {
   );
   return { brew: data?.[0], isLoading };
 }
+
+/** In the order of `useBrews`. */
+export const newestFirst = (brews: readonly BrewLog[]) =>
+  [...brews].sort((a, b) => (a.brewedAt + a.id < b.brewedAt + b.id ? 1 : -1));
 
 function onDevice<T>(row: T | undefined, what: string): T {
   if (!row) throw new Error(`That ${what} is not on this device.`);

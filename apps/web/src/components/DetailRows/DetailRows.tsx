@@ -17,8 +17,9 @@ export function DetailRows({
   return (
     <SectionCard title={title} flush>
       <dl className="divide-y">
-        {known.map(([name, value]) => (
-          <div key={name} className="flex min-h-11 flex-wrap items-baseline gap-x-4 px-4 py-2.5">
+        {known.map(([name, value], index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: Values a user named can share a name.
+          <div key={index} className="flex min-h-11 flex-wrap items-baseline gap-x-4 px-4 py-2.5">
             <dt className="text-muted-foreground text-sm">{name}</dt>
             <dd className="wrap-anywhere min-w-0 flex-1 text-right tabular-nums">{value}</dd>
           </div>

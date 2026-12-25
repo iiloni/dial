@@ -15,7 +15,7 @@ export const DETAIL_VIEWS: Record<DetailKind, ComponentType<DetailViewProps>> = 
   coffee: lazy(() => import('@/components/CoffeeView/CoffeeView')),
   grinder: lazy(() => import('@/components/GrinderView/GrinderView')),
   brewer: lazy(() => import('@/components/BrewerView/BrewerView')),
-  brew: missing('brew'),
+  brew: lazy(() => import('@/components/BrewView/BrewView')),
 };
 
 const KINDS: Record<DetailKind, { title: string; icon: LucideIcon }> = {

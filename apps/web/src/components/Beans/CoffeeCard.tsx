@@ -37,11 +37,13 @@ export function CoffeeCard({
   group: { coffee, bags, finished },
   zone,
   today,
+  cupCosts,
   showFinished,
 }: {
   group: CoffeeGroup;
   zone: string;
   today: string;
+  cupCosts: ReadonlyMap<string, string>;
   /** Whether finished bags are what is looked for. */
   showFinished: boolean;
 }) {
@@ -73,7 +75,13 @@ export function CoffeeCard({
       </button>
       <div className="flex min-w-0 flex-col divide-y border-t @xl:border-t-0 @xl:border-l">
         {bags.map((facts) => (
-          <BagRow key={facts.bag.id} facts={facts} zone={zone} today={today} />
+          <BagRow
+            key={facts.bag.id}
+            facts={facts}
+            zone={zone}
+            today={today}
+            cupCost={cupCosts.get(facts.bag.id)}
+          />
         ))}
         {bags.length === 0 && coffee.archivedAt === null && (
           <button
@@ -105,7 +113,13 @@ export function CoffeeCard({
         )}
         {shown &&
           finished.map((facts) => (
-            <BagRow key={facts.bag.id} facts={facts} zone={zone} today={today} />
+            <BagRow
+              key={facts.bag.id}
+              facts={facts}
+              zone={zone}
+              today={today}
+              cupCost={cupCosts.get(facts.bag.id)}
+            />
           ))}
       </div>
     </article>

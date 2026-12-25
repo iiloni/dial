@@ -24,6 +24,7 @@ import {
 } from '@/lib/cellarView';
 import { usePersistentState } from '@/lib/storage';
 import { useCellar, useToday } from '@/lib/useCellar';
+import { useCupCosts } from '@/lib/useCupCosts';
 import { CoffeeCard } from './CoffeeCard';
 
 const newBag = () => openCellarSheet({ kind: 'newBag' });
@@ -32,6 +33,7 @@ const newBag = () => openCellarSheet({ kind: 'newBag' });
 export function Beans() {
   const { coffees, bags, zone, isAwaited } = useCellar();
   const today = useToday();
+  const cupCosts = useCupCosts();
   const [filters, setFilters] = usePersistentState(
     cellarFiltersKey(getSignedInUser()?.id ?? ''),
     cellarFiltersSchema,
@@ -120,6 +122,7 @@ export function Beans() {
           groups={groups}
           zone={zone}
           today={today}
+          cupCosts={cupCosts}
           showFinished={filters.statuses.includes('finished')}
         />
       )}
@@ -188,18 +191,26 @@ const CoffeeList = memo(function CoffeeList({
   groups,
   zone,
   today,
+  cupCosts,
   showFinished,
 }: {
   groups: readonly CoffeeGroup[];
   zone: string;
   today: string;
+  cupCosts: ReadonlyMap<string, string>;
   showFinished: boolean;
 }) {
   return (
     <ul className="flex flex-col gap-3" aria-label="Coffees">
       {groups.map((group) => (
         <li key={group.coffee.id}>
-          <CoffeeCard group={group} zone={zone} today={today} showFinished={showFinished} />
+          <CoffeeCard
+            group={group}
+            zone={zone}
+            today={today}
+            cupCosts={cupCosts}
+            showFinished={showFinished}
+          />
         </li>
       ))}
     </ul>

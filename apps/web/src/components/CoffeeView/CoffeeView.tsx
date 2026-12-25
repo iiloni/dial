@@ -16,6 +16,7 @@ import { compareBags } from '@/lib/bagFacts';
 import { openCellarSheet } from '@/lib/cellarSheets';
 import { CAFFEINE_CLASS_NAMES, PROCESS_NAMES, peakDays, ROAST_LEVEL_NAMES } from '@/lib/cellarText';
 import { useCellar, useToday } from '@/lib/useCellar';
+import { useCupCosts } from '@/lib/useCupCosts';
 import { useOpenRow } from '@/lib/useOpenRow';
 
 const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 2 });
@@ -30,6 +31,7 @@ function caffeineText({ caffeineClass, customCaffeineFraction }: Coffee) {
 export default function CoffeeView({ id }: DetailViewProps) {
   const { coffees, bags, zone, isRowAwaited } = useCellar();
   const today = useToday();
+  const cupCosts = useCupCosts();
   const coffee = useOpenRow(
     id,
     coffees.find((each) => each.id === id),
@@ -74,7 +76,13 @@ export default function CoffeeView({ id }: DetailViewProps) {
       {own.length > 0 && (
         <SectionCard title="Bags" flush>
           {own.map((facts) => (
-            <BagRow key={facts.bag.id} facts={facts} zone={zone} today={today} />
+            <BagRow
+              key={facts.bag.id}
+              facts={facts}
+              zone={zone}
+              today={today}
+              cupCost={cupCosts.get(facts.bag.id)}
+            />
           ))}
         </SectionCard>
       )}

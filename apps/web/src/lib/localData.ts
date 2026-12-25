@@ -1,6 +1,7 @@
 import { clearBrewDrafts } from './brewDraftKey';
 import { clearBrewTimer } from './brewTimerKey';
 import { clearCellarFilters } from './cellarFilters';
+import { clearHistoryFilters } from './historyFilters';
 import { deleteLocalDatabase, deleteOutbox } from './localStore';
 
 let open: { userId: string; clear: () => Promise<void> } | null = null;
@@ -23,6 +24,7 @@ export async function clearLocalData(userId: string) {
   clearBrewTimer(userId);
   clearBrewDrafts(userId);
   clearCellarFilters(userId);
+  clearHistoryFilters(userId);
   if (open?.userId === userId) return open.clear();
   // Both are tried: what cannot be deleted must not keep the rest.
   const results = await Promise.allSettled([deleteOutbox(userId), deleteLocalDatabase(userId)]);

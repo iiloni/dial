@@ -1,4 +1,6 @@
-import type { Bag } from '@dial/shared';
+import type { Bag, BrewLog } from '@dial/shared';
+import { costPerCup } from '@dial/shared/engine/cost';
+import { localDate } from '@dial/shared/engine/days';
 import {
   Check,
   type LucideIcon,
@@ -11,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { bagStatusText, FreshnessBadge } from '@/components/BagRow/BagRow';
+import { BrewRow } from '@/components/BrewRow/BrewRow';
 import type { DetailViewProps } from '@/components/DetailHost/detailViews';
 import { MissingDetail } from '@/components/DetailHost/detailViews';
 import { DetailRows, NotesCard } from '@/components/DetailRows/DetailRows';
@@ -21,8 +24,7 @@ import { Button } from '@/components/ui/button';
 import { BagWeight, WeightBar } from '@/components/WeightBar/WeightBar';
 import { finishBag, openBag, reopenBag } from '@/lib/bagActions';
 import type { BagFacts } from '@/lib/bagFacts';
-import { hasBrews } from '@/lib/brewRefs';
-import { useBrews } from '@/lib/brews';
+import { useBagBrews } from '@/lib/brews';
 import { openCellarSheet } from '@/lib/cellarSheets';
 import {
   agoText,
@@ -35,7 +37,10 @@ import {
   ROAST_LEVEL_NAMES,
 } from '@/lib/cellarText';
 import { openDetail } from '@/lib/detailView';
+import { haptics } from '@/lib/haptics';
+import { dayText } from '@/lib/historyText';
 import { moneyText } from '@/lib/money';
+import { useShowHistory } from '@/lib/showHistory';
 import { useCellar, useToday } from '@/lib/useCellar';
 import { useOpenRow } from '@/lib/useOpenRow';
 
@@ -45,6 +50,7 @@ type Shown = { facts: BagFacts; zone: string; today: string };
 export default function BagView({ id }: DetailViewProps) {
   const { bags, zone, isRowAwaited } = useCellar();
   const today = useToday();
+  const { brews } = useBagBrews(id);
   const facts = useOpenRow(
     id,
     bags.find(({ bag }) => bag.id === id),
@@ -52,6 +58,7 @@ export default function BagView({ id }: DetailViewProps) {
   if (!facts) return isRowAwaited ? null : <MissingDetail kind="bag" />;
   const { bag, coffee } = facts;
   const shown = { facts, zone, today };
+  const cupCents = costPerCup(bag, brews);
   const date = (value: string | null) =>
     value && `${dateText(value, today)} · ${agoText(value, today)}`;
   return (
@@ -87,6 +94,7 @@ export default function BagView({ id }: DetailViewProps) {
       <Actions facts={facts} />
       <Age {...shown} />
       <Portions {...shown} />
+      <Brews {...shown} brews={brews} />
       <DetailRows
         title="Details"
         rows={[
@@ -95,19 +103,56 @@ export default function BagView({ id }: DetailViewProps) {
           ['Opened', date(bag.openedDate)],
           ['Finished', bag.finishedAt && instantText(bag.finishedAt, zone, today)],
           ['Price', bag.priceCents !== null && moneyText(bag.priceCents, bag.currency)],
+          ['Cost per cup', cupCents !== null && moneyText(cupCents, bag.currency)],
         ]}
       />
       <NotesCard>{bag.notes}</NotesCard>
-      <Delete bag={bag} />
+      <Delete bag={bag} hasBrews={brews.length > 0} />
     </DetailView>
   );
 }
 
+/** The brews listed before the rest is left to the History tab. */
+const LATEST = 3;
+
+/** What was last brewed from the bag, and the way to all of it. */
+function Brews({ facts: { bag }, zone, today, brews }: Shown & { brews: readonly BrewLog[] }) {
+  if (brews.length === 0) return null;
+  return (
+    <SectionCard title="Brews" flush>
+      {brews.slice(0, LATEST).map((brew) => (
+        <BrewRow
+          key={brew.id}
+          ofBag
+          brew={brew}
+          when={dayText(localDate(brew.brewedAt, zone), today)}
+          currency={bag.currency}
+        />
+      ))}
+      <AllBrews bagId={bag.id} count={brews.length} />
+    </SectionCard>
+  );
+}
+
+function AllBrews({ bagId, count }: { bagId: string; count: number }) {
+  const showHistory = useShowHistory();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        haptics.selection();
+        showHistory({ bags: [bagId] });
+      }}
+      className="min-h-12 w-full px-4 text-left font-medium text-brand text-sm outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
+    >
+      {count === 1 ? 'Open in History' : `All ${plural(count, 'brew')} in History`}
+    </button>
+  );
+}
+
 /** Deletes a bag that nothing was brewed from, or says why it stays. */
-function Delete({ bag: { id, status } }: { bag: Bag }) {
-  // Drawn again as brews come and go.
-  useBrews();
-  if (hasBrews('bagId', id))
+function Delete({ bag: { id, status }, hasBrews }: { bag: Bag; hasBrews: boolean }) {
+  if (hasBrews)
     return (
       <p className="text-balance px-4 text-center text-muted-foreground text-sm">
         This bag has brews, so it can't be deleted.

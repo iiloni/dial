@@ -72,11 +72,8 @@ asked.
   thawed. Undoing the thaw of a part leaves two portions, since portions are never merged: the beans and their age are right.
 - **A price is in the currency of Settings**, and one that is there already keeps its own.
 
-A bag with brews can't be deleted, and `BagView` says so (`hasBrews`). What else needs brews is not here yet, and goes here:
-
-| What | Where |
-| --- | --- |
-| A bag's brews, and its real cost per cup (`docs/algorithms.md`) | `BagView`, after `Portions` and in the rows of Details |
+A bag with brews can't be deleted, and `BagView` says so (`hasBrews`). It shows the latest of them, with a link to all in
+[History](brews.md#history-and-an-open-brew), and what a cup really cost (`lib/useCupCosts.ts`), which `BagRow` shows too.
 
 ### The Gear tab, grinders, their log and brewers
 
