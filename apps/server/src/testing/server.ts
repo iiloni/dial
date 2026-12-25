@@ -44,10 +44,12 @@ export async function startTestServer(name: string) {
   vi.stubEnv('DATABASE_URL', url.href);
   const { env } = await import('../env');
   env.REGISTRATION = 'open';
+  env.ELECTRIC_SECRET = 'electric-secret';
   const client = await import('../db/client');
   const { sql, db } = client;
   await migrate(db, { migrationsFolder });
   const app = (await import('../app')).createApp();
+  const { SHAPES: shapes } = await import('../routes/shapes');
 
   function request(
     path: string,
@@ -90,7 +92,7 @@ export async function startTestServer(name: string) {
     vi.unstubAllEnvs();
   }
 
-  return { sql, db, app, origin, request, account, stop };
+  return { sql, db, shapes, app, origin, request, account, stop };
 }
 
 /** The txid a write answered with. */

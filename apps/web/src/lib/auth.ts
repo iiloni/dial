@@ -370,6 +370,23 @@ export const removedKey = (userId: string) =>
   // The id comes last, for `finishSignOuts` to read it back.
   `${sessionKey('dial-account-removed')}:${userId}`;
 
+/** Whether this page's account was signed out by another tab, also once the mark is cleared. */
+let signedOutElsewhere = false;
+window.addEventListener('storage', ({ key, newValue }) => {
+  if (pageUserId && key === removedKey(pageUserId))
+    signedOutElsewhere = newValue === 'true' || pageAccountGone();
+});
+
+/**
+ * Whether this page's account is being signed out on this device, or has been: nothing of it may
+ * be written down any more. A session that ended by itself is not that, and keeps its data.
+ */
+export function isSigningOut() {
+  if (!pageUserId) return false;
+  const marked = localStorage.getItem(removedKey(pageUserId)) === 'true';
+  return marked || (signedOutElsewhere && pageAccountGone());
+}
+
 // Signing in can reuse the same files a sign-out is deleting. Serialize publication of
 // the new session with cleanup, including cleanup by a tab that held the database open.
 export function withAccountStorage<T>(userId: string, operation: () => Promise<T> | T) {
@@ -389,6 +406,18 @@ export function endExpiredSession() {
   const { search, hash } = window.location;
   const params = new URLSearchParams({ redirect: currentPath() + search });
   window.location.assign(`/login?${params}${hash}`);
+}
+
+/** The `Authorization` whose session the server last said has ended. */
+let endedSession: string | null = null;
+
+/**
+ * Whether the server has ended this page's session. Not once the token has been replaced, as a
+ * password change in another tab does, nor when another tab is signing the account out, which
+ * `followAccountChanges` deals with.
+ */
+export function hasSessionEnded() {
+  return endedSession === `Bearer ${getAuthToken()}` && !isSigningOut();
 }
 
 /** The account whose session expired before this sign-in, read once. */
@@ -451,16 +480,11 @@ export const authClient = createAuthClient({
       if (!token && !session) return;
       const sessionUser = session ? userOf(context.data) : null;
       if (session && !sessionUser) {
-        // The session has ended: Better Auth says so with an empty answer, not a 401. Another
-        // tab signing this account out gets here too, which `followAccountChanges` deals with,
-        // and so does the answer for a token that has been replaced since.
-        const asked = context.request.headers.get('Authorization');
-        const userId = getSignedInUser()?.id;
-        if (asked !== `Bearer ${getAuthToken()}`) return;
-        if (userId && localStorage.getItem(removedKey(userId)) === 'true') return;
-        endExpiredSession();
-        // The page is about to load again: nobody is left to be answered.
-        return new Promise(() => {});
+        // The session has ended: Better Auth says so with an empty answer, not a 401. The page
+        // stays, since leaving would drop an open draft: sync, which every page of an account
+        // runs, says so too and offers to sign in again (`SyncIndicator`).
+        endedSession = context.request.headers.get('Authorization');
+        return;
       }
       const current = getAuthToken();
       // The account was removed in another tab; a late response must not sign it back in.

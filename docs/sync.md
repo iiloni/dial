@@ -1,0 +1,253 @@
+# Sync and offline writes
+
+How a row gets from Postgres to a device and an edit gets back, and how to add a synced collection. What a write
+must answer is in [the data model](data-model.md#answers), and why it works this way in [ADR
+0003](decisions/0003-offline-and-protocol.md). The design is Throw's (its ADRs 0002, 0003 and 0016), as Bounce
+and Catch changed it.
+
+- [How it works](#how-it-works): [down](#down), [up](#up), [taken changes](#taken-changes), [predicted
+  rows](#predicted-rows), [tabs](#tabs), [accounts and sessions](#accounts-and-sessions), [the
+  protocol](#the-protocol-and-updates)
+- [Add a collection](#add-a-collection) and [change one](#change-a-collection)
+- [Known limits](#known-limits)
+- [Test it](#test-it)
+
+## How it works
+
+### Down
+
+The server's shape proxy (`apps/server/src/routes/shapes.ts`) chooses the table, the columns and the filter; a
+request chooses only where in the log to go on. Every answer it gives, an error too, says `Cache-Control:
+no-store`: a snapshot from the HTTP cache counts as caught up and would show old rows as current.
+
+Each tab streams every shape and saves it to the account's SQLite database on OPFS (`lib/localStore.ts`).
+Without OPFS the rows are kept in memory. Electric's client ends a stream for good over an answer that is not
+Electric's, such as a proxy's or one cut off halfway. `compatibleShapeFetch` (`lib/compatibility.ts`) makes
+those errors that it tries again.
+
+### Up
+
+`write()` (`lib/collections.ts`) changes the collections at once and stores the change in the account's outbox,
+an IndexedDB database, before it is on screen. One tab sends what is in it, one request at a time, in the order
+the changes were made.
+
+| What happens | What the outbox does |
+| --- | --- |
+| No connection, a server error, a proxy's answer, a timeout | Tries again, for as long as it takes |
+| 401, or a protocol the server does not speak (426) | Waits for a sign-in or an update |
+| The server refuses the change (another 4xx of its own) | Drops that change, undoes it, says so and sends the rest |
+| The answer was lost | Sends the change again, which every route must allow |
+
+An answer is the server's own only with the `X-Dial-Protocol` header, which it puts on all of them. A gateway
+in front of it can refuse a request too, and that must not drop the change.
+
+A change leaves the outbox when the server has it. Its row stays as the device changed it until Electric streams
+the transaction the server named (`txid`), and the next change waits for that, for up to 30 seconds. A row that
+takes longer stays on screen all the same.
+
+**So an edit always changes a synced column and answers the real `txid`**, also when every value is what it was.
+`{ txid: null }` is only for a create that is repeated or adds nothing, and for a delete that finds nothing.
+Setting or clearing `deletedAt` is an edit. An edit that answers null after a lost answer would keep nothing on
+the device, and one whose `txid` never streams would hold up everything behind it. A device never sends a
+request that would change nothing by design: leave the change out instead.
+
+### Taken changes
+
+The rows of a change that the server has taken reach the device's database only once they have streamed, and not
+while later changes wait in the outbox. A page that opened offline in between would show the rows from before
+the change. So `lib/takenWrites.ts` keeps it: in one IndexedDB transaction it moves from its `tx:` key to a
+`taken:` key, with the `txid`. It is never sent again. A page that opens shows it over the saved rows and under
+what is still in the outbox.
+
+A taken change must never cover a newer row. Electric's log of a shape is in the order of commits, and the
+device saves its place in the log with the rows, so no clock is needed:
+
+- Before a change is sent it gets the place its stream has reached (`lib/shapeLog.ts`). The server's transaction
+  comes after that.
+- A page that opens shows it only if the saved rows are in the same log and no further than that place. If they
+  are further, they may have the change or a newer one, and it is dropped.
+- The place moves along with the stream until the change's own transaction arrives, or a snapshot that includes
+  it. Then the change goes.
+- Only the fields it set are shown, over the row as it is by then.
+- When it cannot be told, the server's rows stand: in another log, without a saved place, or 30 seconds
+  (`GIVE_UP_MS`) after a stream caught up without bringing the transaction.
+
+A write whose first request is taken before a later one fails is split, in one IndexedDB transaction. What was
+taken is kept as above, so a retry sends only the rest, and a refusal of the rest does not undo it.
+
+**Older changes under newer ones.** A queued change is the whole row it was made on. One made before the page
+had read an older change to another field would hide that one, so once the older ones are read,
+`showThroughNewer` copies their fields into the newer ones. A copied field is never sent. When the server
+refuses a change, the later ones to its row get back what it had replaced.
+
+### Predicted rows
+
+One request can change rows in several collections: logging a brew also moves a bag's weight and makes a
+caffeine entry. The server does all of it in one transaction, and the device shows the same at once, computed by
+the same helper from `packages/shared`:
+
+```ts
+write((predict) => {
+  brewLogs.insert(brew); // sent
+  predict(() => {
+    bags.update(brew.bagId, (bag) => Object.assign(bag, weightAfter(bag, brew))); // only shown
+  });
+});
+```
+
+- What is changed inside `predict` sends nothing. The rows are kept as taken under the write's one `txid`, and
+  the device waits for that `txid` in every collection the write changed.
+- **So the server must change every row the device predicts**, in the same transaction. It touches `updated_at`
+  even when nothing else changes (`syncedUpdatedAt` does that for an update made with Drizzle).
+- A row is either changed or predicted in one write, never both, and a write needs a change that is sent.
+  `write` throws otherwise.
+- When a write sends several requests, a predicted row belongs to the request made just before it. Prefer one
+  request.
+- If the server refuses the write, the predicted rows go with it.
+
+### Tabs
+
+One tab per account keeps the outbox (`lib/outboxLeader.ts`), by a Web Lock. The others send straight away and
+need a connection: a change they cannot send is undone and reported. When the tab with the outbox closes, the
+next one takes it over after 10 seconds, so that a tab that was only reloading gets it back. A waiting tab with
+a change of its own takes it over at once and queues that behind what was left.
+
+### Accounts and sessions
+
+A page belongs to one account. Its database, outbox and lock are named after the user id, and its requests carry
+that account's token and never a cookie. What the device keeps is deleted when the account signs out
+(`lib/localData.ts`; the places are listed at the top of `lib/accounts.ts`). Before that the session goes, so a
+sign-out cut short has either deleted nothing or is finished by the next page. While an account signs out
+nothing is written for it.
+
+A session that ended is not a sign-out. Its rows and its queue stay, `SyncIndicator` says so and offers to sign
+in again, and the queue goes on with the new session. Another account that signs in instead sees none of it.
+
+### The protocol and updates
+
+Every request carries `X-Dial-Protocol` (`packages/shared/src/protocol.ts`). A server that does not speak it
+answers 426, or says so at `GET /api/compatibility`, and sync pauses with the rows and the queue in place.
+`lib/updates.ts` asks again when the app is opened or returned to, and looks for a new web build at the same
+time. `WebUpdatePrompt` offers it, and reloads only once every change is stored and no draft is open
+(`prepareToLeavePage`).
+
+The service worker (`src/sw.ts`) caches the app's files, never an answer of the API. A file over 2 MB fails the
+build (`vite.config.ts`): split it.
+
+## Add a collection
+
+Each step is a file of its own or one new entry, so branches that add different collections meet only in the
+lists named here.
+
+1. **The row,** in `packages/shared/src/<name>.ts`: its schema as a device has it, and the create and update
+   schemas. The update schema is partial and `strict` and refuses an empty change. None of them has a `barId`.
+2. **The table,** in `apps/server/src/db/schema.ts`, with the primary key `(barId, id)` and `updatedAt:
+   syncedUpdatedAt()`. Run `./scripts/dev.sh generate`. One branch at a time may do this.
+3. **The routes,** in `apps/server/src/routes/<name>.ts` behind `requireBar`, mounted in `app.ts`. Every query
+   filters on `c.get('barId')`, and every write answers as [the data model](data-model.md#answers) says, with
+   `currentTxid(tx)` from its own transaction. Test each edit with `expectEditTouchesRow`. **Write to a synced
+   table only inside `db.transaction`**, a single statement, a background job and a clean-up too: what will work
+   around [the late wake-up](#known-limits) covers no other write.
+4. **The shape:** an entry in `SHAPES` (`apps/server/src/routes/shapes.ts`) under the collection's id, with
+   every column a device needs, all the key columns (`bar_id` too, which devices drop) and `updated_at`. Give an
+   account a row of it in `fill()` of `shapes.integration.test.ts`, which then checks that nobody else gets it.
+5. **The requests,** in `api` (`apps/web/src/lib/api.ts`).
+6. **The collection,** in a new `apps/web/src/lib/synced/<name>.ts`. Nothing lists these files; they are found
+   by where they are.
+
+   ```ts
+   export const coffees = syncedCollection({
+     id: 'coffees', // its name in SHAPES, for good: queued writes name it
+     version: 1,
+     schema: coffeeSchema,
+     key: (coffee) => coffee.id,
+     requests: {
+       // Picks the fields the schema has: the row also holds `createdAt` and the like.
+       insert: (row) => {
+         const body = changedFields(createCoffeeSchema, row);
+         return body && api.createCoffee(body);
+       },
+       update: (id, changes) => {
+         const body = changedFields(updateCoffeeSchema, changes);
+         return body && api.updateCoffee(id, body);
+       },
+       delete: (id) => api.deleteCoffee(id),
+     },
+     // Fields that only make sense as one: changing either sends both.
+     together: [['remainingWeightGrams', 'initialWeightGrams']],
+   });
+   ```
+
+   A request gets only what the outbox kept of the change, which an older build may have written, so parse it.
+   `insertSets` is for a create that also changes a row the server has already, as `userSettings` does.
+7. **The operations,** in `apps/web/src/lib/<name>.ts`: a hook that reads with `useLiveQuery`, and functions
+   that call `write()`, as `lib/bars.ts` has. Make one change per `write()` where you can, and put what the
+   server does by itself in `predict`. Take new ids from `uuidv7()`: `crypto.randomUUID` is missing on a plain
+   HTTP address.
+8. **The browser tests:** its id in `CollectionId` (`e2e/helpers.ts`), its edits in `EDITS` of
+   `e2e/sync-api.spec.ts`, which sends each one twice and waits for both `txid`s from the real Electric, and a
+   spec that edits it offline.
+
+The first shape of a table locks it for a moment. `scripts/prepare-shapes.mjs`, which `dev.sh e2e` runs, opens
+all of `SHAPES` first, so there is nothing to add.
+
+Load `lib/collections`, and everything in `synced/`, only from components that the router loads lazily, never
+from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data.
+
+## Change a collection
+
+- New or different columns in its shape need a higher `version`. Devices then drop their copy of that collection
+  and sync it again. Queued writes are kept apart and still sent.
+- A queued write outlives updates of the app. Never rename a collection's `id`, and keep its requests able to
+  read rows that an earlier build queued: a change they cannot read is dropped with a notice.
+- A request or an answer that an older client cannot use needs a higher protocol version.
+
+## Known limits
+
+- **Another write can be needed to see a change at once.** Postgres 17 can miss the wake-up for the process that
+  feeds Electric. The commit is safe, but on a quiet server it reaches devices up to about 20 seconds late, or
+  with the next commit by anyone. Throw saw this and works around it; Dial does not yet, and has the same
+  Postgres and Electric. The user's own edit stays on screen meanwhile. To recognize it: the server has the
+  change, the shape requests keep going, and they bring nothing new for several seconds. `sync-api.spec.ts`
+  prints a line when a `txid` takes more than 5 seconds. Don't answer it with a longer timeout.
+- **Two tabs can break each other's reading of the device's database.** With two open, one that closes or reloads
+  in the middle of a save can leave the other with "database disk image is malformed" or "Access Handles cannot
+  be created…" in its console. That tab then misses rows, or no longer keeps those of a collection, until it is
+  reloaded. Throw found it, and never saw a queued change lost to it. The fault is in
+  `@tanstack/browser-db-sqlite-persistence` 0.2.23, and Dial has no fix for it yet. A two-tab test that fails
+  without one of those errors found something else.
+- **When the device's database answers nothing for 10 seconds** (`READ_MS`, `localStore.ts`), a page goes on
+  without it. While the server answers, it takes those collections from there and saves none of them. Offline
+  it opens without rows, and shows them if the database answers after all, a moment before the changes that
+  the server has taken. A database that is only slow is waited for.
+- **"Reload to update" can fail in Chromium** with "The app update took too long. Try again.", and the page stays on
+  the old build. Nothing is lost. The production smoke test hit it in 2 of 41 full runs, and in 12 of 12 with a page
+  made to send a request every 2 milliseconds. To let the new service worker take over, Chromium stops the old one. A request
+  of the page that arrives in those few milliseconds starts the old one again, and the new one stays `installed`.
+  Asking it again while requests go on does not help, nor does waiting without any. A fix follows.
+- An edit whose answer was lost is sent again and counts as arriving then: it wins over one another device made
+  in between.
+- A page that is killed after the server took a change, but before it could note that down, sends it again.
+- A create that is answered with `{ txid: null }` names no transaction to wait for. Its row can be off the
+  screen for a moment, until it streams.
+- A queued change hides what other devices did to the other fields of its row until it is sent.
+- Two tabs that each make a user's first settings change show only their own until both have synced.
+- A second tab's changes are not ordered with those the first has queued.
+- Without IndexedDB nothing is kept for later: the page warns before it closes with changes it could not send.
+- Browsers give OPFS, Web Locks and service workers only to `https://` and `localhost`. On a stack's other
+  addresses rows stay in memory, a lone tab takes about ten seconds to get the outbox, and the app does not open
+  offline.
+- Production holds a request open for every shape, so it needs HTTP/2 in front of it: over HTTP/1.1 they use up
+  the browser's six connections, and writes wait. Development polls instead.
+
+## Test it
+
+- `apps/web/src/lib/collections.test.ts` runs the whole engine against a fake Electric, with two collections of
+  its own; `takenWrites.test.ts` and `localStore.test.ts` test its parts.
+- `e2e/sync*.spec.ts` run the hard cases against the stack's real Electric: reloads, tabs, lost answers,
+  restarts offline, ended sessions and accounts. The stack has no service worker, so `disconnect` cuts off
+  `/api` only. **A test there that sometimes fails is a possible fault in sync**, not a flake, until you know
+  why.
+- `./scripts/dev.sh production-smoke` runs `scripts/production-offline.mjs` against the production image:
+  opening offline, a lost answer, an update, another protocol and the content security policy. It needs
+  `openssl` and Playwright's Chromium on the host. `E2E_FIREFOX=1` repeats it in Firefox.

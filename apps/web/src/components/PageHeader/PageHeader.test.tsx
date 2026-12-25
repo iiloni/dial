@@ -42,10 +42,7 @@ async function open(entries = ['/']) {
 it('gives the title, Settings and the account', async () => {
   await open();
   expect(screen.getByRole('heading', { level: 1, name: 'Bar' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
-    'href',
-    '/settings/appearance',
-  );
+  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings/bar');
   expect(screen.getByRole('button', { name: 'Switch account' })).toBeInTheDocument();
   // Scrolling to the top is offered once the title has left for its corner.
   expect(screen.getByRole('button', { name: 'Scroll to top' })).toBeDisabled();
@@ -74,7 +71,7 @@ it('adds one step to history for Settings, however often it is pressed there', a
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Settings' }));
     });
-    expect(router.state.location.pathname).toBe('/settings/appearance');
+    expect(router.state.location.pathname).toBe('/settings/bar');
   };
   await settings();
   expect(router.history.length).toBe(2);

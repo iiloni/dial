@@ -95,8 +95,12 @@
   --page-bottom: var(--dock-space);
   /* The row of a page's fixed header, which its large title rests below. */
   --header-height: 3.25rem;
-  /* The width of the toolbar at its right end, Settings and the account. */
+  /*
+   * The width of the toolbar at its right end, Settings and the account, and then where the header
+   * is at least 40rem wide. The sync indicator widens it, there by its words (`[data-page-header]`).
+   */
   --header-tools: 6.25rem;
+  --header-tools-worded: 6.25rem;
   /*
    * The dock on its side stands at the left, centred, its tabs one above another. All of it stays
    * on a phone held sideways, at a large font size too.
@@ -168,6 +172,10 @@
   :root[data-dock-side] {
     --side-dock-margin: 0.5rem;
   }
+}
+[data-page-header]:has([data-sync-indicator] button) {
+  --header-tools: 9.25rem;
+  --header-tools-worded: 25.75rem;
 }
 @custom-variant side (&:where([data-dock-side] *));
 @custom-variant short (&:where([data-short] *));

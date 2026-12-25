@@ -13,10 +13,11 @@ import type { AppEnv } from './context';
 import { env, NATIVE_APP_ORIGINS } from './env';
 import { bodyLimit } from './lib/bodyLimit';
 import { CLIENT_IP_HEADER, clientIp, proxyList } from './lib/clientIp';
-import { requireCompatibleProtocol } from './lib/protocol';
+import { markAnswer, requireCompatibleProtocol } from './lib/protocol';
 import { requestLogger } from './lib/requestLogger';
 import { adminRoutes } from './routes/admin';
 import { barRoutes } from './routes/bar';
+import { shapeRoutes } from './routes/shapes';
 import { userSettingsRoutes } from './routes/userSettings';
 
 /** JSON bodies are read into memory whole. */
@@ -60,10 +61,21 @@ export function createApp() {
         INVITE_HEADER,
         TIME_ZONE_HEADER,
       ],
-      // Better Auth's rate limit says how long to wait in a header of its own.
-      exposeHeaders: ['set-auth-token', 'Retry-After', 'X-Retry-After'],
+      exposeHeaders: [
+        'set-auth-token',
+        'electric-offset',
+        'electric-handle',
+        'electric-schema',
+        'electric-cursor',
+        'electric-up-to-date',
+        'Retry-After',
+        // Better Auth's rate limit says how long to wait in a header of its own.
+        'X-Retry-After',
+        API_PROTOCOL_HEADER,
+      ],
     }),
   );
+  app.use('/api/*', markAnswer);
   app.use('/api/*', requireCompatibleProtocol);
   app.use('/api/*', bodyLimit(MAX_JSON_BODY_BYTES));
 
@@ -86,6 +98,7 @@ export function createApp() {
     .get('/health', (c) => c.json({ ok: true } satisfies Health))
     .route('/admin', adminRoutes)
     .route('/bar', barRoutes)
+    .route('/shapes', shapeRoutes)
     .route('/user-settings', userSettingsRoutes);
 
   return api;

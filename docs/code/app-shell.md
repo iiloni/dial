@@ -4,7 +4,7 @@ The dock, the three main pages, the header, the open view and Settings' frame. D
 the shared parts: [web-ui.md](../rules/web-ui.md). Paths are in `apps/web/src`.
 
 Start in `components/AppShell/AppShell.tsx`, which `routes/_app.tsx` shows around every signed-in page. Most of it is Bounce's, which has the
-same shape.
+same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](sync.md)).
 
 | File | Has |
 | --- | --- |
@@ -12,7 +12,7 @@ same shape.
 | `components/Dock` | `Dock` along the bottom and `SideDock` at the left. On `/brew` the first has Back and Save; in Settings, its page picker |
 | `components/MainPagePager` | Draws Bar, Cellar and Insights and slides between them. It mounts the next page while a finger drags, so their routes draw nothing |
 | `lib/dockState.ts`, `lib/pageView.ts` | The main pages, and the tabs inside them |
-| `components/PageHeader`, `components/Page` | The title, Settings and the account, and the page's column |
+| `components/PageHeader`, `components/Page` | The title, the sync indicator, Settings and the account, and the page's column. The title keeps clear of the toolbar by `--header-tools` and, where the indicator has its words, `--header-tools-worded` |
 | `components/DetailHost`, `lib/detailView.ts` | What the address opens, in `DetailPane` or `SheetFrame` |
 | `lib/splitView.ts` | The widths of the page and the pane, and `paneReveal`, which everything beside a sliding pane follows |
 | `lib/pageTransition.ts` | The slide between other pages, as view transitions. `styles.css` draws them |
@@ -36,8 +36,6 @@ same shape.
 - **The brew logger.** Return `BrewFrame` with `timer` ([brew-timer.md](brew-timer.md)) and `action`, a memoized `{ label, onPress, disabled }`. It puts them where the layout has room.
 - **A shortcut.** `useShortcut('c', action)`.
 - **A field with its own Escape.** Mark it with `OWN_ESCAPE` (`lib/ownEscape.ts`) while it has something to undo, or the sheet it is in closes instead.
-
-Two places are marked for sync: the indicator in `HeaderToolbar` (`PageHeader.tsx`) and the update prompt in `AppShell`.
 
 ## What depends on what
 

@@ -1,4 +1,4 @@
-import { type LucideIcon, Palette, Users } from 'lucide-react';
+import { Coffee, type LucideIcon, Palette, Users } from 'lucide-react';
 import { hasAdminRole } from './admin';
 import { authClient } from './auth';
 import { trimPath } from './dockState';
@@ -17,6 +17,7 @@ export function useAdminAccess() {
  * `routes/_app/settings/`.
  */
 export const SETTINGS_PAGES = [
+  { path: '/settings/bar', label: 'Bar', icon: Coffee, section: 'You' },
   { path: '/settings/appearance', label: 'Appearance', icon: Palette, section: 'You' },
   { path: '/settings/admin/users', label: 'Users', icon: Users, section: 'Admin' },
 ] as const satisfies ReadonlyArray<{

@@ -9,7 +9,7 @@ Start in `lib/brewClock.ts`. It holds the state and all the arithmetic, takes th
 | --- | --- |
 | `lib/brewClock.ts` | The state, its changes, `timedFields` (what a brew gets from it), the limits and the texts |
 | `lib/brewTimer.ts` | The account's one timer in `localStorage`, `useBrewTimer`, the changes to it, and `watchBrewTimer`, which `routes/_app.tsx` runs for as long as someone is signed in |
-| `lib/brewTimerKey.ts` | `clearBrewTimer`, for signing out |
+| `lib/brewTimerKey.ts` | `clearBrewTimer`, for signing out (`lib/localData.ts`) |
 | `components/BrewTimer` | The timer in `BrewFrame` |
 | `components/TimerDigits` | The digits, here and in the dock |
 | `lib/instantPress.ts` | Buttons that act as the finger lands, and ignore a wet one's second touch |

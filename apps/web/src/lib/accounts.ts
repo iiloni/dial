@@ -8,27 +8,34 @@ import {
   forgetAccount,
   getAccounts,
   getSignedInUser,
+  isSigningOut,
   pageAccountGone,
   removedKey,
   SWITCHED_KEY,
   withAccountStorage,
 } from './auth';
-import { clearBrewTimer } from './brewTimerKey';
+import { clearLocalData } from './localData';
+import { countQueuedWrites } from './localStore';
 import { loadPage, reloadPage } from './pageLoad';
 import { getServerUrl } from './serverUrl';
+import { getSyncStatus } from './syncStatus';
 import { isUpdateReloadBlocked, watchUpdateReloadBlocked } from './useUpdateReloadBlocked';
 
 /**
- * Several accounts can be signed in on one device (Throw's ADR 0016). A tab shows one of them,
- * and tabs can show different accounts side by side. An account open in no tab keeps its
- * session until it is switched to.
+ * Several accounts can be signed in on one device (Throw's ADR 0016). A tab shows one of them:
+ * its outbox is the one sending, and tabs can show different accounts side by side. An account
+ * open in no tab keeps its session, its copy of its data and its unsent writes until it is
+ * switched to.
  *
- * Of an account, the device keeps its session and its brew timer (`clearBrewTimer`). That, and what
- * sync adds, is deleted where a session is forgotten below: in both sign-outs, in `followAccountChanges` by the tab
- * that had it open, and in `finishSignOuts` for what those left behind.
+ * What the device keeps of an account besides its session is deleted (`clearLocalData`) where a
+ * session is forgotten below: in both sign-outs, in `followAccountChanges` by the tab that had it
+ * open, and in `finishSignOuts` for what those left behind. The session always goes first. A
+ * sign-out cut short before that has deleted nothing, and one cut short after it is finished by
+ * the next page.
  */
 
-/** Changes the account this tab shows and loads `path` as it, with a full load. */
+/** Changes the account this tab shows and loads `path` as it. A full load, so the collections
+ * open that account's data. */
 export function switchAccount(userId: string, path = '/') {
   if (userId === getSignedInUser()?.id || !activateAccount(userId)) return;
   sessionStorage.setItem(SWITCHED_KEY, 'true');
@@ -72,6 +79,8 @@ const SIGN_OUT_SETTLE_MS = 1000;
 const SIGN_OUT_LIMIT_MS = 30_000;
 
 let resolving = false;
+/** Whether this page opened its account's data while that was signing out, so without its queue. */
+let openedMarked = false;
 
 /**
  * Lets this page's account carry on after a sign-out that its tab did not live to finish. The
@@ -83,7 +92,10 @@ async function resolveInterruptedSignOut() {
   resolving = true;
   const clear = async () => {
     await new Promise((resolve) => setTimeout(resolve, SIGN_OUT_SETTLE_MS));
-    if (isListed(userId)) localStorage.removeItem(removedKey(userId));
+    if (!isListed(userId)) return;
+    localStorage.removeItem(removedKey(userId));
+    // A draft is worth more than showing the queue, which the next load does.
+    if (openedMarked && !isUpdateReloadBlocked()) reloadPage();
   };
   try {
     // Waits for the tab that is signing it out to finish or close.
@@ -100,9 +112,10 @@ async function resolveInterruptedSignOut() {
 }
 
 /**
- * Leaves an account that was signed out in another tab: this page loads again as another
- * account, or at sign-in, once it holds no open draft the load would drop. A switch in another
- * tab changes nothing here; a reorder there changes only the number in this page's address.
+ * Leaves an account that was signed out in another tab. This page holds its data and outbox, so
+ * it loads again as another account, or at sign-in, once it holds no open draft the load would
+ * drop. A switch in another tab changes nothing here; a reorder there changes only the number in
+ * this page's address.
  */
 export function followAccountChanges() {
   let stopWaiting: (() => void) | null = null;
@@ -115,7 +128,7 @@ export function followAccountChanges() {
     }
     leaving = true;
     // Not a reload: the address names this account, and maybe a page the next cannot open.
-    loadPage('/');
+    void clearSignedOut().then(() => loadPage('/'));
   };
   const onStorage = (event: StorageEvent) => {
     if (event.storageArea !== localStorage) return;
@@ -131,6 +144,21 @@ export function followAccountChanges() {
   };
 }
 
+/**
+ * Deletes the data of this page's account if it was signed out: the tab that did that could not
+ * delete a database this one had open. A session that only ended keeps its data.
+ */
+async function clearSignedOut() {
+  const userId = pageUser?.id;
+  if (!userId) return;
+  await Promise.resolve(
+    withAccountStorage(userId, async () => {
+      if (isSigningOut() && pageAccountGone()) await clearLocalData(userId);
+    }),
+    // The next page to load finds what is left (`finishSignOuts`).
+  ).catch(() => {});
+}
+
 /** Whether this page load is the one a switch asked for. True once. */
 export function arrivedBySwitching() {
   const switched = sessionStorage.getItem(SWITCHED_KEY) === 'true';
@@ -139,10 +167,17 @@ export function arrivedBySwitching() {
 }
 
 /**
- * Clears the marks finished sign-outs left for other tabs. Run as the app starts, signed in or
- * not, since a signed-out account is no longer listed for anyone to try again.
+ * Deletes what finished sign-outs left behind, before this page opens anyone's data, and then
+ * clears the marks they left for other tabs. Run as the app starts, signed in or not, since a
+ * signed-out account is no longer listed for anyone to try again.
  */
 export async function finishSignOuts() {
+  const own = pageUser?.id;
+  // This page's own account first: marked, its outbox does not open (`openOutbox`), and what is
+  // queued would be missing from the screen. Without Web Locks that would take too long to wait
+  // for, so the page loads again afterwards.
+  if (navigator.locks) await resolveInterruptedSignOut();
+  openedMarked = own !== undefined && isLeaving(own) && isListed(own);
   const prefix = removedKey('');
   const userIds = Object.keys(localStorage)
     .filter((key) => key.startsWith(prefix))
@@ -150,16 +185,37 @@ export async function finishSignOuts() {
     // Another server's, in a development app that has been built for both.
     .filter((userId) => !userId.includes('/'));
   for (const userId of userIds) {
-    await withAccountStorage(userId, () => {
+    await withAccountStorage(userId, async () => {
       // One still listed was cut short (`resolveInterruptedSignOut`), or signed in again.
       if (!isLeaving(userId) || isListed(userId)) return;
-      clearBrewTimer(userId);
-      localStorage.removeItem(removedKey(userId));
+      // A tab that has it open deletes it as it leaves. The mark stays until all is gone.
+      if (await deleteData(userId)) localStorage.removeItem(removedKey(userId));
     });
   }
 }
 
-/** Signs an account out of this device. */
+/** Whether all of it is gone. */
+async function deleteData(userId: string) {
+  try {
+    await clearLocalData(userId);
+    return true;
+  } catch (error) {
+    console.warn("Some of a signed-out account's data is still on this device.", error);
+    return false;
+  }
+}
+
+/** How many of an account's changes on this device have not reached the server. */
+export async function unsyncedChanges({ user }: Account) {
+  const queued = await countQueuedWrites(user.id);
+  if (user.id !== getSignedInUser()?.id) return queued;
+  const { pending, sharedTab } = getSyncStatus();
+  // Another tab keeps the outbox, or this one does and its writes are in it. Those it could not
+  // store are in neither.
+  return sharedTab ? queued + pending : Math.max(queued, pending);
+}
+
+/** Signs an account out of this device and deletes its data here. */
 export async function signOutAccount(account: Account) {
   if (account.user.id === getSignedInUser()?.id) return signOutCurrentAccount();
   const { id } = account.user;
@@ -173,11 +229,11 @@ export async function signOutAccount(account: Account) {
       body: '{}',
       signal: AbortSignal.timeout(5000),
     }).catch(() => undefined);
-    await withAccountStorage(id, () => {
+    await withAccountStorage(id, async () => {
       // A fresh sign-in can finish while the old session is being revoked remotely.
       if (!isLeaving(id)) return;
       forgetAccount(id);
-      clearBrewTimer(id);
+      await deleteData(id);
     });
   });
 }
@@ -191,15 +247,15 @@ export async function signOutCurrentAccount() {
       .signOut({ fetchOptions: { signal: AbortSignal.timeout(5000) } })
       .catch(() => undefined);
     if (!user) return clearAuthToken();
-    await withAccountStorage(user.id, () => {
+    await withAccountStorage(user.id, async () => {
       if (!isLeaving(user.id)) return;
       clearAuthToken();
-      clearBrewTimer(user.id);
+      await deleteData(user.id);
     });
   };
   await (user ? whileSigningOut(user.id, leave) : leave());
   const next = getAccounts()[0];
   if (next) activateAccount(next.user.id);
-  // A full load drops this user's data from memory.
+  // A full load drops this user's synced data from memory.
   loadPage(next ? accountPath(next.user.id) : '/login');
 }

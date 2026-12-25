@@ -13,6 +13,8 @@ services:
       - '${DIAL_BIND_ADDRESS:-0.0.0.0}:${DIAL_PORT:-3300}:3000'
     environment:
       DATABASE_URL: postgres://dial:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/dial
+      ELECTRIC_URL: http://electric:3000
+      ELECTRIC_SECRET: ${ELECTRIC_SECRET:?Set ELECTRIC_SECRET}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3300}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
       AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-true}

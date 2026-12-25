@@ -27,6 +27,7 @@ RUN --mount=type=cache,id=dial-pnpm-store,target=/pnpm-store \
     && pnpm install --frozen-lockfile \
     && pnpm --filter @dial/web build \
     && pnpm --filter @dial/server build \
+    && printf '\nallowUnusedPatches: true\n' >> pnpm-workspace.yaml \
     && pnpm --filter @dial/server deploy --prod --legacy /out
 
 # The target runtime can consume this dependency tree only while it is platform independent.

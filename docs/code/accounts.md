@@ -37,4 +37,7 @@ says where a signed-out visitor goes, and `lib/admin.ts` has the calls of the ad
 - `routes/_app/settings/admin.tsx` lets only an admin in; `admin/users.tsx` holds `UserManagement` and `UserInvites`. `lib/settings.ts` lists
   them for admins only.
 - `components/AccountSwitcher` is the avatar button, its list and the sign-out question.
-- `lib/compatibility.ts` sends the protocol with every request and stops at a 426.
+- What the device keeps of an account's rows and unsent changes is in the [sync map](sync.md). `lib/accounts.ts` deletes it
+  with the session.
+- A session that has ended does not leave the page by itself: `SyncIndicator` says so and offers to sign in again. Only the admin
+  pages, which have nothing to show without one, go straight to signing in.

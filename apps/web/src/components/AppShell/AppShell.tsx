@@ -7,6 +7,7 @@ import { Dock, SideDock } from '@/components/Dock/Dock';
 import { MainPagePager } from '@/components/MainPagePager/MainPagePager';
 import { PageBottomBlur } from '@/components/PageBottomBlur/PageBottomBlur';
 import { PageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
+import { SyncHost } from '@/components/SyncHost/SyncHost';
 import { useStartBrew } from '@/lib/brewPage';
 import { detailAt, followDetail } from '@/lib/detailView';
 import { noteFocus } from '@/lib/keepFocus';
@@ -82,7 +83,7 @@ export function AppShell() {
       <DetailHost layout={layout} />
       {side ? <SideDock /> : <Dock />}
       <SignOutAccountHost />
-      {/* The update prompt goes here. */}
+      <SyncHost />
     </PaneGeometryContext>
   );
 }

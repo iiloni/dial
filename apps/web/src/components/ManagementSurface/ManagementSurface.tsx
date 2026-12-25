@@ -5,12 +5,15 @@ import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 export function ManagementSurface({
   open,
   title,
+  footer,
   children,
   onClose,
   initialFocusRef,
 }: {
   open: boolean;
   title: string;
+  /** Buttons that stay in reach while the content scrolls. */
+  footer?: ReactNode;
   children: ReactNode;
   onClose: () => void;
   /** The field the surface opens on, so typing can start at once. */
@@ -20,6 +23,7 @@ export function ManagementSurface({
     <BottomSheet
       open={open}
       title={title}
+      footer={footer}
       initialFocusRef={initialFocusRef}
       onOpenChange={(value) => {
         if (!value) onClose();

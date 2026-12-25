@@ -13,6 +13,15 @@ export function isExempt(method: string, path: string) {
   return ['/api/health', '/api/compatibility'].includes(path);
 }
 
+/**
+ * Marks an answer as Dial's own. A device drops a change for good only over one of these: a proxy
+ * in front of the server can refuse a request too, and says nothing about the change.
+ */
+export const markAnswer = createMiddleware(async (c, next) => {
+  await next();
+  c.res.headers.set(API_PROTOCOL_HEADER, String(SUPPORTED_API_PROTOCOLS.max));
+});
+
 export const requireCompatibleProtocol = createMiddleware(async (c, next) => {
   if (isExempt(c.req.method, c.req.path)) return next();
   const header = c.req.header(API_PROTOCOL_HEADER) ?? '';

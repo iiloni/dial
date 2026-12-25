@@ -1,0 +1,373 @@
+// The built web app in a browser: what the development server cannot show, since it has no
+// service worker and sends no content security policy. Run by `production-smoke.mjs`; set
+// E2E_FIREFOX=1 to repeat it in Firefox.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, X509Certificate } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { request as forward } from 'node:http';
+import { constants, createSecureServer } from 'node:http2';
+import { tmpdir } from 'node:os';
+import { join as joinPath } from 'node:path';
+import { chromium, firefox } from '@playwright/test';
+import { API_PROTOCOL_HEADER, API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
+
+const PROTOCOL = { [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION) };
+
+/** A certificate for localhost, and the fingerprint by which Chromium takes it. */
+function selfSigned() {
+  const directory = mkdtempSync(joinPath(tmpdir(), 'dial-smoke-'));
+  try {
+    const [keyFile, certFile] = ['key.pem', 'cert.pem'].map((name) => joinPath(directory, name));
+    execFileSync(
+      'openssl',
+      [
+        ...['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes'],
+        ...['-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'],
+        ...['-keyout', keyFile, '-out', certFile],
+      ],
+      { stdio: 'pipe' },
+    );
+    const cert = readFileSync(certFile);
+    const publicKey = new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' });
+    return {
+      key: readFileSync(keyFile),
+      cert,
+      fingerprint: createHash('sha256').update(publicKey).digest('base64'),
+    };
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
+}
+
+/** What HTTP/1.1 says of its connection, and HTTP/2 refuses to send. */
+const CONNECTION_HEADERS = ['connection', 'keep-alive', 'transfer-encoding'];
+
+function withoutConnection(headers) {
+  return Object.fromEntries(
+    Object.entries(headers).filter(
+      ([name]) => !name.startsWith(':') && !CONNECTION_HEADERS.includes(name),
+    ),
+  );
+}
+
+/**
+ * Stands between the browser and the server, which it can cut off, whose answers it can lose and
+ * which it can make look like a newer build. It speaks HTTP/2, as the proxy in front of a server
+ * must: over HTTP/1.1 the shapes' long polls use up the browser's six connections. It is on
+ * localhost, where browsers allow service workers.
+ */
+async function startProxy(upstream, origin) {
+  const proxy = {
+    /** 'up', 'no api' (the app's files still load) or 'down'. */
+    connection: 'up',
+    newBuild: false,
+    newBuildId: null,
+    protocol: null,
+    /** Set to have the next request of this method reach the server and its answer lost. */
+    lose: null,
+    lost: 0,
+  };
+  const { fingerprint, ...certificate } = selfSigned();
+  const sessions = new Set();
+  const server = createSecureServer(certificate, (incoming, outgoing) => {
+    const cutOff = () => outgoing.stream.close(constants.NGHTTP2_INTERNAL_ERROR);
+    const path = incoming.url.split('?')[0];
+    const isApi = path.startsWith('/api/');
+    if (proxy.connection === 'down') return incoming.stream.session.destroy();
+    // Only the request: the app's files are on the same connection.
+    if (proxy.connection === 'no api' && isApi) return cutOff();
+    if (proxy.protocol && isApi) {
+      const blocked = path !== '/api/compatibility';
+      outgoing.writeHead(blocked ? 426 : 200, { 'content-type': 'application/json' });
+      outgoing.end(
+        JSON.stringify(
+          blocked
+            ? { code: 'INCOMPATIBLE_PROTOCOL', error: 'Update', protocol: proxy.protocol }
+            : proxy.protocol,
+        ),
+      );
+      return;
+    }
+    const headers = {
+      ...withoutConnection(incoming.headers),
+      host: incoming.authority,
+      'accept-encoding': 'identity',
+    };
+    if (headers.origin) headers.origin = origin;
+    const sent = forward(
+      new URL(incoming.url, upstream),
+      { method: incoming.method, headers },
+      async (answer) => {
+        const chunks = [];
+        const rewrite =
+          proxy.newBuild && ['/', '/index.html', '/sw.js', '/build.json'].includes(path);
+        const lose = proxy.lose === incoming.method && isApi;
+        if (!rewrite && !lose) {
+          outgoing.writeHead(answer.statusCode, withoutConnection(answer.headers));
+          answer.pipe(outgoing);
+          return;
+        }
+        if (lose) proxy.lose = null;
+        for await (const chunk of answer) chunks.push(chunk);
+        if (lose) {
+          proxy.lost++;
+          cutOff();
+          return;
+        }
+        let body = Buffer.concat(chunks).toString();
+        if (path === '/sw.js')
+          body =
+            body.replace(/("?revision"?:")[^"]*("[^}]*"?url"?:"index\.html")/, '$1new$2') +
+            '\n//new';
+        else if (path === '/build.json') {
+          if (proxy.newBuildId) body = JSON.stringify({ id: proxy.newBuildId });
+        } else body = body.replace('<title>Dial</title>', '<title>New Dial</title>');
+        const { 'content-length': _length, ...rest } = withoutConnection(answer.headers);
+        outgoing.writeHead(answer.statusCode, rest);
+        outgoing.end(body);
+      },
+    );
+    sent.on('error', cutOff);
+    outgoing.on('close', () => sent.destroy());
+    incoming.pipe(sent);
+  });
+  server.on('session', (session) => {
+    sessions.add(session);
+    session.on('close', () => sessions.delete(session));
+  });
+  await new Promise((listening) => server.listen(0, '127.0.0.1', listening));
+  return Object.assign(proxy, {
+    base: `https://localhost:${server.address().port}`,
+    fingerprint,
+    stop: () => {
+      for (const session of sessions) session.destroy();
+      server.close();
+    },
+  });
+}
+
+async function until(what, check, timeout = 45_000) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const result = await check().catch(() => false);
+    if (result) return result;
+    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+/** A collection as the server streams it to this account. */
+async function shapeRows(upstream, shape, token) {
+  const rows = new Map();
+  let query = { offset: '-1' };
+  for (;;) {
+    const response = await fetch(`${upstream}/api/shapes/${shape}?${new URLSearchParams(query)}`, {
+      headers: { ...PROTOCOL, Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 200);
+    for (const { key, value, headers } of await response.json()) {
+      if (!key) continue;
+      if (headers.operation === 'delete') rows.delete(key);
+      else rows.set(key, { ...rows.get(key), ...value });
+    }
+    if (response.headers.has('electric-up-to-date')) return [...rows.values()];
+    query = {
+      offset: response.headers.get('electric-offset'),
+      handle: response.headers.get('electric-handle'),
+    };
+  }
+}
+
+async function check(browserType, { upstream, origin, join }) {
+  const signedUp = await join(`offline-${browserType.name()}`);
+  const { user } = await signedUp.json();
+  const token = signedUp.headers.get('set-auth-token');
+  /** The bar's zone as the server has it. */
+  const onServer = async () => {
+    const [bar] = await shapeRows(upstream, 'bars', token);
+    return bar.time_zone;
+  };
+  /** Moves it back, as another device does, so that the page offers its own zone again. */
+  const moveElsewhere = async (timeZone) => {
+    const response = await fetch(`${upstream}/api/bar`, {
+      method: 'PATCH',
+      headers: {
+        ...PROTOCOL,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ timeZone }),
+    });
+    assert.equal(response.status, 200);
+  };
+  const proxy = await startProxy(upstream, origin);
+  // Chromium lets no service worker in by `ignoreHTTPSErrors` alone; Firefox knows no such option.
+  const browser = await browserType.launch(
+    browserType === chromium
+      ? { args: [`--ignore-certificate-errors-spki-list=${proxy.fingerprint}`] }
+      : {},
+  );
+  const context = await browser.newContext({
+    baseURL: proxy.base,
+    // Another zone than the bar's UTC, which the page then offers to change.
+    timezoneId: 'America/New_York',
+    ignoreHTTPSErrors: true,
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: proxy.base,
+          localStorage: [
+            { name: 'dial-auth-token', value: token },
+            { name: 'dial-user', value: JSON.stringify(user) },
+          ],
+        },
+      ],
+    },
+  });
+  const violations = [];
+  const watch = (page) =>
+    page.on('console', (message) => {
+      const text = message.text();
+      // Zod tries whether it may compile its schemas and does without; only Firefox says so.
+      if (/content.security.policy/i.test(text) && !/JavaScript eval/.test(text))
+        violations.push(text);
+    });
+  const open = async () => {
+    const page = await context.newPage();
+    watch(page);
+    await page.goto('/settings/bar');
+    return page;
+  };
+  const HERE = 'America/New_York';
+  // The first row is the bar's zone, and the device's own is below it.
+  const shows = (page, zone) =>
+    page
+      .locator('section', { hasText: /^Time zone/ })
+      .locator('p')
+      .first()
+      .filter({ hasText: new RegExp(`^${zone}$`) })
+      .waitFor();
+  const useHere = async (page) => {
+    await page.getByRole('button', { name: `Use ${HERE}` }).click();
+    await shows(page, HERE);
+  };
+  const syncStatus = (page) => page.locator('[data-sync-indicator]').getByRole('status');
+  const says = (page, text) => syncStatus(page).getByText(text, { exact: true }).waitFor();
+  const synced = (page) =>
+    until('nothing is left to send', async () => (await syncStatus(page).count()) === 0);
+  let page;
+  try {
+    page = await open();
+    await shows(page, 'UTC');
+    // It is in charge of the page only once its cache is complete.
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await until('the service worker controls the page', () =>
+      page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+    );
+    await useHere(page);
+    await until('a write reaches the server', async () => (await onServer()) === HERE);
+    await synced(page);
+    await moveElsewhere('Asia/Tokyo');
+    await shows(page, 'Asia/Tokyo');
+    const files = await page.evaluate(async () => {
+      const found = [];
+      for await (const name of (await navigator.storage.getDirectory()).keys()) found.push(name);
+      return found;
+    });
+    assert.ok(files.includes(`dial-${user.id}.sqlite`), `a device database: ${files}`);
+    // Streamed rows are shown before they are stored.
+    await page.waitForTimeout(3000);
+
+    // The server goes away: the app opens from its cache, with its rows, and takes changes.
+    proxy.connection = 'down';
+    await page.reload();
+    await shows(page, 'Asia/Tokyo');
+    await useHere(page);
+    await says(page, 'Offline · 1 unsaved');
+    // As a closed and reopened app, not only a reloaded page.
+    await page.close();
+    page = await open();
+    await shows(page, HERE);
+    await says(page, 'Offline · 1 unsaved');
+
+    // It comes back, and loses the answer to the write, which is sent again.
+    proxy.lose = 'PATCH';
+    proxy.connection = 'up';
+    await until('the queue reaches the server', async () => (await onServer()) === HERE);
+    await synced(page);
+    assert.equal(proxy.lost, 1);
+    await shows(page, HERE);
+
+    // A new build: the page stays on the old one until asked, then keeps what is queued.
+    await moveElsewhere('Asia/Seoul');
+    await shows(page, 'Asia/Seoul');
+    proxy.connection = 'no api';
+    proxy.newBuild = true;
+    proxy.newBuildId = '00000000-0000-4000-8000-000000000002';
+    await useHere(page);
+    await page.reload();
+    await page.getByRole('dialog', { name: 'App update available' }).waitFor();
+    assert.equal(await page.title(), 'Dial');
+    await page.evaluate(() => {
+      window.oldPage = true;
+    });
+    proxy.newBuildId = null;
+    const reloaded = page.waitForEvent('load');
+    await page.getByRole('button', { name: 'Reload to update' }).click();
+    await reloaded;
+    await shows(page, HERE);
+    assert.equal(await page.title(), 'New Dial');
+    assert.equal(await page.evaluate(() => window.oldPage), undefined);
+    assert.equal(await onServer(), 'Asia/Seoul');
+    proxy.connection = 'up';
+    await until('a write made before the update', async () => (await onServer()) === HERE);
+    await synced(page);
+
+    // A server this build cannot speak to: nothing is sent, shown as such and lost.
+    await moveElsewhere('Asia/Tokyo');
+    await shows(page, 'Asia/Tokyo');
+    await page.waitForTimeout(3000);
+    proxy.protocol = { min: API_PROTOCOL_VERSION + 1, max: API_PROTOCOL_VERSION + 1 };
+    await page.reload();
+    // The prompt says so first, and hides the page from assistive technology until put off.
+    const keepWorkingOffline = async () => {
+      const required = page.getByRole('dialog', { name: 'Update required to sync' });
+      await required.getByRole('button', { name: 'Keep working offline' }).click();
+      await required.waitFor({ state: 'detached' });
+    };
+    await keepWorkingOffline();
+    await says(page, 'Update the app to sync');
+    await useHere(page);
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await keepWorkingOffline();
+    await shows(page, HERE);
+    await says(page, 'Update the app to sync · 1 unsaved');
+    assert.equal(await onServer(), 'Asia/Tokyo');
+    proxy.protocol = null;
+    await page.reload();
+    await until(
+      'a write made before the server was updated',
+      async () => (await onServer()) === HERE,
+    );
+    await synced(page);
+    assert.deepEqual(violations, []);
+    console.log(
+      `PASS: offline start, writes and updates in ${browserType.name()} ${browser.version()}.`,
+    );
+  } catch (error) {
+    if (page && !page.isClosed()) console.error(await page.locator('body').innerText());
+    console.error(violations);
+    throw error;
+  } finally {
+    await browser.close();
+    proxy.stop();
+  }
+}
+
+export async function checkOffline(server) {
+  await check(chromium, server);
+  if (process.env.E2E_FIREFOX === '1') await check(firefox, server);
+}

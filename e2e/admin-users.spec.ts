@@ -173,8 +173,8 @@ test('a pasted invite link signs up, and a broken or revoked one is refused', as
 test('regular accounts cannot open the user directory', async ({ page }) => {
   const { headers } = await signUp(page);
   await page.goto('/settings/admin/users');
-  await expect(page).toHaveURL(/\/settings\/appearance$/, { timeout: APP_LOAD_TIMEOUT });
-  await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings\/bar$/, { timeout: APP_LOAD_TIMEOUT });
+  await expect(page.getByRole('region', { name: 'Time zone' })).toBeVisible();
   // Neither the list beside a page nor a phone's picker offers it.
   const picker = page.getByRole('button', { name: /^Settings page/ });
   if (await picker.isVisible()) await picker.click();

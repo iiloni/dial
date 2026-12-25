@@ -15,7 +15,7 @@ type SheetProps = {
 };
 
 export const SHEET_TITLE =
-  'min-w-0 flex-1 text-balance font-display font-semibold text-xl leading-tight tracking-[-0.01em] outline-none';
+  'wrap-break-word min-w-0 flex-1 text-balance font-display font-semibold text-xl leading-tight tracking-[-0.01em] outline-none';
 
 /**
  * Something short over the page: Catch's glass sheet, with a centred dialog on desktop and

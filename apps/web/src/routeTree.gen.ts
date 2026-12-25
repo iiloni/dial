@@ -19,6 +19,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsAdminRouteImport } from './routes/_app/settings/admin'
 import { Route as AppSettingsAppearanceRouteImport } from './routes/_app/settings/appearance'
+import { Route as AppSettingsBarRouteImport } from './routes/_app/settings/bar'
 import { Route as AppSettingsAdminIndexRouteImport } from './routes/_app/settings/admin/index'
 import { Route as AppSettingsAdminUsersRouteImport } from './routes/_app/settings/admin/users'
 
@@ -71,6 +72,11 @@ const AppSettingsAppearanceRoute = AppSettingsAppearanceRouteImport.update({
   path: '/appearance',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsBarRoute = AppSettingsBarRouteImport.update({
+  id: '/bar',
+  path: '/bar',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsAdminIndexRoute = AppSettingsAdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRouteWithChildren
   '/settings/admin': typeof AppSettingsAdminRouteWithChildren
   '/settings/appearance': typeof AppSettingsAppearanceRoute
+  '/settings/bar': typeof AppSettingsBarRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin/': typeof AppSettingsAdminIndexRoute
@@ -102,6 +109,7 @@ export interface FileRoutesByTo {
   '/insights': typeof AppInsightsRoute
   '/': typeof AppIndexRoute
   '/settings/appearance': typeof AppSettingsAppearanceRoute
+  '/settings/bar': typeof AppSettingsBarRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin': typeof AppSettingsAdminIndexRoute
@@ -117,6 +125,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/settings/admin': typeof AppSettingsAdminRouteWithChildren
   '/_app/settings/appearance': typeof AppSettingsAppearanceRoute
+  '/_app/settings/bar': typeof AppSettingsBarRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/_app/settings/admin/': typeof AppSettingsAdminIndexRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/settings/admin'
     | '/settings/appearance'
+    | '/settings/bar'
     | '/settings/'
     | '/settings/admin/users'
     | '/settings/admin/'
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/insights'
     | '/'
     | '/settings/appearance'
+    | '/settings/bar'
     | '/settings'
     | '/settings/admin/users'
     | '/settings/admin'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/settings/admin'
     | '/_app/settings/appearance'
+    | '/_app/settings/bar'
     | '/_app/settings/'
     | '/_app/settings/admin/users'
     | '/_app/settings/admin/'
@@ -239,6 +251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsAppearanceRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/bar': {
+      id: '/_app/settings/bar'
+      path: '/bar'
+      fullPath: '/settings/bar'
+      preLoaderRoute: typeof AppSettingsBarRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/admin/': {
       id: '/_app/settings/admin/'
       path: '/'
@@ -272,12 +291,14 @@ const AppSettingsAdminRouteWithChildren =
 interface AppSettingsRouteChildren {
   AppSettingsAdminRoute: typeof AppSettingsAdminRouteWithChildren
   AppSettingsAppearanceRoute: typeof AppSettingsAppearanceRoute
+  AppSettingsBarRoute: typeof AppSettingsBarRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAdminRoute: AppSettingsAdminRouteWithChildren,
   AppSettingsAppearanceRoute: AppSettingsAppearanceRoute,
+  AppSettingsBarRoute: AppSettingsBarRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
 

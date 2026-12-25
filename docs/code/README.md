@@ -10,6 +10,7 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 | [brew-timer.md](brew-timer.md) | The brew timer, its cues and sounds, and the wake lock |
 | [accounts.md](accounts.md) | Accounts, invites, user administration, the hidden bar and user settings |
 | [engine.md](engine.md) | The calculations in `packages/shared/src/engine` |
+| [sync.md](sync.md) | Synced rows, offline writes, the protocol gate and the installable app |
 | [../ci.md](../ci.md) | The CI jobs, the merge gate and the scripts behind them |
 | [../branding.md](../branding.md) | Artwork, colors and type |
 

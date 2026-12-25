@@ -27,6 +27,18 @@ describe('api', () => {
     expect((await request('/api/nothing')).status).toBe(404);
   });
 
+  it('marks its answers, a refusal too, so that a device can tell them from a proxy’s', async () => {
+    for (const [method, path, status] of [
+      ['GET', 'health', 200],
+      ['PATCH', 'bar', 401],
+      ['GET', 'nothing', 404],
+    ] as const) {
+      const res = await request(`/api/${path}`, { method });
+      expect(res.status, path).toBe(status);
+      expect(res.headers.get(API_PROTOCOL_HEADER), path).toBe(String(API_PROTOCOL_VERSION));
+    }
+  });
+
   it('rejects requests without a session', async () => {
     for (const [method, path] of [
       ['GET', 'admin/users'],
@@ -60,7 +72,16 @@ describe('api', () => {
     }
     const answer = await app.request('/api/health', { headers: { Origin: 'https://localhost' } });
     const exposed = answer.headers.get('access-control-expose-headers');
-    for (const name of ['set-auth-token', 'X-Retry-After']) expect(exposed).toContain(name);
+    // The client cannot follow a shape's log without the headers that say where it is.
+    const electric = ['handle', 'offset', 'schema', 'cursor', 'up-to-date'];
+    for (const name of [
+      'set-auth-token',
+      'X-Retry-After',
+      API_PROTOCOL_HEADER,
+      ...electric.map((header) => `electric-${header}`),
+    ]) {
+      expect(exposed).toContain(name);
+    }
     const refused = await preflight('https://elsewhere.example');
     expect(refused.headers.get('access-control-allow-origin')).toBeNull();
   });

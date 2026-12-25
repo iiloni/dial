@@ -9,6 +9,7 @@ import { onAccountNumberChange, pageAccountGone, routerRewrite } from './lib/aut
 import { keepScrollAcrossDetails } from './lib/detailView';
 import { loadPage } from './lib/pageLoad';
 import { pageViewTransition } from './lib/pageTransition';
+import { initializeWebUpdates } from './lib/webUpdates';
 import { routeTree } from './routeTree.gen';
 import './styles.css';
 
@@ -31,6 +32,8 @@ declare module '@tanstack/react-router' {
     router: typeof router;
   }
 }
+
+initializeWebUpdates();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');

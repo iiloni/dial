@@ -339,13 +339,19 @@ describe('several accounts on one device', () => {
     expect(JSON.parse(localStorage.getItem('dial-user') ?? '')).toEqual(user);
   });
 
-  it('signs in again once the server has ended the session, leaving the other account', async () => {
+  it('stays on the page of a session the server has ended, until its user signs in again', async () => {
     await signInBoth();
     // Going to sign in, which jsdom cannot do.
     const navigation = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(auth.hasSessionEnded()).toBe(false);
     respond('get-session', null, null, 'an-older-token');
-    expect(auth.getAccounts()).toHaveLength(2);
+    expect(auth.hasSessionEnded()).toBe(false);
     respond('get-session', null, null);
+    expect(auth.hasSessionEnded()).toBe(true);
+    expect(navigation).not.toHaveBeenCalled();
+    expect(auth.getAccounts()).toHaveLength(2);
+    expect(auth.getSignedInUser()).toEqual(other);
+    auth.endExpiredSession();
     expect(auth.getAccounts()).toEqual([{ user, token: 'first-token' }]);
     expect(auth.takeExpiredUser()).toBe(other.id);
     navigation.mockRestore();
@@ -359,6 +365,7 @@ describe('several accounts on one device', () => {
     respond('get-session', null, null);
     // Not even what is there: landing after that tab forgets the account, it would bring it back.
     expect(setItem).not.toHaveBeenCalled();
+    expect(auth.hasSessionEnded()).toBe(false);
     expect(auth.getAccounts()).toEqual([
       { user, token: 'first-token' },
       { user: other, token: 'second-token' },
@@ -382,6 +389,47 @@ describe('several accounts on one device', () => {
     localStorage.clear();
     respond('get-session', null, { user });
     expect(auth.getAccounts()).toEqual([]);
+  });
+
+  describe('isSigningOut', () => {
+    const tell = (newValue: string | null) =>
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: auth.removedKey(other.id), newValue }),
+      );
+    beforeEach(async () => {
+      signIn('first-token');
+      await load();
+      signIn('second-token', other);
+      await load();
+    });
+
+    it('is so from the mark of a sign-out until that is dropped', () => {
+      expect(auth.isSigningOut()).toBe(false);
+      localStorage.setItem(auth.removedKey(user.id), 'true');
+      expect(auth.isSigningOut()).toBe(false);
+      localStorage.setItem(auth.removedKey(other.id), 'true');
+      tell('true');
+      expect(auth.isSigningOut()).toBe(true);
+      // Cut short: the account is still here.
+      localStorage.removeItem(auth.removedKey(other.id));
+      tell(null);
+      expect(auth.isSigningOut()).toBe(false);
+    });
+
+    it('is still so once the other tab is done and has cleared its mark', () => {
+      localStorage.setItem(auth.removedKey(other.id), 'true');
+      tell('true');
+      auth.forgetAccount(other.id);
+      localStorage.removeItem(auth.removedKey(other.id));
+      expect(auth.isSigningOut()).toBe(true);
+      tell(null);
+      expect(auth.isSigningOut()).toBe(true);
+    });
+
+    it('is not so for a session that only ended, whose data stays', () => {
+      auth.forgetAccount(other.id);
+      expect(auth.isSigningOut()).toBe(false);
+    });
   });
 
   it('drops an account that an older build signed out', async () => {

@@ -1,6 +1,6 @@
 import { DUO, DUO_BETWEEN, FOLD, PAGE_SIZES, type PageSize } from './devices';
 import { expect, type Locator, type Page, test } from './fixtures';
-import { APP_LOAD_TIMEOUT, settled, signUp } from './helpers';
+import { APP_LOAD_TIMEOUT, disconnect, expectBarOf, settled, signUp, signUpAtBar } from './helpers';
 
 // Of a bag no bar has: its view says so, and is a view like any other.
 const BAG = '0199f2aa-0000-7000-8000-000000000001';
@@ -60,11 +60,11 @@ test('the main pages, their tabs and Back', async ({ page }) => {
 
   // Settings adds one step to history, however many of its pages are opened.
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await expect(page).toHaveURL(/\/settings\/bar$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/cellar\?view=gear$/);
   await page.goForward();
-  await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Time zone' })).toBeVisible();
 });
 
 test('a phone swipes between the main pages', async ({ page, browserName }) => {
@@ -357,6 +357,38 @@ for (const [path, targets] of [
         expect(await sidewaysScroll(page)).toBe(0);
       });
   });
+
+test('the sync indicator is in reach at every size, beside the title', async ({
+  page,
+  context,
+}) => {
+  test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
+  // Its rows, so that no answer still on its way says that all is well after all.
+  await expectBarOf(page, await signUpAtBar(page));
+  await disconnect(context);
+  // Text on every page, and as long as the words get.
+  await page.evaluate(async () => {
+    const { updateSyncStatus } = await import(/* @vite-ignore */ '/src/lib/syncStatus.ts');
+    updateSyncStatus({ incompatibility: 'server-too-old', pending: 12 });
+  });
+  const indicator = page.getByRole('button', { name: /^Update the server to sync/ });
+  for (const [name, size] of Object.entries(PAGE_SIZES))
+    await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      for (const target of [indicator, ...inHeader(page)]) await expectReachable(page, target);
+      const { x, y, height } = await settled(indicator);
+      const heading = await settled(page.getByRole('heading', { level: 1 }));
+      const sameRow = heading.y < y + height;
+      if (sameRow) expect(heading.x + heading.width).toBeLessThanOrEqual(x);
+      expect(await sidewaysScroll(page)).toBe(0);
+      await indicator.click();
+      const more = page.getByRole('dialog', { name: 'Update the server to sync' });
+      await expect(more).toBeInViewport({ ratio: 0.99 });
+      await page.keyboard.press('Escape');
+      await expect(more).toHaveCount(0);
+    });
+});
 
 const sidewaysScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -16,6 +16,7 @@ import { BrandLockup } from '@/components/BrandLockup/BrandLockup';
 import { Hint } from '@/components/Hint/Hint';
 import { PageColumnLayer } from '@/components/PageColumnLayer/PageColumnLayer';
 import { usePageTopBlur } from '@/components/PageTopBlur/PageTopBlur';
+import { SyncIndicator } from '@/components/SyncIndicator/SyncIndicator';
 import { useLayoutMode } from '@/lib/layout';
 import { springs } from '@/lib/motion';
 import { usePageSurface } from '@/lib/pageSurface';
@@ -168,7 +169,7 @@ export function PageHeader({ title }: { title: string }) {
                   'absolute flex h-full items-center rounded-[var(--dock-radius)]',
                   // In the row it leaves the toolbar its place, at any font size.
                   collapsed
-                    ? 'max-w-[calc(100%-var(--header-tools)-1.75rem)]'
+                    ? 'max-w-[calc(100%-var(--header-tools)-1.75rem)] @min-[40rem]:max-w-[calc(100%-var(--header-tools-worded)-1.75rem)]'
                     : 'max-w-[calc(100%-1.5rem)]',
                 )}
                 initial={false}
@@ -226,8 +227,9 @@ export function PageHeader({ title }: { title: string }) {
 }
 
 /**
- * What every page offers in the header's top right corner: Settings and the account. Flat on the
- * page at rest, they gain glass with the title's pill.
+ * What every page offers in the header's top right corner: Settings and the account, after what
+ * keeps changes from the server, if anything does. Flat on the page at rest, they gain glass with
+ * the title's pill.
  */
 function HeaderToolbar({ glass }: { glass: boolean }) {
   const inSettings = useRouterState({
@@ -242,10 +244,7 @@ function HeaderToolbar({ glass }: { glass: boolean }) {
         animate={{ opacity: glass ? 1 : 0 }}
         transition={slide}
       />
-      {/*
-        The sync indicator goes here, before Settings, in a `relative` box over the glass. It widens
-        the toolbar, so raise `--header-tools` (styles.css) with it.
-      */}
+      <SyncIndicator />
       <Hint label="Settings" side="bottom">
         <Link
           to={DEFAULT_SETTINGS_PATH}

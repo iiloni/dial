@@ -4,7 +4,11 @@ import {
   type CompatibilityIssue,
   protocolCompatibility,
   protocolErrorSchema,
+  protocolRangeSchema,
 } from '@dial/shared';
+import { getAuthToken } from './auth';
+import { getServerUrl } from './serverUrl';
+import { getSyncStatus, subscribeToSyncStatus, updateSyncStatus } from './syncStatus';
 
 export class CompatibilityError extends Error {
   constructor(readonly issue: CompatibilityIssue) {
@@ -16,22 +20,208 @@ export class CompatibilityError extends Error {
   }
 }
 
-/** `fetch` for the API's data requests, which the server answers only to a protocol it speaks. */
+let checkedUntil = 0;
+let checking: Promise<void> | null = null;
+
+/** The bootstrap endpoint is stable and public, including when data requests are blocked. */
+export function checkCompatibility(force = false): Promise<void> {
+  if (!force && Date.now() < checkedUntil) return Promise.resolve();
+  checking ??= (async () => {
+    const response = await fetch(`${getServerUrl()}/api/compatibility`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+    // Every Dial server has this route. Without it, this is a proxy whose server is restarting, or
+    // something else. Nothing is sent, and it is asked again.
+    if (!response.ok) throw new Error('Could not check API compatibility');
+    const range = protocolRangeSchema.safeParse(await response.json());
+    // A malformed bootstrap response is retryable, never a Zod write-validation failure.
+    if (!range.success) throw new Error('Could not verify API compatibility');
+    updateSyncStatus({
+      incompatibility: protocolCompatibility(API_PROTOCOL_VERSION, range.data),
+    });
+    checkedUntil = Date.now() + 60_000;
+  })().finally(() => {
+    checking = null;
+  });
+  return checking;
+}
+
+export async function ensureCompatible() {
+  await checkCompatibility();
+  const { incompatibility } = getSyncStatus();
+  if (incompatibility) throw new CompatibilityError(incompatibility);
+}
+
+/** Also handles a server upgrade between the bootstrap check and an actual request. */
+export async function observeProtocolResponse(response: Response) {
+  if (response.status !== 426) return;
+  const error = protocolErrorSchema.safeParse(await response.clone().json());
+  if (!error.success) throw new Error('Could not verify API compatibility');
+  const issue = protocolCompatibility(API_PROTOCOL_VERSION, error.data.protocol);
+  if (!issue) throw new Error('The server rejected a supported API protocol');
+  updateSyncStatus({ incompatibility: issue });
+  checkedUntil = Date.now() + 60_000;
+  throw new CompatibilityError(issue);
+}
+
+/** The token the server last turned down. */
+let refusedToken: string | null = null;
+
+/**
+ * Says the session has ended, unless the request went with a token this device has since
+ * replaced, as a password change does, or with none: its 401 is about that old session.
+ */
+function noteRefusal(headers: Headers) {
+  const sent = headers.get('authorization');
+  const token = getAuthToken();
+  if (token !== null && sent !== `Bearer ${token}`) return;
+  refusedToken = token;
+  updateSyncStatus({ signedOut: true });
+}
+
+/**
+ * Carries on once another tab has signed this account in again or changed its password. The
+ * server can turn the old token down here before that tab has stored the new one.
+ */
+function noticeNewToken() {
+  const token = getAuthToken();
+  if (getSyncStatus().signedOut && token && token !== refusedToken)
+    updateSyncStatus({ signedOut: false });
+}
+window.addEventListener('storage', noticeNewToken);
+// A page kept in the back/forward cache hears of nothing meanwhile.
+window.addEventListener('pageshow', noticeNewToken);
+
+function headersOf(input: Parameters<typeof fetch>[0], init?: RequestInit) {
+  const headers = new Headers(input instanceof Request ? input.headers : undefined);
+  new Headers(init?.headers).forEach((value, key) => {
+    headers.set(key, value);
+  });
+  return headers;
+}
+
 export const compatibleFetch: typeof fetch = async (input, init) => {
-  const headers = new Headers(init?.headers);
+  await ensureCompatible();
+  const headers = headersOf(input, init);
   headers.set(API_PROTOCOL_HEADER, String(API_PROTOCOL_VERSION));
   const response = await fetch(input, { ...init, headers });
-  if (response.status === 426) {
-    const error = protocolErrorSchema.safeParse(
-      await response
-        .clone()
-        .json()
-        .catch(() => null),
-    );
-    const issue = error.success
-      ? protocolCompatibility(API_PROTOCOL_VERSION, error.data.protocol)
-      : null;
-    if (issue) throw new CompatibilityError(issue);
-  }
+  if (response.status === 401) noteRefusal(headers);
+  await observeProtocolResponse(response);
   return response;
+};
+
+/**
+ * Each attempt carries the token this device holds when it is sent: Electric works its headers
+ * out once per call, and a retry with a replaced token would only be refused again. Never the
+ * browser's cookie: that is whichever account signed in last, whose rows would end up in this
+ * account's copy.
+ */
+function asThisAccount(input: Parameters<typeof fetch>[0], init?: RequestInit): RequestInit {
+  const headers = headersOf(input, init);
+  const token = getAuthToken();
+  if (token && headers.has('authorization')) headers.set('authorization', `Bearer ${token}`);
+  return { ...init, headers, credentials: 'omit' };
+}
+
+function pause(ms: number, signal?: AbortSignal | null) {
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
+function waitForSync(ready: () => boolean, signal?: AbortSignal | null) {
+  return new Promise<void>((resolve, reject) => {
+    const finish = () => {
+      unsubscribe();
+      signal?.removeEventListener('abort', finish);
+      if (signal?.aborted) reject(signal.reason);
+      else resolve();
+    };
+    const unsubscribe = subscribeToSyncStatus(() => {
+      if (ready()) finish();
+    });
+    signal?.addEventListener('abort', finish, { once: true });
+    if (ready() || signal?.aborted) finish();
+  });
+}
+
+let isAway = false;
+const backListeners = new Set<() => void>();
+
+/** Calls `listener` each time a shape is answered again after the server had not given one. */
+export function onServerBack(listener: () => void) {
+  backListeners.add(listener);
+  return () => void backListeners.delete(listener);
+}
+
+/** What Electric's client handles without giving up: a new log (409), and what it tries again. */
+const recoverable = (status: number) => status === 409 || status === 429 || status >= 500;
+
+/**
+ * The whole answer, once it is clear that Electric gave it and that all of it arrived. Electric's
+ * client ends the stream for good over another 4xx, an answer without its headers or one cut off
+ * halfway, and a proxy, a captive portal or a lost connection gives those. It tries again after
+ * an error.
+ */
+async function shapeAnswer(response: Response) {
+  if (!response.ok) {
+    if (response.status >= 500) isAway = true;
+    if (recoverable(response.status)) return response;
+    throw new Error(`A shape was answered with ${response.status}`);
+  }
+  if (!response.headers.has('electric-handle')) throw new Error('Not an answer from Electric');
+  const body = await response.text();
+  // The server answers again. A write still waiting says so itself once it has tried, and an
+  // event says when the device has a connection.
+  if (navigator.onLine && getSyncStatus().pending === 0) updateSyncStatus({ offline: false });
+  if (isAway) {
+    isAway = false;
+    for (const listener of backListeners) listener();
+  }
+  return new Response(body || null, response);
+}
+
+/** Keep Electric's stream alive but idle; its default handling terminates on a 426. */
+export const compatibleShapeFetch: typeof fetch = async (input, init) => {
+  const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+  for (;;) {
+    signal?.throwIfAborted();
+    await waitForSync(() => !getSyncStatus().signedOut, signal);
+    try {
+      // Never from the HTTP cache, whatever headers a server or proxy sent: a cached snapshot
+      // counts as caught up and shows old rows as current (see `routes/shapes.ts`).
+      const response = await compatibleFetch(input, {
+        ...asThisAccount(input, init),
+        cache: 'no-store',
+      });
+      // Electric makes a 401 terminal. Keep its local collection alive until reauthentication:
+      // a refused current token waits for sign-in above, and a token replaced meanwhile is
+      // retried with the new one after a breath.
+      if (response.status === 401) {
+        await pause(1000, signal);
+        continue;
+      }
+      return await shapeAnswer(response);
+    } catch (error) {
+      if (!(error instanceof CompatibilityError)) {
+        // The server could not be reached, or something else answered for it. Writes cannot say
+        // so while the one ahead of them waits for this stream to bring it back (`pushWrites`).
+        if (!signal?.aborted) {
+          isAway = true;
+          updateSyncStatus({ offline: true });
+        }
+        throw error;
+      }
+      await waitForSync(() => !getSyncStatus().incompatibility, signal);
+    }
+  }
 };
