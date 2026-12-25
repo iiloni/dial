@@ -142,6 +142,23 @@ export async function signOutAccount(
   await expect(confirm).toBeHidden({ timeout: APP_LOAD_TIMEOUT });
 }
 
+/** Opens a page of Settings from the header, by the list beside it or a phone's dock. */
+export async function openSettings(page: Page, name: string) {
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const link = page
+    .getByRole('navigation', { name: 'Settings pages' })
+    .getByRole('link', { name, exact: true });
+  const picker = page.getByRole('button', { name: /^Settings page/ });
+  await expect(link.or(picker)).toBeVisible();
+  if (await picker.isVisible()) {
+    await picker.click();
+    await page
+      .getByRole('navigation', { name: 'Settings pages' })
+      .getByRole('button', { name, exact: true })
+      .click();
+  } else await link.click();
+}
+
 /** Waits for an element to stop moving. */
 export async function settled(target: Locator) {
   let last = '';

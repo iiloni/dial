@@ -107,7 +107,9 @@ function LoginPage() {
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 pt-[calc(var(--safe-top)+1rem)] pb-[calc(max(var(--safe-bottom),var(--keyboard))+1rem)]">
-      <BrandLockup />
+      <h1>
+        <BrandLockup iconSize={48} />
+      </h1>
       <form key={invite} onSubmit={submit} className="flex w-full max-w-sm flex-col gap-3">
         {invite && mode === 'sign-up' && (
           <p role="status" className="text-center text-muted-foreground text-sm">

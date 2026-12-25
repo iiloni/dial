@@ -7,19 +7,69 @@ import { ScrollBox } from '@/components/ui/scroll-area';
 import { useDesktop } from '@/lib/media';
 import { springs } from '@/lib/motion';
 
-/** Catch's glass sheet, with a centred dialog on desktop and dragging confined to the grip. */
-export function BottomSheet({
-  open,
-  onOpenChange,
-  title,
-  children,
-  initialFocusRef,
-}: {
+type SheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
   children: ReactNode;
+};
+
+export const SHEET_TITLE =
+  'min-w-0 flex-1 text-balance font-display font-semibold text-xl leading-tight tracking-[-0.01em] outline-none';
+
+/**
+ * Something short over the page: Catch's glass sheet, with a centred dialog on desktop and
+ * dragging confined to the grip. What scrolls is the content, between a title and a `footer` that
+ * stay: put the buttons that finish the sheet there, so a short screen keeps them in reach.
+ */
+export function BottomSheet({
+  title,
+  footer,
+  initialFocusRef,
+  children,
+  ...sheet
+}: SheetProps & {
+  title: string;
+  footer?: ReactNode;
   initialFocusRef?: RefObject<HTMLElement | null>;
+}) {
+  return (
+    <SheetFrame {...sheet} initialFocusRef={initialFocusRef}>
+      <div className="flex shrink-0 items-center justify-between gap-1 pt-3 pr-3 pb-3 pl-5">
+        <Dialog.Title className={SHEET_TITLE}>{title}</Dialog.Title>
+        <Dialog.Close asChild>
+          <IconButton label="Close">
+            <X />
+          </IconButton>
+        </Dialog.Close>
+      </div>
+      <ScrollBox className="[--scrollbar-inset:0.25rem]" viewportClassName="px-5">
+        {children}
+      </ScrollBox>
+      {footer && <div className="shrink-0 px-5 pt-3">{footer}</div>}
+    </SheetFrame>
+  );
+}
+
+/**
+ * The sheet alone, for content that brings its own title and Close, as an open bag's view does
+ * (`DetailView`). Everything else wants `BottomSheet`.
+ */
+export function SheetFrame({
+  open,
+  onOpenChange,
+  children,
+  initialFocusRef,
+  labelledBy,
+  returnFocus,
+  onClosed,
+}: SheetProps & {
+  initialFocusRef?: RefObject<HTMLElement | null>;
+  /** The element that names the sheet, where that is not a `Dialog.Title`. */
+  labelledBy?: string;
+  /** Moves the focus as the sheet closes, instead of back to what had it. */
+  returnFocus?: () => void;
+  /** Once it has slid away. */
+  onClosed?: () => void;
 }) {
   const opener = useRef<HTMLElement | null>(null);
   const controls = useDragControls();
@@ -27,7 +77,8 @@ export function BottomSheet({
   const reduced = useReducedMotion();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <AnimatePresence>
+      {/* A sheet that is there from the start, after a reload or a fold, does not slide in. */}
+      <AnimatePresence initial={false} onExitComplete={onClosed}>
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
@@ -42,6 +93,15 @@ export function BottomSheet({
             <Dialog.Content
               asChild
               forceMount
+              aria-describedby={undefined}
+              {...(labelledBy && { 'aria-labelledby': labelledBy })}
+              onInteractOutside={(event) => {
+                // An open view is rendered from outside the sheet (`DetailHost`), so Radix takes
+                // what happens in it for something beside the sheet.
+                const { target } = event.detail.originalEvent;
+                if (event.currentTarget instanceof Node && target instanceof Node)
+                  if (event.currentTarget.contains(target)) event.preventDefault();
+              }}
               onOpenAutoFocus={(event) => {
                 const active = document.activeElement;
                 opener.current =
@@ -57,11 +117,13 @@ export function BottomSheet({
               }}
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                if (opener.current?.isConnected) opener.current.focus();
+                if (returnFocus) returnFocus();
+                else if (opener.current?.isConnected) opener.current.focus();
               }}
             >
               <motion.div
-                className="glass-thick fixed inset-x-3 bottom-(--sheet-bottom) z-50 mx-auto flex max-h-[min(85dvh,calc(100dvh-var(--safe-top)-var(--sheet-bottom)-1rem))] [--sheet-bottom:max(var(--safe-bottom),calc(var(--keyboard)+0.75rem))] max-w-md flex-col rounded-[28px] pb-4 outline-none md:top-1/2 md:bottom-auto md:-translate-y-1/2"
+                data-sheet=""
+                className="glass-thick fixed right-[max(0.75rem,var(--safe-right))] bottom-(--sheet-bottom) left-[max(0.75rem,var(--safe-left))] z-50 mx-auto flex max-h-[min(85dvh,var(--sheet-room))] [--sheet-bottom:max(var(--safe-bottom),calc(var(--keyboard)+0.75rem))] [--sheet-room:calc(100dvh-var(--safe-top)-var(--sheet-bottom)-0.75rem)] max-w-md flex-col rounded-[28px] pb-4 outline-none short:max-h-(--sheet-room) md:top-1/2 md:bottom-auto md:-translate-y-1/2"
                 initial={{ y: reduced ? 0 : desktop ? 16 : '110%', opacity: desktop ? 0 : 1 }}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: reduced ? 0 : desktop ? 16 : '110%', opacity: desktop ? 0 : 1 }}
@@ -75,27 +137,20 @@ export function BottomSheet({
                   if (info.offset.y > 100 || info.velocity.y > 500) onOpenChange(false);
                 }}
               >
+                {labelledBy && (
+                  // Radix wants a title of its own to find.
+                  <Dialog.Title asChild>
+                    <span hidden />
+                  </Dialog.Title>
+                )}
                 <div
                   aria-hidden
-                  className="flex touch-none justify-center pt-2.5 pb-1 md:hidden"
+                  className="flex shrink-0 touch-none justify-center pt-2.5 pb-1 md:hidden"
                   onPointerDown={(event) => controls.start(event)}
                 >
                   <span className="h-1 w-9 rounded-full bg-foreground/20" />
                 </div>
-                <div className="flex items-center justify-between px-5 pt-3 pb-3">
-                  <Dialog.Title className="font-display font-semibold text-xl tracking-[-0.01em]">
-                    {title}
-                  </Dialog.Title>
-                  <Dialog.Close asChild>
-                    <IconButton label="Close">
-                      <X />
-                    </IconButton>
-                  </Dialog.Close>
-                </div>
-                <Dialog.Description className="sr-only">{title}</Dialog.Description>
-                <ScrollBox className="[--scrollbar-inset:0.25rem]" viewportClassName="px-5">
-                  {children}
-                </ScrollBox>
+                {children}
               </motion.div>
             </Dialog.Content>
           </Dialog.Portal>

@@ -33,7 +33,8 @@ its token. `lib/accounts.ts` builds switching and signing out on it, across tabs
 says where a signed-out visitor goes, and `lib/admin.ts` has the calls of the admin's pages.
 
 - `routes/login.tsx` signs in, signs up, opens invite links and adds an account.
-- `routes/_app.tsx` lets only a signed-in user in. `_app/index.tsx` is a placeholder until the app has its shell.
-- `routes/_app/settings/admin.tsx` lets only an admin in; `admin/users.tsx` holds `UserManagement` and `UserInvites`.
+- `routes/_app.tsx` lets only a signed-in user in, and shows [the app shell](app-shell.md).
+- `routes/_app/settings/admin.tsx` lets only an admin in; `admin/users.tsx` holds `UserManagement` and `UserInvites`. `lib/settings.ts` lists
+  them for admins only.
 - `components/AccountSwitcher` is the avatar button, its list and the sign-out question.
 - `lib/compatibility.ts` sends the protocol with every request and stops at a 426.

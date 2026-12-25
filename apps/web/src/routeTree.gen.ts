@@ -12,7 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppBrewRouteImport } from './routes/_app/brew'
+import { Route as AppCellarRouteImport } from './routes/_app/cellar'
+import { Route as AppInsightsRouteImport } from './routes/_app/insights'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsAdminRouteImport } from './routes/_app/settings/admin'
+import { Route as AppSettingsAppearanceRouteImport } from './routes/_app/settings/appearance'
 import { Route as AppSettingsAdminIndexRouteImport } from './routes/_app/settings/admin/index'
 import { Route as AppSettingsAdminUsersRouteImport } from './routes/_app/settings/admin/users'
 
@@ -30,10 +36,40 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppSettingsAdminRoute = AppSettingsAdminRouteImport.update({
-  id: '/settings/admin',
-  path: '/settings/admin',
+const AppBrewRoute = AppBrewRouteImport.update({
+  id: '/brew',
+  path: '/brew',
   getParentRoute: () => AppRoute,
+} as any)
+const AppCellarRoute = AppCellarRouteImport.update({
+  id: '/cellar',
+  path: '/cellar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInsightsRoute = AppInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsAdminRoute = AppSettingsAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsAppearanceRoute = AppSettingsAppearanceRouteImport.update({
+  id: '/appearance',
+  path: '/appearance',
+  getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsAdminIndexRoute = AppSettingsAdminIndexRouteImport.update({
   id: '/',
@@ -49,13 +85,24 @@ const AppSettingsAdminUsersRoute = AppSettingsAdminUsersRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/brew': typeof AppBrewRoute
+  '/cellar': typeof AppCellarRoute
+  '/insights': typeof AppInsightsRoute
+  '/settings': typeof AppSettingsRouteWithChildren
   '/settings/admin': typeof AppSettingsAdminRouteWithChildren
+  '/settings/appearance': typeof AppSettingsAppearanceRoute
+  '/settings/': typeof AppSettingsIndexRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin/': typeof AppSettingsAdminIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/brew': typeof AppBrewRoute
+  '/cellar': typeof AppCellarRoute
+  '/insights': typeof AppInsightsRoute
   '/': typeof AppIndexRoute
+  '/settings/appearance': typeof AppSettingsAppearanceRoute
+  '/settings': typeof AppSettingsIndexRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin': typeof AppSettingsAdminIndexRoute
 }
@@ -63,8 +110,14 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/_app/brew': typeof AppBrewRoute
+  '/_app/cellar': typeof AppCellarRoute
+  '/_app/insights': typeof AppInsightsRoute
+  '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/': typeof AppIndexRoute
   '/_app/settings/admin': typeof AppSettingsAdminRouteWithChildren
+  '/_app/settings/appearance': typeof AppSettingsAppearanceRoute
+  '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/_app/settings/admin/': typeof AppSettingsAdminIndexRoute
 }
@@ -73,17 +126,38 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/brew'
+    | '/cellar'
+    | '/insights'
+    | '/settings'
     | '/settings/admin'
+    | '/settings/appearance'
+    | '/settings/'
     | '/settings/admin/users'
     | '/settings/admin/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/' | '/settings/admin/users' | '/settings/admin'
+  to:
+    | '/login'
+    | '/brew'
+    | '/cellar'
+    | '/insights'
+    | '/'
+    | '/settings/appearance'
+    | '/settings'
+    | '/settings/admin/users'
+    | '/settings/admin'
   id:
     | '__root__'
     | '/_app'
     | '/login'
+    | '/_app/brew'
+    | '/_app/cellar'
+    | '/_app/insights'
+    | '/_app/settings'
     | '/_app/'
     | '/_app/settings/admin'
+    | '/_app/settings/appearance'
+    | '/_app/settings/'
     | '/_app/settings/admin/users'
     | '/_app/settings/admin/'
   fileRoutesById: FileRoutesById
@@ -116,12 +190,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/brew': {
+      id: '/_app/brew'
+      path: '/brew'
+      fullPath: '/brew'
+      preLoaderRoute: typeof AppBrewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/cellar': {
+      id: '/_app/cellar'
+      path: '/cellar'
+      fullPath: '/cellar'
+      preLoaderRoute: typeof AppCellarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/insights': {
+      id: '/_app/insights'
+      path: '/insights'
+      fullPath: '/insights'
+      preLoaderRoute: typeof AppInsightsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings/': {
+      id: '/_app/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/admin': {
       id: '/_app/settings/admin'
-      path: '/settings/admin'
+      path: '/admin'
       fullPath: '/settings/admin'
       preLoaderRoute: typeof AppSettingsAdminRouteImport
-      parentRoute: typeof AppRoute
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/appearance': {
+      id: '/_app/settings/appearance'
+      path: '/appearance'
+      fullPath: '/settings/appearance'
+      preLoaderRoute: typeof AppSettingsAppearanceRouteImport
+      parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/admin/': {
       id: '/_app/settings/admin/'
@@ -153,14 +269,36 @@ const AppSettingsAdminRouteChildren: AppSettingsAdminRouteChildren = {
 const AppSettingsAdminRouteWithChildren =
   AppSettingsAdminRoute._addFileChildren(AppSettingsAdminRouteChildren)
 
-interface AppRouteChildren {
-  AppIndexRoute: typeof AppIndexRoute
+interface AppSettingsRouteChildren {
   AppSettingsAdminRoute: typeof AppSettingsAdminRouteWithChildren
+  AppSettingsAppearanceRoute: typeof AppSettingsAppearanceRoute
+  AppSettingsIndexRoute: typeof AppSettingsIndexRoute
+}
+
+const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsAdminRoute: AppSettingsAdminRouteWithChildren,
+  AppSettingsAppearanceRoute: AppSettingsAppearanceRoute,
+  AppSettingsIndexRoute: AppSettingsIndexRoute,
+}
+
+const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
+  AppSettingsRouteChildren,
+)
+
+interface AppRouteChildren {
+  AppBrewRoute: typeof AppBrewRoute
+  AppCellarRoute: typeof AppCellarRoute
+  AppInsightsRoute: typeof AppInsightsRoute
+  AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppBrewRoute: AppBrewRoute,
+  AppCellarRoute: AppCellarRoute,
+  AppInsightsRoute: AppInsightsRoute,
+  AppSettingsRoute: AppSettingsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
-  AppSettingsAdminRoute: AppSettingsAdminRouteWithChildren,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

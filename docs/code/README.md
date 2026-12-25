@@ -6,6 +6,7 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 
 | Map | Covers |
 | --- | --- |
+| [app-shell.md](app-shell.md) | The dock, the main pages, the header, the open view, layouts and folding |
 | [accounts.md](accounts.md) | Accounts, invites, user administration, the hidden bar and user settings |
 | [engine.md](engine.md) | The calculations in `packages/shared/src/engine` |
 | [../ci.md](../ci.md) | The CI jobs, the merge gate and the scripts behind them |

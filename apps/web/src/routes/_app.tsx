@@ -1,7 +1,7 @@
-import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
-import { SignOutAccountHost } from '@/components/AccountSwitcher/SignOutAccountHost';
+import { AppShell } from '@/components/AppShell/AppShell';
 import { arrivedBySwitching, followAccountChanges } from '@/lib/accounts';
 import { getAuthToken, getSignedInUser } from '@/lib/auth';
 
@@ -21,10 +21,5 @@ function App() {
     const user = getSignedInUser();
     if (user && arrivedBySwitching()) toast(`Switched to ${user.name || user.email}`);
   }, []);
-  return (
-    <>
-      <Outlet />
-      <SignOutAccountHost />
-    </>
-  );
+  return <AppShell />;
 }

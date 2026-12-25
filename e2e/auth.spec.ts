@@ -84,7 +84,7 @@ test('an admin whose session ended signs in again and returns to the users', asy
 test('a page opened after its session ended asks to sign in again', async ({ page }) => {
   await page.goto('/login');
   await signIn(page, { email: 'admin@example.com' }, 'adminadmin');
-  await expect(page.getByRole('link', { name: 'Users and invites' })).toBeVisible({
+  await expect(page.getByRole('button', { name: /^Account: / })).toBeVisible({
     timeout: APP_LOAD_TIMEOUT,
   });
   const token = await page.evaluate(() => localStorage.getItem('dial-auth-token'));
