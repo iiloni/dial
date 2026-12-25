@@ -6,6 +6,7 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 
 | Map | Covers |
 | --- | --- |
+| [engine.md](engine.md) | The calculations in `packages/shared/src/engine` |
 | [../ci.md](../ci.md) | The CI jobs, the merge gate and the scripts behind them |
 | [../branding.md](../branding.md) | Artwork, colors and type |
 
