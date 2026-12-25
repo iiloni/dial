@@ -20,6 +20,8 @@ import {
 } from 'react';
 import { pageSwipePosition, TAB_PATHS, type TabPath, tabPathOf } from '@/lib/dockState';
 import { haptics } from '@/lib/haptics';
+import { useLaunchScreenReady } from '@/lib/launchScreen';
+import { useLocalRowsReady } from '@/lib/localRows';
 import { springs } from '@/lib/motion';
 import { PageSurface } from '@/lib/pageSurface';
 import { swipeDestination, usePageSwipe } from '@/lib/pageSwipe';
@@ -359,6 +361,15 @@ export function MainPagePager({ swipe, children }: { swipe: boolean; children: R
   );
 }
 
+/**
+ * Lets Android's launch screen go once a page is there with the rows this device keeps. The page's
+ * own import has started every collection it reads by then.
+ */
+function LaunchScreenRelease() {
+  useLaunchScreenReady(useLocalRowsReady());
+  return null;
+}
+
 function PagerPage({
   page,
   active,
@@ -399,6 +410,7 @@ function PagerPage({
           {headerHost && (
             <Suspense fallback={null}>
               <Page />
+              <LaunchScreenRelease />
             </Suspense>
           )}
         </motion.div>

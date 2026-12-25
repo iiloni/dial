@@ -1,0 +1,123 @@
+apply plugin: 'com.android.application'
+
+def releaseVersion = providers.environmentVariable('DIAL_VERSION').getOrElse('0.0.0-dev')
+def releaseVersionCode = providers.environmentVariable('DIAL_VERSION_CODE').getOrElse('1').toInteger()
+def releaseKeystore = providers.environmentVariable('ANDROID_KEYSTORE_PATH').orNull
+
+android {
+    namespace = "org.iloni.dial"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "org.iloni.dial"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode releaseVersionCode
+        versionName releaseVersion
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Robolectric reads the merged manifest and resources.
+    testOptions { unitTests.includeAndroidResources = true }
+    flavorDimensions += 'channel'
+    productFlavors {
+        // Separate installs protect each channel's accounts, SQLite data and queued writes.
+        dev {
+            dimension 'channel'
+            applicationIdSuffix '.dev'
+            isDefault = true
+        }
+        stable {
+            dimension 'channel'
+        }
+        preview {
+            dimension 'channel'
+            applicationIdSuffix '.preview'
+        }
+    }
+    // Debug builds keep Android's debug key, so they need no secrets. Release signing comes only
+    // from the environment.
+    signingConfigs {
+        release {
+            if (releaseKeystore) {
+                storeFile file(releaseKeystore)
+                storePassword providers.environmentVariable('ANDROID_KEYSTORE_PASSWORD').orNull
+                keyAlias providers.environmentVariable('ANDROID_KEY_ALIAS').orNull
+                keyPassword providers.environmentVariable('ANDROID_KEY_PASSWORD').orNull
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation project(':capacitor-cordova-android-plugins')
+    testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.robolectric:robolectric:4.16.1"
+}
+
+// Resolve the tests' SDKs through Gradle so test workers can run offline. Keep these
+// versions in sync with Robolectric's DefaultSdkProvider when upgrading the test runner.
+def robolectricSdkDir = layout.buildDirectory.dir('robolectric-sdks')
+def stageRobolectricSdks = tasks.register('stageRobolectricSdks', Sync) {
+    // Resolve each API level separately so Gradle keeps both versions of the same module.
+    ['7.0.0_r1-robolectric-r1-i7', '16-robolectric-13921718-i7'].each { version ->
+        from configurations.detachedConfiguration(
+            dependencies.create("org.robolectric:android-all-instrumented:${version}@jar")
+        )
+    }
+    into robolectricSdkDir
+}
+
+tasks.withType(Test).configureEach {
+    // Tells each variant's tests which channel they are testing (ChannelTest).
+    def flavor = (name =~ /^test(Dev|Stable|Preview)/)
+    if (flavor.find()) systemProperty 'dial.channel', flavor.group(1).toLowerCase()
+    inputs.files(stageRobolectricSdks).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'robolectric.offline', 'true'
+    systemProperty 'robolectric.dependency.dir', robolectricSdkDir.get().asFile.absolutePath
+}
+
+apply from: 'capacitor.build.gradle'
+
+// Keep unsigned APKs from being mistaken for installable releases, including local builds.
+tasks.configureEach { task ->
+    if (task.name == 'preDevReleaseBuild') {
+        task.doFirst {
+            throw new GradleException('The dev flavor is not distributed; build stable or preview for release.')
+        }
+    }
+    if (task.name == 'preStableReleaseBuild' || task.name == 'prePreviewReleaseBuild') {
+        task.doFirst {
+            def required = ['DIAL_VERSION', 'DIAL_VERSION_CODE', 'ANDROID_KEYSTORE_PATH',
+                            'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD']
+            def missing = required.findAll { !providers.environmentVariable(it).orNull }
+            if (missing) {
+                throw new GradleException("Release builds require: ${missing.join(', ')}")
+            }
+            // Dial's own range (scripts/release.ts): 1,300,000,000 plus the Release run number.
+            if (releaseVersionCode < 1300000001 || releaseVersionCode > 1399999999) {
+                throw new GradleException('DIAL_VERSION_CODE must be between 1300000001 and 1399999999')
+            }
+        }
+    }
+}

@@ -6,6 +6,10 @@ import { brandProblems } from './check-brand.ts';
 
 const CHANNELS = ['stable', 'preview', 'dev'] as const;
 
+/** Android's screen densities, as pixels to a dp. */
+const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+const ANDROID = 'apps/web/android/app/src/main/res';
+
 /** An ICO file of PNG frames, which keep their alpha and so the tile's rounded corners. */
 function ico(frames: readonly { size: number; bytes: Buffer }[]) {
   const header = Buffer.alloc(6 + frames.length * 16);
@@ -54,6 +58,31 @@ export async function brandAssets(root: string) {
     assets.set(`${folder}/maskable-512x512.png`, await render(maskable, 512));
     // Apple cuts the corners itself, so it gets the full square.
     assets.set(`${folder}/apple-touch-icon.png`, await render(maskable, 180));
+
+    // Every flavor has every channel's, so that the app icon switcher can choose any of them.
+    const suffix = channel === 'stable' ? '' : `_${channel}`;
+    for (const [density, scale] of Object.entries(DENSITIES)) {
+      // The launch screen of Android 11 and earlier. Newer ones draw the launcher icon there.
+      assets.set(
+        `${ANDROID}/drawable-${density}/splash${suffix}.png`,
+        await render(icon, 288 * scale),
+      );
+      const mipmap = `${ANDROID}/mipmap-${density}/ic_launcher`;
+      assets.set(`${mipmap}${suffix}.png`, await render(small, 48 * scale));
+      // The package's layers have Android's safe zone in them already.
+      for (const layer of ['foreground', 'background']) {
+        assets.set(
+          `${mipmap}_${layer}${suffix}.png`,
+          await render(`${channel}/dial-adaptive-${layer}-${channel}.svg`, 108 * scale),
+        );
+      }
+    }
+  }
+  for (const [density, scale] of Object.entries(DENSITIES)) {
+    assets.set(
+      `${ANDROID}/mipmap-${density}/ic_launcher_monochrome.png`,
+      await render('shared/dial-adaptive-monochrome.svg', 108 * scale),
+    );
   }
   return assets;
 }

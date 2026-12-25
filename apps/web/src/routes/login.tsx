@@ -5,7 +5,7 @@ import {
   inviteFromText,
   TIME_ZONE_HEADER,
 } from '@dial/shared';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link, redirect } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useState } from 'react';
 import { BrandLockup } from '@/components/BrandLockup/BrandLockup';
 import { Button } from '@/components/ui/button';
@@ -19,16 +19,21 @@ import {
   takeExpiredUser,
 } from '@/lib/auth';
 import { authRedirectSearchSchema, authReturnTo } from '@/lib/authRedirect';
+import { choosesServer, getServerUrl, needsServerUrl } from '@/lib/serverUrl';
 
 export const Route = createFileRoute('/login')({
   validateSearch: authRedirectSearchSchema,
+  beforeLoad: ({ search, location }) => {
+    if (needsServerUrl()) throw redirect({ to: '/setup', search, hash: location.hash });
+  },
   component: LoginPage,
 });
 
-// Prefill the seeded admin for Vite. Production bundles strip this.
-const devCredentials = import.meta.env.DEV
-  ? { email: 'admin@example.com', password: 'adminadmin' }
-  : undefined;
+// Prefill the seeded admin for Vite and bundled worktree builds. Other bundles strip this.
+const devCredentials =
+  import.meta.env.DEV || import.meta.env.DIAL_DEV_SERVER_URL
+    ? { email: 'admin@example.com', password: 'adminadmin' }
+    : undefined;
 
 function LoginPage() {
   const { redirect: returnTo } = Route.useSearch();
@@ -177,6 +182,17 @@ function LoginPage() {
           </Button>
         )}
       </form>
+      {/* With an account signed in, the server is the one that account is on. */}
+      {!signedIn && choosesServer() && (
+        <p className="flex max-w-full flex-wrap items-center justify-center gap-x-1 text-muted-foreground text-sm">
+          <span className="break-all">{new URL(getServerUrl()).host}</span>
+          <Button asChild variant="link">
+            <Link to="/setup" search={{ redirect: returnTo }}>
+              Change server
+            </Link>
+          </Button>
+        </p>
+      )}
     </main>
   );
 }

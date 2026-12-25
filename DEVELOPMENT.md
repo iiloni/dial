@@ -69,6 +69,11 @@ Specs run in Firefox as well with `E2E_FIREFOX=1` and `--project=firefox`, after
 The full suite runs in CI before a merge, so it is not a routine local check. With
 `flock` installed, runs take turns with other worktrees and the companion apps on the machine.
 
+## The Android app
+
+`./scripts/dev.sh android` installs Dial Dev on a connected phone or emulator.
+[docs/android.md](docs/android.md) has what it needs and what to check.
+
 ## Pull requests
 
 Changes go through a draft pull request against `main`. Commits and PR titles use

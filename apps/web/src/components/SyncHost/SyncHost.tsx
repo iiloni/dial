@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { AppUpdatePrompt } from '@/components/AppUpdatePrompt/AppUpdatePrompt';
 import { WebUpdatePrompt } from '@/components/WebUpdatePrompt/WebUpdatePrompt';
 import { watchUpdates } from '@/lib/updates';
 import { watchSound } from '@/lib/userSettings';
@@ -10,5 +11,10 @@ import '@/lib/collections';
 export function SyncHost() {
   useEffect(watchUpdates, []);
   useEffect(watchSound, []);
-  return <WebUpdatePrompt />;
+  return (
+    <>
+      <WebUpdatePrompt />
+      <AppUpdatePrompt />
+    </>
+  );
 }

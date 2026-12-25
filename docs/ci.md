@@ -303,12 +303,10 @@ establishing a Dial baseline.
 
 ## Native Android build
 
-`android build` runs for native, web and full plans, and `validation` requires it to succeed. There is
-no Android project yet, only the Java files shared with the other apps, so **the job passes without
-building anything**, and says so in a notice. As soon as Gradle files are committed under
-`apps/web/android` it syncs, compiles and unit tests the dev, stable and preview debug APKs on one runner
-with JDK 21 and SDK 36. It uses no emulator, signing key or secret. The task that adds the project
-removes the exception. The E2E `android` project is Chromium with a phone viewport.
+`android build` runs for native, web and full plans, and `validation` requires it to succeed. It
+syncs, compiles and unit tests the dev, stable and preview debug APKs on one runner with JDK 21 and SDK 36.
+It uses no emulator, signing key or secret, so it never opens the app: [android.md](android.md#validate-it) says
+what to check by hand. The E2E `android` project is Chromium with a phone viewport.
 
 ## Documentation-only changes
 

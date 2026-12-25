@@ -7,7 +7,7 @@ and Catch changed it.
 
 - [How it works](#how-it-works): [down](#down), [up](#up), [taken changes](#taken-changes), [predicted
   rows](#predicted-rows), [tabs](#tabs), [accounts and sessions](#accounts-and-sessions), [the
-  protocol](#the-protocol-and-updates)
+  protocol](#the-protocol-and-updates), [the Android app](#in-the-android-app)
 - [Add a collection](#add-a-collection) and [change one](#change-a-collection)
 - [Known limits](#known-limits)
 - [Test it](#test-it)
@@ -137,6 +137,24 @@ build (`vite.config.ts`): split it.
 Requests to `/api` and `/build.json` go past the worker (`addRoutes`). To let a new build take over, Chromium stops
 the old worker, and a request that reaches it in that moment starts it again. The new one then stays `installed`, and
 the page says "The app update took too long. Try again."
+
+### In the Android app
+
+All of the above holds there. What differs is in `lib/localStore.ts`:
+
+- The rows are in a native SQLite database, `dial-<user id>`, under the same rules for saving (`orderedAdapters`). The
+  outbox is the same IndexedDB database, in the WebView.
+- The app is one page, so saves wait in line in the page instead of behind a Web Lock.
+- Connections to the databases outlive a page load. Each page first rolls back the transaction that the one before may
+  have left half done, and then closes them: closed with it, the database stays locked. A killed app leaves none, and
+  SQLite rolls its last one back.
+- A page's first native call may never be answered, a fault in Capacitor, so `index.html` spends it on one that nothing
+  waits for. Otherwise the database would be the first to ask.
+- Every statement crosses from the WebView to Android. After a start, which can stream a whole log, rows may be on
+  screen a second or two before they are saved. Killed in between, the app next shows what it had before them.
+- Android says whether there is a network (`NativeOnlineDetector`). One without the internet counts, as the server can
+  be at home.
+- A database that does not close in 5 seconds holds up no sign-out. The next page deletes it (`finishSignOuts`).
 
 ## Add a collection
 

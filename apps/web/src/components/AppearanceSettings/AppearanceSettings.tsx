@@ -1,4 +1,5 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
+import { AppIconPicker } from '@/components/AppIconPicker/AppIconPicker';
 import { SegmentedChoice } from '@/components/SegmentedChoice/SegmentedChoice';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
 import { Switch } from '@/components/ui/switch';
@@ -22,6 +23,7 @@ export function AppearanceSettings() {
       <SettingsSection title="Theme" description="Only on this device.">
         <SegmentedChoice flush legend="Theme" options={THEMES} value={theme} onChange={setTheme} />
       </SettingsSection>
+      <AppIconPicker />
       <SettingsSection title="Feedback">
         <Sound />
         {canVibrate() && <Haptics />}
