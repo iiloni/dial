@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { SignOutAccountHost } from '@/components/AccountSwitcher/SignOutAccountHost';
+import { SyncHost } from '@/components/SyncHost/SyncHost';
 import { arrivedBySwitching, followAccountChanges } from '@/lib/accounts';
 import { getAuthToken, getSignedInUser } from '@/lib/auth';
 
@@ -25,6 +26,7 @@ function App() {
     <>
       <Outlet />
       <SignOutAccountHost />
+      <SyncHost />
     </>
   );
 }

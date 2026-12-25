@@ -1,0 +1,693 @@
+import type { TxidResponse } from '@dial/shared';
+import {
+  BroadcastChannelLeader,
+  NonRetriableError,
+  type OfflineTransaction,
+  OfflineTransactionAPI,
+  startOfflineExecutor,
+} from '@tanstack/offline-transactions';
+import { getActiveTransaction, type PendingMutation, type Transaction } from '@tanstack/react-db';
+import { toast } from 'sonner';
+import { z } from 'zod';
+import { ApiError } from './api';
+import { isSigningOut } from './auth';
+import { CompatibilityError } from './compatibility';
+import { StayError } from './leavePage';
+import { registerLocalData } from './localData';
+import { createOnlineDetector, outboxName } from './localStore';
+import { OutboxLeader } from './outboxLeader';
+import type { LogPosition } from './shapeLog';
+import {
+  database,
+  outbox,
+  type Synced,
+  shapeLogs,
+  syncedCollections,
+  user,
+} from './syncedCollection';
+import {
+  addPendingWrite,
+  getPendingWriteIds,
+  getSyncStatus,
+  settlePendingWrite,
+  updateSyncStatus,
+} from './syncStatus';
+import { streamedRow, type TakenMutation, TakenWrites } from './takenWrites';
+import { appliedChanges } from './writeRequests';
+
+// Every file in `synced/` makes a collection as it loads. Found by where they are, so that a new
+// one is added without a list to edit.
+import.meta.glob(['./synced/*.ts', '!./synced/*.test.ts'], { eager: true });
+
+/** By id, which queued writes name them by. */
+const writableCollections = Object.fromEntries(
+  [...syncedCollections].map(([id, { collection }]) => [id, collection]),
+);
+
+/** Writes the server has taken, which stay on the device until their rows are. */
+const takenWrites = new TakenWrites(
+  shapeLogs,
+  writableCollections,
+  database && outbox.taken && { store: outbox.taken, rows: database.rows },
+);
+
+/** How long to wait for Electric to stream a write back before letting it settle anyway. */
+const SYNC_WAIT_MS = 30_000;
+
+/** Writes that would be lost with the page: nothing has stored them yet. */
+const unstoredWrites = new Set<string>();
+/** Writes this tab sent without the outbox, which nothing sends again. */
+const sentDirectly = new Set<string>();
+/** Changes that failed for good. Their writes are rolled back only a little later. */
+const undone = new WeakSet<PendingMutation>();
+/** Writes whose rows were corrected while they were not in the outbox, or only on their way. */
+const correctedUnstored = new Set<string>();
+
+/** What the outbox keeps with a write. */
+interface WriteMetadata {
+  /** The rows, by `globalKey`, that the server changes by itself as part of the write. */
+  predicted: string[];
+}
+const metadataSchema = z.object({ predicted: z.array(z.string()) });
+
+type QueuedWrite = Pick<OfflineTransaction, 'id' | 'mutations' | 'metadata'>;
+
+/** One request, and the changes the server makes with it: its own first, then those predicted. */
+interface WriteRequest {
+  send: () => Promise<TxidResponse> | null;
+  mutations: PendingMutation[];
+}
+
+/**
+ * The requests of a write, in the order its changes were made. A predicted change has none: it
+ * goes with the change made before it, or with the first one.
+ */
+function requestsOf({ mutations, metadata }: QueuedWrite): WriteRequest[] {
+  const parsed = metadataSchema.safeParse(metadata);
+  const predicted = new Set(parsed.success ? parsed.data.predicted : []);
+  const requests: WriteRequest[] = [];
+  const early: PendingMutation[] = [];
+  for (const mutation of mutations) {
+    if (predicted.has(mutation.globalKey)) {
+      (requests.at(-1)?.mutations ?? early).push(mutation);
+      continue;
+    }
+    requests.push({ send: () => send(mutation), mutations: [mutation, ...early.splice(0)] });
+  }
+  return requests;
+}
+
+function send(mutation: PendingMutation) {
+  const { type, modified, original } = mutation;
+  const synced = syncedOf(mutation);
+  const { insert, update, delete: remove } = synced.requests;
+  const key = String(mutation.key);
+  if (type === 'insert' && insert) return insert(modified);
+  if (type === 'update' && update) return update(key, appliedChanges(synced, mutation));
+  if (type === 'delete' && remove) return remove(key, original);
+  throw reject('Nothing sends this change.');
+}
+
+function syncedOf({ collection }: PendingMutation): Synced {
+  const found = syncedCollections.get(collection.id);
+  if (!found) throw reject('Nothing sends this change.');
+  return found;
+}
+
+/** How far the log of each collection these change had been read before they are sent. */
+async function placesOf(mutations: readonly PendingMutation[]) {
+  const ids = [...new Set(mutations.map(({ collection }) => collection.id))];
+  return new Map<string, LogPosition | null>(
+    await Promise.all(ids.map(async (id) => [id, await takenWrites.placeOf(id)] as const)),
+  );
+}
+
+/**
+ * Sends one queued transaction to the API, then waits until Electric streams it back so the
+ * optimistic state hands over to synced rows without flicker. The outbox retries whatever
+ * this throws, except `NonRetriableError`, which drops the write and rolls it back.
+ */
+async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
+  const taken: TakenMutation[] = [];
+  /** What the server has, also when it refuses a later change of the same write. */
+  const accepted = new Set<PendingMutation>();
+  if (!executor.isOfflineEnabled) sentDirectly.add(transaction.id);
+  try {
+    // In the order they were made, also when a retry follows one that got halfway.
+    for (const request of requestsOf(transaction)) {
+      const places = await placesOf(request.mutations);
+      const answer = await request.send();
+      if (answer === null) continue;
+      for (const mutation of request.mutations) {
+        accepted.add(mutation);
+        if (answer.txid === null) continue;
+        taken.push({
+          mutation: { ...mutation, changes: appliedChanges(syncedOf(mutation), mutation) },
+          txid: answer.txid,
+          sentAt: places.get(mutation.collection.id) ?? null,
+        });
+      }
+    }
+  } catch (error) {
+    const classified = classifyWriteError(error);
+    const refused = classified instanceof NonRetriableError;
+    const left = transaction.mutations.filter((mutation) => !accepted.has(mutation));
+    await splitTaken(transaction, taken);
+    // Before it leaves the outbox: a page that closes in between finds both, and sends it again.
+    if (refused || sentDirectly.has(transaction.id)) await undo(left);
+    if (refused) settlePendingWrite(transaction.id);
+    throw classified;
+  }
+  updateSyncStatus({ offline: false, signedOut: false });
+  unstoredWrites.delete(transaction.id);
+  settlePendingWrite(transaction.id);
+  // Out of the outbox now rather than once it streams back: a page that closed in between would
+  // send it again at its next start, over anything newer. That page shows it instead. What cannot
+  // be kept leaves all the same, and the outbox removes it once more after this.
+  if (!(await keepTaken(transaction.id, taken)))
+    await executor.removeFromOutbox(transaction.id).catch(() => {});
+  await Promise.all(
+    taken.map(({ mutation, txid }) =>
+      // The server has the write; a slow stream only delays the hand-over.
+      syncedOf(mutation)
+        .collection.utils.awaitTxId(txid, SYNC_WAIT_MS)
+        .catch(() => false),
+    ),
+  );
+  takenWrites.show(transaction.id);
+}
+
+/**
+ * Takes out of a write that failed what the server has of it, and keeps that as taken. A retry
+ * would send it once more, over anything newer, and a refusal of the rest would undo it here. The
+ * outbox stores the write as it is after this.
+ */
+async function splitTaken(transaction: QueuedWrite, taken: readonly TakenMutation[]) {
+  const [first] = taken;
+  if (!first || isSigningOut()) return;
+  const part = `${transaction.id}:${first.txid}`;
+  const kept = takenWrites.take(part, taken);
+  // Shown under the write before it is taken out of it, so that it never leaves the screen.
+  takenWrites.show(part);
+  takeOut(transaction, new Set(taken.map(({ mutation }) => mutation.globalKey)));
+  await kept;
+}
+
+/** Takes the changes to these rows out of a write. */
+function takeOut({ id, mutations }: QueuedWrite, rows: ReadonlySet<string>) {
+  const states = new Set(mutations.map(({ collection }) => collection._state));
+  // The page that made the write shows this same list. One that found it in the outbox shows its
+  // own.
+  // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to it.
+  const restored: Transaction | undefined = executor['restorationTransactions'].get(id);
+  for (const list of new Set([mutations, restored?.mutations ?? mutations]))
+    list.splice(0, Infinity, ...list.filter(({ globalKey }) => !rows.has(globalKey)));
+  const left = new Set(mutations.map(({ collection }) => collection._state));
+  for (const state of states) {
+    // Nothing would tell a collection that the write has none of its rows left in that it is done,
+    // and the rows that stream would wait for it.
+    if (!left.has(state)) state.transactions.delete(id);
+    state.recomputeOptimisticState(true);
+    if (state.pendingSyncedTransactions.length > 0) state.commitPendingTransactions();
+  }
+}
+
+/** False for a write that is not on the device now: one to a signed-out account must not be. */
+async function keepTaken(id: string, taken: readonly TakenMutation[]) {
+  if (taken.length === 0 || isSigningOut()) return false;
+  return takenWrites.take(id, taken);
+}
+
+/**
+ * Sorts a failed write into one to retry (the connection or the server may come back, or
+ * the user may sign in again) and one that will never succeed. Retried errors get fixed
+ * messages: the outbox gives up on any whose message mentions some 4xx status codes.
+ */
+function classifyWriteError(error: unknown): Error {
+  // A protocol mismatch must never become a permanent rejection that discards local edits.
+  if (error instanceof CompatibilityError) return new Error(error.message);
+  // Already reported.
+  if (error instanceof NonRetriableError) return error;
+  if (error instanceof z.ZodError) return reject('Invalid change');
+  if (error instanceof ApiError) {
+    // `compatibleFetch` has said so, unless the token was replaced: the retry sends the new one.
+    if (error.status === 401) return new Error('Waiting for sign-in');
+    // Only the server itself can say a write will never succeed.
+    if (error.refused && error.status < 500 && error.status !== 408 && error.status !== 429) {
+      updateSyncStatus({ offline: false });
+      // A 404 is an edit to something deleted on another device before it arrived.
+      return reject(
+        error.status === 404 ? 'It was deleted on another device.' : 'The server turned it down.',
+      );
+    }
+    updateSyncStatus({ offline: true });
+    return new Error('Server unavailable');
+  }
+  // `fetch` rejects when the server cannot be reached.
+  updateSyncStatus({ offline: true });
+  return new Error('Server unreachable');
+}
+
+function reject(reason: string) {
+  reportUnsaved(reason);
+  return new NonRetriableError(reason);
+}
+
+function reportUnsaved(reason: string) {
+  toast.error('A change could not be saved', { description: reason });
+}
+
+const onlineDetector = createOnlineDetector();
+const leaderName = outboxName(user?.id ?? '');
+const leader =
+  outbox.durable && OutboxLeader.isSupported() ? new OutboxLeader(leaderName) : undefined;
+
+// Already durable: they came from the outbox.
+const restoredWrites = new Set<string>();
+/** When the newest write was queued, by the clock of `nextQueueTime`. */
+let lastQueued = 0;
+
+/**
+ * The outbox: writes are stored on the device before they are sent, and sent in order,
+ * retrying until the server has them. Only one tab per user keeps the outbox; the others
+ * send their writes straight away and need a connection.
+ */
+const executor = startOfflineExecutor({
+  collections: writableCollections,
+  mutationFns: { push: pushWrites },
+  storage: outbox.storage,
+  // Browsers offer Web Locks to secure origins only. An outbox in memory is this tab's alone.
+  leaderElection:
+    leader ?? (outbox.durable ? new BroadcastChannelLeader(leaderName) : soleLeader()),
+  onlineDetector,
+  onLeadershipChange: (isLeader) => updateSyncStatus({ sharedTab: !isLeader }),
+  // Called with the writes an earlier visit, or the tab that had the outbox before this one,
+  // left in it. They show as pending until they sync.
+  beforeRetry: (queued) => {
+    for (const { id, createdAt } of queued) {
+      restoredWrites.add(id);
+      addPendingWrite(id);
+      lastQueued = Math.max(lastQueued, createdAt.getTime());
+    }
+    return queued;
+  },
+});
+
+/** The reading of what the outbox already held: until it is done, or tried again if it failed. */
+let reading: Promise<void> | null = null;
+/** Whether the last reading failed, so that what the outbox holds still waits to be sent. */
+let unread = false;
+/** Whether the queue itself has been read, also when reading the taken changes then failed. */
+let queueRead = false;
+// biome-ignore lint/complexity/useLiteralKeys: private, as below.
+const readQueue = executor['loadAndReplayTransactions'].bind(executor);
+function readOutbox() {
+  unread = false;
+  // Not twice: it is being sent by then, and what the server takes meanwhile would go again.
+  const queue = queueRead
+    ? Promise.resolve()
+    : readQueue().then(() => {
+        queueRead = true;
+        showUnderNewer();
+      });
+  const read = queue.then(() => {
+    void showThroughNewer();
+    return takenWrites.restore(showThroughNewer);
+  });
+  reading = read;
+  read.then(
+    () => {
+      if (reading === read) reading = null;
+    },
+    (error: unknown) => {
+      if (reading === read) unread = true;
+      console.error('The outbox could not be read.', error);
+    },
+  );
+  return read;
+}
+// Also when this tab takes the outbox over from another. The package sends new writes while it
+// still reads the older ones then, and after it has failed to. The page opens all the same when
+// it cannot be read: the rows still show, and `olderWritesRead` holds the writes back.
+// biome-ignore lint/complexity/useLiteralKeys: private, and the only way to learn of both.
+executor['loadAndReplayTransactions'] = () => {
+  queueRead = false;
+  return readOutbox().catch(() => {});
+};
+
+/**
+ * Settles once the older writes are read, so that a new one goes after them. A reading that
+ * failed is tried once more, by the first of the writes that waited for it. While they cannot be
+ * read a write is refused, and reported, rather than sent ahead of them.
+ */
+function olderWritesRead(read: Promise<void>) {
+  return read.catch(() => (reading === read ? readOutbox() : reading));
+}
+
+type State = PendingMutation['collection']['_state'];
+const isActive = ({ state }: Transaction) => state === 'pending' || state === 'persisting';
+
+/**
+ * Has the older writes show where the server gets them: after what this tab sent straight away and
+ * before what it queues behind them. The package restores them as if they were made now, and the
+ * newest write to a row is the one that shows.
+ */
+function showUnderNewer() {
+  // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to them.
+  const older: Map<string, Transaction> = executor['restorationTransactions'];
+  let sentAt = 0;
+  for (const { _state: state } of Object.values(writableCollections))
+    for (const transaction of state.transactions.values())
+      if (sentDirectly.has(transaction.id) && isActive(transaction))
+        sentAt = Math.max(sentAt, transaction.createdAt.getTime());
+  const touched = new Set<State>();
+  for (const restored of older.values()) {
+    const states = new Set(restored.mutations.map(({ collection }) => collection._state));
+    // Out and in again, since they are sorted as they go in. Those of one time keep the order they
+    // were restored in.
+    for (const state of states) state.transactions.delete(restored.id);
+    restored.createdAt = new Date(sentAt);
+    for (const state of states) {
+      state.transactions.set(restored.id, restored);
+      touched.add(state);
+    }
+    // A write that fails takes all that are pending on its rows with it. This one is still queued.
+    const rollback = restored.rollback.bind(restored);
+    restored.rollback = (config) => (config?.isSecondaryRollback ? restored : rollback(config));
+  }
+  for (const state of touched) state.recomputeOptimisticState(true);
+}
+
+const isSame = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Has a write to one field of a row leave what the older writes did to it showing. A write shows,
+ * and is stored with, the whole row as it was when it was made, which may be before this page had
+ * read those, or have the values of one that has failed since. `changes`, and the fields that are
+ * sent with them, stay as they are, so nothing of an older write is sent with a newer one.
+ */
+function showThroughNewer() {
+  const corrected = new Set<string>();
+  for (const synced of syncedCollections.values()) {
+    const collection = synced.collection as unknown as PendingMutation['collection'];
+    const { _state: state } = collection;
+    /** By row, the fields that the writes so far have set, and whether they leave it deleted. */
+    const older = new Map<string, { fields: object; deleted: boolean }>();
+    let changed = false;
+    // In the order the server gets them, and what it has taken before all the others.
+    for (const transaction of state.transactions.values()) {
+      if (!isActive(transaction)) continue;
+      for (const mutation of transaction.mutations) {
+        // The others are not all here.
+        if (mutation.collection._state !== state) continue;
+        const { globalKey, type } = mutation;
+        const before = older.get(globalKey);
+        const failed = undone.has(mutation);
+        const wasShown = mutation.optimistic;
+        if (failed) mutation.optimistic = false;
+        if (type === 'insert') {
+          const streamed = failed ? streamedRow(collection, mutation.key) : undefined;
+          if (!failed) older.set(globalKey, { fields: mutation.modified, deleted: false });
+          // The writes after it get the row another device made, or have none to edit.
+          else if (!before)
+            older.set(globalKey, { fields: streamed ?? {}, deleted: streamed === undefined });
+        } else if (type === 'delete') {
+          older.set(globalKey, { fields: before?.fields ?? {}, deleted: !failed });
+        } else {
+          let set: object = appliedChanges(synced, mutation);
+          if (before) {
+            const original = { ...mutation.original, ...before.fields };
+            const modified = { ...mutation.modified, ...before.fields, ...set };
+            if (!isSame(original, mutation.original) || !isSame(modified, mutation.modified)) {
+              Object.assign(mutation, { original, modified });
+              corrected.add(transaction.id);
+              changed = true;
+            }
+            // An edit does not bring a deleted row back.
+            if (!failed) mutation.optimistic = !before.deleted;
+          }
+          // The writes after one that failed get back what it replaced, or what has streamed
+          // since, unless a change before it is newer still.
+          if (failed) {
+            const row = new Map(
+              Object.entries({
+                ...mutation.original,
+                ...streamedRow(collection, mutation.key),
+                ...before?.fields,
+              }),
+            );
+            set = Object.fromEntries(Object.keys(set).map((field) => [field, row.get(field)]));
+          }
+          older.set(globalKey, {
+            fields: { ...before?.fields, ...set },
+            deleted: before?.deleted ?? false,
+          });
+        }
+        if (mutation.optimistic !== wasShown) changed = true;
+      }
+    }
+    if (changed) state.recomputeOptimisticState(true);
+  }
+  return storeAgain(corrected);
+}
+
+/**
+ * Stores queued writes with the rows they have now. Not one that the server has taken, which is
+ * about to leave the outbox and would be sent again. One of this page that is still on its way to
+ * the outbox is stored again once it is there.
+ */
+async function storeAgain(ids: ReadonlySet<string>) {
+  if (ids.size === 0 || isSigningOut()) return;
+  const unsent = new Set(getPendingWriteIds());
+  // biome-ignore lint/complexity/useLiteralKeys: private, as below.
+  const queued: OfflineTransaction[] = executor['scheduler'].getAllPendingTransactions();
+  for (const id of ids) if (!queued.some((each) => each.id === id)) correctedUnstored.add(id);
+  try {
+    await Promise.all(
+      queued
+        .filter(({ id }) => ids.has(id) && unsent.has(id))
+        // biome-ignore lint/complexity/useLiteralKeys: private.
+        .map((transaction) => executor['outbox']?.add(transaction)),
+    );
+  } catch (error) {
+    console.warn('What older changes did could not be stored with newer ones.', error);
+  }
+}
+
+/** Takes changes that failed for good off the screen and out of the writes made after them. */
+function undo(mutations: readonly PendingMutation[]) {
+  for (const mutation of mutations) undone.add(mutation);
+  return showThroughNewer();
+}
+
+function soleLeader() {
+  return {
+    requestLeadership: async () => true,
+    releaseLeadership: () => {},
+    isLeader: () => true,
+    onLeadershipChange: () => () => {},
+  };
+}
+
+const updateConnection = () => updateSyncStatus({ offline: !onlineDetector.isConnected() });
+updateConnection();
+window.addEventListener('offline', updateConnection);
+// When the connection returns, and when the app comes back.
+onlineDetector.subscribe(() => {
+  updateConnection();
+  if (unread) readOutbox().catch(() => {});
+});
+
+await executor.waitForInit();
+// A tab without the outbox shows them too, before anyone can edit the rows from before them.
+if (!executor.isOfflineEnabled)
+  await takenWrites
+    .restore()
+    .catch((error: unknown) => console.error('The outbox could not be read.', error));
+
+/**
+ * Queue times order the outbox, so they only go up: two writes in one millisecond, or a clock
+ * set back between them, must not swap.
+ */
+function nextQueueTime() {
+  lastQueued = Math.max(Date.now(), lastQueued + 1);
+  return new Date(lastQueued);
+}
+
+/**
+ * The outbox's transaction in the tab that keeps it, or that can have it since no tab does now;
+ * a direct one in the others.
+ */
+function createWrite(metadata: WriteMetadata) {
+  if (!executor.isOfflineEnabled && !leader?.isVacant())
+    return executor.createOfflineTransaction({
+      mutationFnName: 'push',
+      autoCommit: false,
+      metadata,
+    });
+  return new OfflineTransactionAPI(
+    { mutationFnName: 'push', autoCommit: false, metadata },
+    pushWrites,
+    async (queued) => {
+      // What the last tab left goes first. Sent after this write, it would undo it.
+      if (!executor.isOfflineEnabled) await leader?.takeOver();
+      if (!executor.isOfflineEnabled) {
+        // Another tab had the outbox first.
+        await pushWrites({ transaction: queued });
+        executor.resolveTransaction(queued.id, undefined);
+        return;
+      }
+      try {
+        if (reading) await olderWritesRead(reading);
+        const timed = { ...queued, createdAt: nextQueueTime() };
+        correctedUnstored.delete(queued.id);
+        // At once, and once more by the executor, which only gets to it after the change is on
+        // screen: a page killed right then would lose what its user saw.
+        // biome-ignore lint/complexity/useLiteralKeys: private.
+        void executor['outbox']?.add(timed).catch(() => {});
+        // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to set the time.
+        await executor['persistTransaction'](timed);
+      } catch (error) {
+        await undo(queued.mutations);
+        // It must not be sent by the next page.
+        await executor.removeFromOutbox(queued.id).catch(() => {});
+        throw error;
+      }
+      if (correctedUnstored.delete(queued.id)) await storeAgain(new Set([queued.id]));
+      if (outbox.durable) unstoredWrites.delete(queued.id);
+    },
+    executor,
+  );
+}
+
+/** Makes changes that the server makes by itself, as part of the change made before them. */
+export type Predict = (change: () => void) => void;
+
+/**
+ * Marks the changes that are only predicted. The rest are sent, so a row cannot be both in one
+ * write: the request would leave out a person's change, or send a predicted one as theirs.
+ */
+function trackPredicted(predicted: string[]) {
+  const seen = new Map<string, PendingMutation>();
+  const refuse = () => {
+    throw new Error('A write cannot both change a row and predict it.');
+  };
+  const byRow = () =>
+    new Map(getActiveTransaction()?.mutations.map((each) => [each.globalKey, each]));
+  const predict: Predict = (change) => {
+    const before = byRow();
+    change();
+    const after = byRow();
+    for (const [row, mutation] of before)
+      if (!seen.has(row) && after.get(row) !== mutation) refuse();
+    for (const [row, mutation] of after) if (before.get(row) !== mutation) seen.set(row, mutation);
+  };
+  /** Called once all changes are made. */
+  const finish = () => {
+    const made = byRow();
+    for (const [row, mutation] of seen) if (made.get(row) !== mutation) refuse();
+    if (seen.size > 0 && seen.size === made.size)
+      throw new Error('A write needs a change that is sent.');
+    predicted.push(...seen.keys());
+  };
+  return { predict, finish };
+}
+
+/**
+ * Applies the changes `mutate` makes to the collections optimistically and queues them for
+ * the server. The returned transaction's `isPersisted.promise` settles once the server has
+ * them, which offline can be much later.
+ *
+ * Each change is one request. Those the server makes by itself with one of them, in whichever
+ * collection, are made inside `predict` right after it: they show at once, are not sent, and wait
+ * for the same transaction to stream back.
+ */
+export function write(mutate: (predict: Predict) => void): Transaction {
+  if (isSigningOut()) {
+    const reason = 'This account is signing out. Changes cannot be saved.';
+    reportUnsaved(reason);
+    throw new Error(reason);
+  }
+  const metadata: WriteMetadata = { predicted: [] };
+  const offline = createWrite(metadata);
+  const { predict, finish } = trackPredicted(metadata.predicted);
+  const transaction = offline.mutate(() => {
+    try {
+      mutate(predict);
+      finish();
+    } catch (error) {
+      // Nothing of a write that could not be made stays on screen.
+      const unmade = getActiveTransaction();
+      unmade?.isPersisted.promise.catch(() => {});
+      unmade?.rollback({ isSecondaryRollback: true });
+      throw error;
+    }
+  });
+  addPendingWrite(transaction.id);
+  unstoredWrites.add(transaction.id);
+  const settle = () => {
+    unstoredWrites.delete(transaction.id);
+    settlePendingWrite(transaction.id);
+  };
+  offline.commit().then(settle, (error: unknown) => {
+    settle();
+    // `pushWrites` reports the changes the server refused. Anything else failed on the
+    // device: in a tab without the outbox, a write that could not be sent straight away.
+    if (!(error instanceof NonRetriableError)) {
+      reportUnsaved(
+        // Not whether another tab has the outbox now: this one may have taken it over since.
+        sentDirectly.has(transaction.id)
+          ? 'Dial is open in another tab, and only that tab can save changes offline.'
+          : 'It could not be stored on this device.',
+      );
+    }
+  });
+  return transaction;
+}
+
+window.addEventListener('beforeunload', (event) => {
+  if (unstoredWrites.size > 0) event.preventDefault();
+});
+
+async function clearOutbox() {
+  unstoredWrites.clear();
+  // One that cannot be read is still deleted below.
+  await executor.clearOutbox().catch(() => {});
+  executor.dispose();
+  await outbox.destroy();
+}
+
+if (user) {
+  registerLocalData(user.id, async () => {
+    // Both are tried: what cannot be deleted must not keep the rest.
+    const results = await Promise.allSettled([clearOutbox(), database?.destroy()]);
+    const failed = results.find((result) => result.status === 'rejected');
+    if (failed) throw failed.reason;
+  });
+}
+
+/** A reload must wait for in-flight writes to reach durable storage or the server. */
+export async function waitForPendingWritesStored(): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  const unstored = () => getPendingWriteIds().filter((id) => !restoredWrites.has(id));
+  const { signedOut, incompatibility } = getSyncStatus();
+  if (!outbox.durable && (signedOut || incompatibility) && unstored().length) {
+    // Nothing can store them, and sending them waits for what this page is left for.
+    if (
+      !window.confirm(
+        'This browser keeps no changes for later. Those not saved yet will be lost. Continue?',
+      )
+    )
+      throw new StayError('Some changes are only on this page.');
+    unstoredWrites.clear();
+    return;
+  }
+  while (unstored().length) {
+    const queued = new Set(outbox.durable ? (await executor.peekOutbox()).map(({ id }) => id) : []);
+    if (unstored().every((id) => queued.has(id))) return;
+    if (Date.now() >= deadline) {
+      throw new Error('Changes are still being saved. Wait a moment and try reloading again.');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}

@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { finishSignOuts } from './lib/accounts';
 import { onAccountNumberChange, pageAccountGone, routerRewrite } from './lib/auth';
 import { loadPage } from './lib/pageLoad';
+import { initializeWebUpdates } from './lib/webUpdates';
 import { routeTree } from './routeTree.gen';
 import './styles.css';
 
@@ -27,6 +28,8 @@ declare module '@tanstack/react-router' {
     router: typeof router;
   }
 }
+
+initializeWebUpdates();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');

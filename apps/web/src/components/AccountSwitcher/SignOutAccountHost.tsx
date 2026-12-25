@@ -5,11 +5,11 @@ import { ManagementSurface } from '@/components/ManagementSurface/ManagementSurf
 import { Button } from '@/components/ui/button';
 import { signOutAccount } from '@/lib/accounts';
 import { haptics } from '@/lib/haptics';
-import { refreshAccounts, signOutRequest } from './deviceAccounts';
+import { refreshAccounts, signOutRequest, unsyncedWarning } from './deviceAccounts';
 
 /**
- * Asks before an account signs out. It lives with the app's frame, so the list that asked can
- * close first.
+ * Asks before an account signs out, since that deletes its copy on the device and any change
+ * that has not synced. It lives with the app's frame, so the list that asked can close first.
  */
 export function SignOutAccountHost() {
   const request = signOutRequest.use();
@@ -24,7 +24,7 @@ export function SignOutAccountHost() {
     setLeaving(true);
     try {
       // Signing out the account in use loads the page again; any other just leaves the list.
-      await signOutAccount(request);
+      await signOutAccount(request.account);
       signOutRequest.set(null);
       refreshAccounts();
     } catch {
@@ -37,12 +37,12 @@ export function SignOutAccountHost() {
   return (
     <ManagementSurface
       open={request !== null}
-      title={request ? `Sign out ${accountLabel(request)}?` : 'Sign out?'}
+      title={request ? `Sign out ${accountLabel(request.account)}?` : 'Sign out?'}
       onClose={close}
     >
       <p className="mb-5 text-muted-foreground text-sm">
-        This device forgets the account. What is in it stays on the server, for when you sign in
-        again.
+        {(request && unsyncedWarning(request.pending)) ??
+          'This removes its data from this device. Sign in again to sync it from the server.'}
       </p>
       <div className="flex justify-end gap-2 pb-1">
         <Button variant="ghost" disabled={leaving} onClick={close}>

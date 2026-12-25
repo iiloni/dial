@@ -1,3 +1,4 @@
+import { API_PROTOCOL_VERSION } from '@dial/shared';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -8,6 +9,7 @@ vi.mock('./auth', () => auth);
 vi.mock('./serverUrl', () => ({ getServerUrl: () => 'http://server' }));
 
 import { AdminRequestError, adminApi, hasAdminRole } from './admin';
+import { checkCompatibility } from './compatibility';
 
 const answer = (status: number, body: unknown) =>
   vi.stubGlobal(
@@ -16,9 +18,12 @@ const answer = (status: number, body: unknown) =>
   );
 const failureOf = (request: Promise<unknown>) => request.catch((error: unknown) => error);
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   auth.getAuthToken.mockReturnValue('token');
+  // Asked for once a minute, so not among the requests of a test.
+  answer(200, { min: API_PROTOCOL_VERSION, max: API_PROTOCOL_VERSION });
+  await checkCompatibility(true);
 });
 afterEach(() => vi.unstubAllGlobals());
 
