@@ -14,10 +14,13 @@ export const caffeinePresetSchema = z
   .strict();
 export type CaffeinePreset = z.infer<typeof caffeinePresetSchema>;
 
+/** How many presets a list holds. */
+export const CAFFEINE_PRESETS_MAX = 12;
+
 /** The whole list in display order: it is one field, so the last write wins for all of it. */
 export const caffeinePresetsSchema = z
   .array(caffeinePresetSchema)
-  .max(12)
+  .max(CAFFEINE_PRESETS_MAX)
   .refine(
     (presets) => new Set(presets.map(({ id }) => id)).size === presets.length,
     'Each preset needs its own id',

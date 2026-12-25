@@ -1,3 +1,4 @@
+export * from './account';
 export * from './bars';
 export * from './errors';
 export * from './health';
@@ -6,6 +7,8 @@ export * from './lists';
 export * from './protocol';
 export * from './releases';
 export * from './sync';
+export * from './temperature';
 export * from './text';
 export * from './userSettings';
 export * from './users';
+export * from './zones';

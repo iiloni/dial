@@ -46,6 +46,7 @@ const PRECACHE_LIMIT = 2 * 1024 * 1024;
 export default defineConfig(({ command }) => ({
   define: {
     'import.meta.env.DIAL_CHANNEL': JSON.stringify(channel),
+    'import.meta.env.DIAL_VERSION': JSON.stringify(process.env.DIAL_VERSION ?? ''),
     'import.meta.env.DIAL_WEB_BUILD': JSON.stringify(String(command === 'build')),
     'import.meta.env.DIAL_BUILD_ID': JSON.stringify(webBuild.id),
   },

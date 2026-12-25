@@ -1,0 +1,95 @@
+import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
+import { Stepper } from '@/components/Stepper/Stepper';
+import { Input } from '@/components/ui/input';
+import { useSettledValue } from '@/lib/settledValue';
+import { updateUserSettings, useUserSettings } from '@/lib/userSettings';
+import { CaffeinePresets } from './CaffeinePresets';
+
+/** The Caffeine page of Settings: what the caffeine of a day is counted with, and the presets. */
+export function CaffeineSettings() {
+  const settings = useUserSettings();
+  if (settings.isAwaited) return null;
+  return (
+    <div className="flex flex-col gap-6">
+      <SettingsSection title="Your day">
+        <NumberSetting
+          label="Daily limit"
+          description="The most you want in a day."
+          unit="mg"
+          step={10}
+          max={2000}
+          value={settings.caffeineDailyLimitMg}
+          save={(caffeineDailyLimitMg) => updateUserSettings({ caffeineDailyLimitMg })}
+        />
+        <NumberSetting
+          label="Half-life"
+          description="How long your body takes to clear half of it. About 5 hours for most adults."
+          unit="h"
+          step={0.5}
+          min={1}
+          max={24}
+          value={settings.caffeineHalfLifeHours}
+          save={(caffeineHalfLifeHours) => updateUserSettings({ caffeineHalfLifeHours })}
+        />
+        <Bedtime value={settings.bedtime} />
+        <NumberSetting
+          label="Bedtime cutoff"
+          description="The most still active when you go to bed."
+          unit="mg"
+          step={5}
+          max={1000}
+          value={settings.bedtimeCutoffMg}
+          save={(bedtimeCutoffMg) => updateUserSettings({ bedtimeCutoffMg })}
+        />
+      </SettingsSection>
+      <CaffeinePresets />
+    </div>
+  );
+}
+
+function NumberSetting({
+  label,
+  description,
+  value,
+  save,
+  ...stepper
+}: {
+  label: string;
+  description: string;
+  unit: string;
+  step: number;
+  min?: number;
+  max: number;
+  value: number;
+  save: (value: number) => void;
+}) {
+  const [shown, change] = useSettledValue(value, save);
+  return (
+    <SettingsRow roomy label={label} description={description}>
+      <Stepper
+        {...stepper}
+        label={label}
+        value={shown}
+        onChange={change}
+        className="w-44 shrink-0"
+      />
+    </SettingsRow>
+  );
+}
+
+function Bedtime({ value }: { value: string }) {
+  const [shown, change] = useSettledValue(value, (bedtime) => updateUserSettings({ bedtime }));
+  return (
+    <SettingsRow roomy label="Bedtime">
+      <Input
+        type="time"
+        aria-label="Bedtime"
+        required
+        value={shown}
+        // Empty while it is cleared or half typed. There is always a bedtime, so that is not kept.
+        onChange={(event) => event.target.value && change(event.target.value)}
+        className="h-12 w-44 shrink-0 rounded-2xl bg-card text-center font-semibold text-lg tabular-nums md:text-lg"
+      />
+    </SettingsRow>
+  );
+}

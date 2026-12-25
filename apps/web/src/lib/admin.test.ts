@@ -8,8 +8,9 @@ const auth = vi.hoisted(() => ({
 vi.mock('./auth', () => auth);
 vi.mock('./serverUrl', () => ({ getServerUrl: () => 'http://server' }));
 
-import { AdminRequestError, adminApi, hasAdminRole } from './admin';
+import { adminApi, hasAdminRole } from './admin';
 import { checkCompatibility } from './compatibility';
+import { ServerRequestError } from './serverRequest';
 
 const answer = (status: number, body: unknown) =>
   vi.stubGlobal(
@@ -46,7 +47,7 @@ it('tells an admin who is one no longer apart from other failures', async () => 
   });
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
   const failure = await failureOf(adminApi.invites());
-  expect(failure).toBeInstanceOf(AdminRequestError);
+  expect(failure).toBeInstanceOf(ServerRequestError);
   expect(failure).toMatchObject({ status: 0, accessDenied: false });
 });
 

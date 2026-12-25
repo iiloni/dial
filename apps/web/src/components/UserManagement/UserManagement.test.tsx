@@ -37,7 +37,7 @@ vi.mock('@/components/ManagementSurface/ManagementSurface', () => ({
     ),
 }));
 
-const { AdminRequestError } = await import('@/lib/admin');
+const { ServerRequestError } = await import('@/lib/serverRequest');
 
 const person = (id: string, overrides: Partial<AdminUser> = {}): AdminUser => ({
   id,
@@ -156,7 +156,7 @@ test('deletes an account after confirming and reloads the list', async () => {
 });
 
 test('keeps the dialog open with the server’s reason when an action is refused', async () => {
-  adminApi.deleteUser.mockRejectedValue(new AdminRequestError(404, 'User not found'));
+  adminApi.deleteUser.mockRejectedValue(new ServerRequestError(404, 'User not found'));
   renderPage();
   await open('bea@example.com', 'Delete user');
   fireEvent.click(screen.getByRole('button', { name: 'Delete user' }));
@@ -165,7 +165,7 @@ test('keeps the dialog open with the server’s reason when an action is refused
 });
 
 test('leaves when the server no longer takes this account for an admin', async () => {
-  adminApi.users.mockRejectedValue(new AdminRequestError(403, 'Admin access required'));
+  adminApi.users.mockRejectedValue(new ServerRequestError(403, 'Admin access required'));
   const onAccessDenied = renderPage();
   await waitFor(() => expect(onAccessDenied).toHaveBeenCalled());
 });

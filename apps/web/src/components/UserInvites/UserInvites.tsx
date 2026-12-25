@@ -1,4 +1,4 @@
-import { INVITE_DAYS, type Invite, inviteLink } from '@dial/shared';
+import { INVITE_DAYS, type Invite, inviteLink, type Registration } from '@dial/shared';
 import { Copy, Link2, Plus, Share2, X } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { IconButton } from '@/components/IconButton/IconButton';
@@ -6,8 +6,9 @@ import { ManagementSurface } from '@/components/ManagementSurface/ManagementSurf
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { AdminRequestError, adminApi, formatDay } from '@/lib/admin';
+import { adminApi, formatDay } from '@/lib/admin';
 import { haptics } from '@/lib/haptics';
+import { ServerRequestError } from '@/lib/serverRequest';
 import { getServerUrl } from '@/lib/serverUrl';
 import { holdUpdateReload } from '@/lib/useUpdateReloadBlocked';
 import { cn } from '@/lib/utils';
@@ -34,7 +35,21 @@ const STATE_NAMES: Record<InviteState, string> = {
   expired: 'Expired',
 };
 
-type Load = { status: 'loading' | 'error' } | { status: 'ready'; invites: Invite[] };
+type Load =
+  | { status: 'loading' | 'error' }
+  | { status: 'ready'; invites: Invite[]; registration: Registration };
+
+/** Who can make an account, which the server's own configuration decides (`REGISTRATION`). */
+const REGISTRATION: Record<Registration, { name: string; description: string }> = {
+  open: {
+    name: 'Open',
+    description: 'Anyone who reaches this server can make an account.',
+  },
+  closed: {
+    name: 'Closed',
+    description: 'Only someone with an invite can make an account.',
+  },
+};
 
 /** Links that each let one person make an account on this server (Throw's ADR 0018). */
 export function UserInvites({ onAccessDenied }: Props) {
@@ -50,7 +65,7 @@ export function UserInvites({ onAccessDenied }: Props) {
 
   const denied = useCallback(
     (failure: unknown) => {
-      if (!(failure instanceof AdminRequestError && failure.accessDenied)) return false;
+      if (!(failure instanceof ServerRequestError && failure.accessDenied)) return false;
       onAccessDenied();
       return true;
     },
@@ -61,8 +76,8 @@ export function UserInvites({ onAccessDenied }: Props) {
     if (load.status !== 'loading') return;
     const abort = new AbortController();
     adminApi.invites(abort.signal).then(
-      ({ invites }) => {
-        if (!abort.signal.aborted) setLoad({ status: 'ready', invites });
+      ({ invites, registration }) => {
+        if (!abort.signal.aborted) setLoad({ status: 'ready', invites, registration });
       },
       (failure: unknown) => {
         if (abort.signal.aborted || denied(failure)) return;
@@ -114,6 +129,15 @@ export function UserInvites({ onAccessDenied }: Props) {
         )}
         {load.status === 'ready' && (
           <>
+            <SettingsRow
+              roomy
+              label="Registration"
+              description={`${REGISTRATION[load.registration].description} Set in the server’s configuration.`}
+            >
+              <span className="shrink-0 font-medium text-sm">
+                {REGISTRATION[load.registration].name}
+              </span>
+            </SettingsRow>
             {load.invites.length === 0 && <SettingsRow label="No invites" />}
             {load.invites.length > 0 && (
               <ul aria-label="Invites" className="flex flex-col divide-y divide-foreground/[0.06]">
@@ -253,7 +277,7 @@ function CreateInvite({
     } catch (failure) {
       if (onAccessDenied(failure)) return;
       setError(
-        failure instanceof AdminRequestError && failure.status === 409
+        failure instanceof ServerRequestError && failure.status === 409
           ? 'There are too many usable invites. Remove some before making more.'
           : 'Could not make the invite. Try again.',
       );

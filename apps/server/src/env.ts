@@ -1,3 +1,4 @@
+import { registrationSchema, releaseChannelSchema } from '@dial/shared';
 import { z } from 'zod';
 import { isProxyRange } from './lib/clientIp';
 
@@ -23,7 +24,7 @@ const envSchema = z.object({
    * Whether anyone who reaches the server may make an account. The first account, the
    * admin's, can always be made; while `closed`, every one after it needs an admin's invite.
    */
-  REGISTRATION: z.enum(['open', 'closed']).default('closed'),
+  REGISTRATION: registrationSchema.default('closed'),
   /**
    * Addresses or CIDR ranges of the reverse proxies in front of the server. Only a
    * connection from one of them has its X-Forwarded-For believed. Comma separated.
@@ -40,6 +41,9 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   /** Directory containing the built web app. Served when set. */
   WEB_DIST_DIR: z.string().optional(),
+  /** The release this image was built from, which /api/updates reports. Unset in development. */
+  DIAL_VERSION: z.string().optional(),
+  DIAL_CHANNEL: releaseChannelSchema.default('dev'),
 });
 
 export const env = envSchema.parse(process.env);

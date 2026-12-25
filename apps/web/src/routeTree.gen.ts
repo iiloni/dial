@@ -17,9 +17,12 @@ import { Route as AppCellarRouteImport } from './routes/_app/cellar'
 import { Route as AppInsightsRouteImport } from './routes/_app/insights'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings/account'
 import { Route as AppSettingsAdminRouteImport } from './routes/_app/settings/admin'
 import { Route as AppSettingsAppearanceRouteImport } from './routes/_app/settings/appearance'
 import { Route as AppSettingsBarRouteImport } from './routes/_app/settings/bar'
+import { Route as AppSettingsCaffeineRouteImport } from './routes/_app/settings/caffeine'
+import { Route as AppSettingsUpdateRouteImport } from './routes/_app/settings/update'
 import { Route as AppSettingsAdminIndexRouteImport } from './routes/_app/settings/admin/index'
 import { Route as AppSettingsAdminUsersRouteImport } from './routes/_app/settings/admin/users'
 
@@ -62,6 +65,11 @@ const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsAccountRoute = AppSettingsAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsAdminRoute = AppSettingsAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
@@ -75,6 +83,16 @@ const AppSettingsAppearanceRoute = AppSettingsAppearanceRouteImport.update({
 const AppSettingsBarRoute = AppSettingsBarRouteImport.update({
   id: '/bar',
   path: '/bar',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsCaffeineRoute = AppSettingsCaffeineRouteImport.update({
+  id: '/caffeine',
+  path: '/caffeine',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsUpdateRoute = AppSettingsUpdateRouteImport.update({
+  id: '/update',
+  path: '/update',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsAdminIndexRoute = AppSettingsAdminIndexRouteImport.update({
@@ -95,9 +113,12 @@ export interface FileRoutesByFullPath {
   '/cellar': typeof AppCellarRoute
   '/insights': typeof AppInsightsRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/settings/account': typeof AppSettingsAccountRoute
   '/settings/admin': typeof AppSettingsAdminRouteWithChildren
   '/settings/appearance': typeof AppSettingsAppearanceRoute
   '/settings/bar': typeof AppSettingsBarRoute
+  '/settings/caffeine': typeof AppSettingsCaffeineRoute
+  '/settings/update': typeof AppSettingsUpdateRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin/': typeof AppSettingsAdminIndexRoute
@@ -108,8 +129,11 @@ export interface FileRoutesByTo {
   '/cellar': typeof AppCellarRoute
   '/insights': typeof AppInsightsRoute
   '/': typeof AppIndexRoute
+  '/settings/account': typeof AppSettingsAccountRoute
   '/settings/appearance': typeof AppSettingsAppearanceRoute
   '/settings/bar': typeof AppSettingsBarRoute
+  '/settings/caffeine': typeof AppSettingsCaffeineRoute
+  '/settings/update': typeof AppSettingsUpdateRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/settings/admin': typeof AppSettingsAdminIndexRoute
@@ -123,9 +147,12 @@ export interface FileRoutesById {
   '/_app/insights': typeof AppInsightsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/': typeof AppIndexRoute
+  '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/admin': typeof AppSettingsAdminRouteWithChildren
   '/_app/settings/appearance': typeof AppSettingsAppearanceRoute
   '/_app/settings/bar': typeof AppSettingsBarRoute
+  '/_app/settings/caffeine': typeof AppSettingsCaffeineRoute
+  '/_app/settings/update': typeof AppSettingsUpdateRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/admin/users': typeof AppSettingsAdminUsersRoute
   '/_app/settings/admin/': typeof AppSettingsAdminIndexRoute
@@ -139,9 +166,12 @@ export interface FileRouteTypes {
     | '/cellar'
     | '/insights'
     | '/settings'
+    | '/settings/account'
     | '/settings/admin'
     | '/settings/appearance'
     | '/settings/bar'
+    | '/settings/caffeine'
+    | '/settings/update'
     | '/settings/'
     | '/settings/admin/users'
     | '/settings/admin/'
@@ -152,8 +182,11 @@ export interface FileRouteTypes {
     | '/cellar'
     | '/insights'
     | '/'
+    | '/settings/account'
     | '/settings/appearance'
     | '/settings/bar'
+    | '/settings/caffeine'
+    | '/settings/update'
     | '/settings'
     | '/settings/admin/users'
     | '/settings/admin'
@@ -166,9 +199,12 @@ export interface FileRouteTypes {
     | '/_app/insights'
     | '/_app/settings'
     | '/_app/'
+    | '/_app/settings/account'
     | '/_app/settings/admin'
     | '/_app/settings/appearance'
     | '/_app/settings/bar'
+    | '/_app/settings/caffeine'
+    | '/_app/settings/update'
     | '/_app/settings/'
     | '/_app/settings/admin/users'
     | '/_app/settings/admin/'
@@ -237,6 +273,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsIndexRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/account': {
+      id: '/_app/settings/account'
+      path: '/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof AppSettingsAccountRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/admin': {
       id: '/_app/settings/admin'
       path: '/admin'
@@ -256,6 +299,20 @@ declare module '@tanstack/react-router' {
       path: '/bar'
       fullPath: '/settings/bar'
       preLoaderRoute: typeof AppSettingsBarRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/caffeine': {
+      id: '/_app/settings/caffeine'
+      path: '/caffeine'
+      fullPath: '/settings/caffeine'
+      preLoaderRoute: typeof AppSettingsCaffeineRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/update': {
+      id: '/_app/settings/update'
+      path: '/update'
+      fullPath: '/settings/update'
+      preLoaderRoute: typeof AppSettingsUpdateRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/admin/': {
@@ -289,16 +346,22 @@ const AppSettingsAdminRouteWithChildren =
   AppSettingsAdminRoute._addFileChildren(AppSettingsAdminRouteChildren)
 
 interface AppSettingsRouteChildren {
+  AppSettingsAccountRoute: typeof AppSettingsAccountRoute
   AppSettingsAdminRoute: typeof AppSettingsAdminRouteWithChildren
   AppSettingsAppearanceRoute: typeof AppSettingsAppearanceRoute
   AppSettingsBarRoute: typeof AppSettingsBarRoute
+  AppSettingsCaffeineRoute: typeof AppSettingsCaffeineRoute
+  AppSettingsUpdateRoute: typeof AppSettingsUpdateRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsAccountRoute: AppSettingsAccountRoute,
   AppSettingsAdminRoute: AppSettingsAdminRouteWithChildren,
   AppSettingsAppearanceRoute: AppSettingsAppearanceRoute,
   AppSettingsBarRoute: AppSettingsBarRoute,
+  AppSettingsCaffeineRoute: AppSettingsCaffeineRoute,
+  AppSettingsUpdateRoute: AppSettingsUpdateRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
 

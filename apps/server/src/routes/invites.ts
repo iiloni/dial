@@ -1,4 +1,4 @@
-import { createInviteSchema, type Invite } from '@dial/shared';
+import { createInviteSchema, type Invite, type InvitesResponse } from '@dial/shared';
 import { zValidator } from '@hono/zod-validator';
 import { count, desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../context';
 import { db } from '../db/client';
 import { invites, user } from '../db/schema';
+import { env } from '../env';
 import { newInvite } from '../lib/invites';
 import { lockAdminMutation } from '../lib/requireAdmin';
 
@@ -55,7 +56,10 @@ export const inviteRoutes = new Hono<AppEnv>()
       // Usable links first: with fewer of them than the limit, none is beyond revoking.
       .orderBy(desc(usable), desc(invites.createdAt), desc(invites.id))
       .limit(LISTED);
-    return c.json({ invites: rows.map(describe) });
+    return c.json({
+      registration: env.REGISTRATION,
+      invites: rows.map(describe),
+    } satisfies InvitesResponse);
   })
   .post('/', zValidator('json', createInviteSchema), async (c) => {
     const result = await db.transaction(async (tx) => {
