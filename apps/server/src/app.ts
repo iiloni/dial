@@ -19,7 +19,9 @@ import { adminRoutes } from './routes/admin';
 import { bagRoutes } from './routes/bags';
 import { barRoutes } from './routes/bar';
 import { brewerRoutes } from './routes/brewers';
+import { brewRoutes } from './routes/brews';
 import { burrZeroEventRoutes } from './routes/burrZeroEvents';
+import { caffeineEntryRoutes } from './routes/caffeineEntries';
 import { coffeeRoutes } from './routes/coffees';
 import { freezeIntervalRoutes } from './routes/freezeIntervals';
 import { grinderRoutes } from './routes/grinders';
@@ -106,7 +108,9 @@ export function createApp() {
     .route('/bags', bagRoutes)
     .route('/bar', barRoutes)
     .route('/brewers', brewerRoutes)
+    .route('/brews', brewRoutes)
     .route('/burr-zero-events', burrZeroEventRoutes)
+    .route('/caffeine-entries', caffeineEntryRoutes)
     .route('/coffees', coffeeRoutes)
     .route('/freeze-intervals', freezeIntervalRoutes)
     .route('/grinders', grinderRoutes)

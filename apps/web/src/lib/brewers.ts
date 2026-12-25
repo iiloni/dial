@@ -6,6 +6,7 @@ import {
 } from '@dial/shared';
 import { useLiveQuery } from '@tanstack/react-db';
 import { uuidv7 } from 'uuidv7';
+import { removeBrewsOf } from './brewRefs';
 import { write } from './collections';
 import { sinceFlag } from './flags';
 import { type New, newRow } from './newRow';
@@ -51,6 +52,10 @@ export function updateBrewer(id: string, values: UpdateBrewer) {
   });
 }
 
+/** Its deleted brews go with it. Offer it only without other brews: the server refuses. */
 export function deleteBrewer(id: string) {
-  return write(() => brewers.delete(id));
+  return write((predict) => {
+    brewers.delete(id);
+    predict(() => removeBrewsOf('brewerId', id));
+  });
 }

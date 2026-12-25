@@ -17,6 +17,7 @@ import {
 } from '@dial/shared';
 import { useLiveQuery } from '@tanstack/react-db';
 import { uuidv7 } from 'uuidv7';
+import { forgetInBrews, removeBrewsOf } from './brewRefs';
 import { write } from './collections';
 import { sinceFlag } from './flags';
 import { type New, newRow } from './newRow';
@@ -53,7 +54,7 @@ const portionsOf = (bagId: string) =>
   [...freezeIntervals.values()].filter((portion) => portion.bagId === bagId);
 
 /** A bag and its portions as this device has them, unsent changes included. */
-function cellarOf(bagId: string) {
+export function cellarOf(bagId: string) {
   const bag = bags.get(bagId);
   if (!bag) throw new Error('That bag is not on this device.');
   return { bag, portions: portionsOf(bagId) };
@@ -95,12 +96,13 @@ export function updateBag(id: string, values: UpdateBag) {
   );
 }
 
-/** Its portions go with it. */
+/** Its portions and deleted brews go with it. Offer it only without other brews: the server refuses. */
 export function deleteBag(id: string) {
   return write((predict) => {
     bags.delete(id);
     predict(() => {
       for (const portion of portionsOf(id)) freezeIntervals.delete(portion.id);
+      removeBrewsOf('bagId', id);
     });
   });
 }
@@ -214,6 +216,9 @@ export function deletePortion(id: string) {
   const { bag, portions, portion } = cellarAround(id);
   return write((predict) => {
     freezeIntervals.delete(id);
-    predict(() => setBag(bag.id, bagWithout(bag, portions, portion)));
+    predict(() => {
+      setBag(bag.id, bagWithout(bag, portions, portion));
+      forgetInBrews('freezeIntervalId', id);
+    });
   });
 }

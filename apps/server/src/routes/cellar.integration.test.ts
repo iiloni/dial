@@ -531,7 +531,8 @@ describe.skipIf(!testPostgres)('the cellar against Postgres', { timeout: 60_000 
   it('goes with the account, and only that one', async () => {
     const { addDemoCellar } = await import('../db/demo');
     const leaving = await server.account('Asia/Tokyo');
-    const context = { barId: leaving.barId, zone: 'Asia/Tokyo', now: new Date() };
+    const { barId, id: userId } = leaving;
+    const context = { barId, userId, zone: 'Asia/Tokyo', now: new Date() };
     await server.db.transaction((tx) => addDemoCellar(tx, context));
     const tables = [
       'grinders',
@@ -540,6 +541,8 @@ describe.skipIf(!testPostgres)('the cellar against Postgres', { timeout: 60_000 
       'coffees',
       'bags',
       'freeze_intervals',
+      'brew_logs',
+      'caffeine_entries',
     ];
     const count = async (table: string, barId: string) =>
       (await sql`SELECT id FROM ${sql(table)} WHERE bar_id=${barId}`).length;

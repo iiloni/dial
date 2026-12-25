@@ -25,7 +25,7 @@ describe.skipIf(!testPostgres)('shapes against Postgres', { timeout: 30_000 }, (
     // The bar is made with the account.
     await expectTxid(request('user-settings', { method: 'PATCH', body: { sound: false }, as }));
     await server.db.transaction((tx) =>
-      addDemoCellar(tx, { barId: as.barId, zone: 'UTC', now: new Date() }),
+      addDemoCellar(tx, { barId: as.barId, userId: as.id, zone: 'UTC', now: new Date() }),
     );
   }
 
@@ -60,8 +60,8 @@ describe.skipIf(!testPostgres)('shapes against Postgres', { timeout: 30_000 }, (
 
   it('select only the rows of the user’s own bar, or the user’s own', async () => {
     for (const [name, shape] of Object.entries(shapes)) {
-      // A user's settings are their own, and in no bar. All else belongs to one.
-      const own = shape.table === 'user_settings';
+      // A user's settings are their own, and in no bar. What they drink is their own too.
+      const own = ['user_settings', 'caffeine_entries'].includes(shape.table);
       const key = own ? 'user_id' : shape.table === 'bars' ? 'id' : 'bar_id';
       for (const user of [ada, bob]) {
         const read = await sql.unsafe(`SELECT * FROM ${shape.table} WHERE ${shape.where}`, [

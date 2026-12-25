@@ -1,8 +1,10 @@
 import {
   API_PROTOCOL_HEADER,
   type CreateBag,
+  type CreateBrew,
   type CreateBrewer,
   type CreateBurrZeroEvent,
+  type CreateCaffeineEntry,
   type CreateCoffee,
   type CreateFreezeInterval,
   type CreateGrinder,
@@ -11,8 +13,10 @@ import {
   txidResponseSchema,
   type UpdateBag,
   type UpdateBar,
+  type UpdateBrew,
   type UpdateBrewer,
   type UpdateBurrZeroEvent,
+  type UpdateCaffeineEntry,
   type UpdateCoffee,
   type UpdateFreezeInterval,
   type UpdateGrinder,
@@ -106,4 +110,9 @@ export const api = {
   updateFreezeInterval: (id: string, body: UpdateFreezeInterval) =>
     write('PATCH', `/freeze-intervals/${id}`, body),
   deleteFreezeInterval: (id: string) => write('DELETE', `/freeze-intervals/${id}`),
+  createBrew: (body: CreateBrew) => write('POST', '/brews', body),
+  updateBrew: (id: string, body: UpdateBrew) => write('PATCH', `/brews/${id}`, body),
+  createCaffeineEntry: (body: CreateCaffeineEntry) => write('POST', '/caffeine-entries', body),
+  updateCaffeineEntry: (id: string, body: UpdateCaffeineEntry) =>
+    write('PATCH', `/caffeine-entries/${id}`, body),
 };

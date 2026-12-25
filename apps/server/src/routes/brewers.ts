@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import type { Transaction } from '../db/client';
 import { brewers } from '../db/schema';
 import { lockBar } from '../lib/bars';
+import { refuseWhileBrewed, removeBrewsOf } from '../lib/brewRefs';
 import { type BarEnv, requireBar } from '../lib/requireBar';
 import { answerRefusal, archivedAt, createStatus, idParam, refuse, runWrite } from '../lib/writes';
 
@@ -65,12 +66,17 @@ export const brewerRoutes = new Hono<BarEnv>()
     });
     return c.json(answer);
   })
+  /** Its brews go with it, which can only be deleted ones: a brew needs its brewer. */
   .delete('/:id', idParam, async (c) => {
+    const barId = c.get('barId');
     const { id } = c.req.valid('param');
     const answer = await runWrite(async (tx) => {
+      await lockBar(tx, barId);
+      await refuseWhileBrewed(tx, barId, 'brewer', id);
+      await removeBrewsOf(tx, barId, 'brewer', id);
       const removed = await tx
         .delete(brewers)
-        .where(brewerIn(c.get('barId'), id))
+        .where(brewerIn(barId, id))
         .returning({ id: brewers.id });
       return removed.length ? 'written' : 'nothing';
     });
