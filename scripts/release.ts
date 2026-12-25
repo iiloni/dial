@@ -13,10 +13,11 @@ export function parseReleaseTag(input: unknown) {
 
 /**
  * Android version codes are this plus the Release workflow's run number (1 to 99,999,999), so
- * Dial's codes are 1,200,000,001 to 1,299,999,999. Catch uses its bare run numbers, Throw adds
- * 1,000,000,000 to its own and Bounce 1,100,000,000, so the four never share a code.
+ * Dial's codes are 1,300,000,001 to 1,399,999,999. Catch uses its bare run numbers, Throw adds
+ * 1,000,000,000 to its own and Bounce 1,100,000,000, so the four never share a code. The range from
+ * 1,200,000,000 is reserved for another app.
  */
-export const ANDROID_VERSION_CODE_BASE = 1_200_000_000;
+export const ANDROID_VERSION_CODE_BASE = 1_300_000_000;
 export const MAX_RELEASE_RUN_NUMBER = 99_999_999;
 
 /** Whether `parseReleaseTag` takes this tag, so that other tags can be passed over. */

@@ -19,16 +19,16 @@ test('stable and preview choose separate image channels and Android variants', (
   assert.equal(preview.prerelease, true);
   assert.equal(preview.gradle_task, 'assemblePreviewRelease');
   assert.equal(preview.version, '1.0.2-preview');
-  assert.equal(preview.version_code, 1200000008);
+  assert.equal(preview.version_code, 1300000008);
 });
 
 test("Dial's version codes stay clear of the other apps' and within Android's limit", () => {
   const first = releaseMetadata('v0.1.0', 'iiloni/dial', '1').version_code;
   const last = releaseMetadata('v0.1.0', 'iiloni/dial', '99999999').version_code;
   assert.equal(first, ANDROID_VERSION_CODE_BASE + 1);
-  // Bounce allocates 1,100,000,001 to 1,199,999,999, and Throw and Catch lower ones.
-  assert.ok(first > 1_199_999_999);
-  assert.ok(last <= 1_299_999_999);
+  // Another app holds 1,200,000,001 to 1,299,999,999, and Bounce, Throw and Catch lower ones.
+  assert.ok(first > 1_299_999_999);
+  assert.ok(last <= 1_399_999_999);
   assert.ok(last <= 2_100_000_000);
 });
 
@@ -68,7 +68,7 @@ test('invalid Android build numbers and repository names are rejected', () => {
   }
   assert.throws(() => releaseMetadata('v1.0.0', 'iiloni/dial\nimage=other', '1'));
   assert.throws(() => releaseMetadata('v1.0.0', 'iiloni/dial\n', '1'));
-  assert.equal(releaseMetadata('v1.0.0', 'iiloni/dial', '99999999').version_code, 1299999999);
+  assert.equal(releaseMetadata('v1.0.0', 'iiloni/dial', '99999999').version_code, 1399999999);
 });
 
 test('preview versions use numeric core ordering and precede their stable version', () => {
