@@ -18,6 +18,7 @@ the product should do is in [the spec](../spec.md), fields and write rules are i
 | [sync.md](sync.md) | Synced rows, offline writes, the protocol gate and the installable app |
 | [../android.md](../android.md) | The Android app, and what differs in it |
 | [../ci.md](../ci.md) | The CI jobs, the merge gate and the scripts behind them |
+| [../releases.md](../releases.md) | The release workflows, version codes and how clients update |
 | [../branding.md](../branding.md) | Artwork, colors and type |
 
 A feature's first change adds its map here and to the table in [AGENTS.md](../../AGENTS.md), and a

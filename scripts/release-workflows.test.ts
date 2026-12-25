@@ -93,6 +93,40 @@ test('Release names the image and APK without passing them between jobs', () => 
   }
 });
 
+test('nothing but a release tag or a person starts a release, and each start meets the switch', () => {
+  const read = (file: string) =>
+    readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
+  const triggers = (file: string) => /^on:\n((?: .*\n)+)/m.exec(read(file))?.[1];
+  assert.equal(triggers('release.yml'), "  push:\n    tags: ['v*']\n  workflow_dispatch:\n");
+  for (const file of ['tag-release.yml', 'promote-release.yml']) {
+    assert.match(triggers(file) ?? '', /^ {2}workflow_dispatch:\n {4}inputs:\n(?: {6}.*\n)+$/);
+  }
+  // Every other job of Release waits for the one that reads the switch.
+  const jobs = read('release.yml')
+    .split(/^jobs:\n/m)[1]
+    .split(/^(?= {2}\w+:\n)/m);
+  assert.match(jobs[0], /^ {2}version:\n/);
+  assert.match(
+    jobs[1],
+    /^ {2}checks:\n {4}needs: version\n {4}if: needs\.version\.outputs\.enabled == 'true'\n/,
+  );
+  for (const job of jobs.slice(2)) assert.match(job, /^ {4}needs: .*\b(checks|android)\b/m);
+});
+
+test('the version reaches the image, the web build and Gradle', () => {
+  const workflow = readFileSync(
+    new URL('../.github/workflows/release.yml', import.meta.url),
+    'utf8',
+  );
+  const version = /\$\{\{ needs\.version\.outputs\.version \}\}/.source;
+  assert.match(workflow, new RegExp(`build-args: \\|\n.*\n +DIAL_VERSION=${version}\n`));
+  // The Android job's own variable, so that both of its builds read it.
+  assert.match(
+    workflow,
+    new RegExp(`  android:\n(?: {4}.*\n)*? {4}env:\n {6}DIAL_VERSION: ${version}\n`),
+  );
+});
+
 test('Release rejects branch refs even when their name looks like a release tag', () => {
   const script = stepBody('release.yml', 'Require a release tag', 'run');
   for (const REF_TYPE of ['branch', '', 'tag']) {

@@ -8,7 +8,6 @@ set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 started_in=$PWD
-app_service=${DIAL_APP_SERVICE:-app}
 
 usage() {
     cat <<'USAGE'
@@ -81,6 +80,12 @@ case "$command" in
 esac
 
 cd "$(compose_dir)"
+
+# A deployment with other apps calls the service `dial` and says so once, in .env.
+if [[ -z "${DIAL_APP_SERVICE:-}" && -f .env ]]; then
+    DIAL_APP_SERVICE=$(sed -n 's/^DIAL_APP_SERVICE=//p' .env | tail -n 1)
+fi
+app_service=${DIAL_APP_SERVICE:-app}
 
 case "$command" in
     create|list|inspect|prune)

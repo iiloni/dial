@@ -92,8 +92,8 @@ it.
 ## The script
 
 Copy `scripts/backup.sh` next to the server's Compose file, or run it from a checkout. `DIAL_COMPOSE_DIR`
-says where the Compose file is when it is elsewhere, and `DIAL_APP_SERVICE` what the app's service is
-called when that is not `app`.
+says where the Compose file is when it is elsewhere, and `DIAL_APP_SERVICE`, there or in the `.env` beside that
+file, what the app's service is called when that is not `app`.
 
 ```bash
 ./backup.sh create
@@ -113,7 +113,8 @@ sign in. Use the old `BETTER_AUTH_SECRET` if you can, though nothing in a backup
 
 ## Updates
 
-Before a new version first touches the database, the server makes an `update` backup by itself. It
+[deployment.md](deployment.md#updating) has how to update. Before a new version first touches the database,
+the server makes an `update` backup by itself. It
 does so when migrations are waiting, or when the release is not the one that ran last. A server that
 restarts over and over makes one, not one each time.
 
@@ -122,14 +123,8 @@ says so and why until there is a newer backup. `DIAL_UPDATE_BACKUPS=false` turns
 
 After a bad update, restore the `update` backup with the current version if that one starts: it brings the
 data up to date again. An older version cannot restore into a newer database, and must not run on one. To go
-back to one:
-
-1. `export` the backups to somewhere safe, and check the copies with `inspect`.
-2. Give the older version an empty database. Where Dial has a database server of its own, that is
-   its Postgres and Electric volumes; where it shares one, only Dial's database, never the shared volume.
-3. Start the older version on it and restore the `update` backup.
-
-Emptying a database cannot be undone. Check what you are about to remove first.
+back to one, follow [Going back to an older version](deployment.md#going-back-to-an-older-version), which sets the newer database
+aside first.
 
 The Dockerfile's `POSTGRES_MAJOR` follows the Postgres in Compose. The two change together.
 

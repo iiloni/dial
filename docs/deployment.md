@@ -50,7 +50,7 @@ wherever this guide names an image. Skip `docker compose pull` then, and update 
 ## Beside other apps
 
 Dial gets a database, a database user, an Electric and a port (3300) of its own, in the Postgres that is there. The other apps keep running
-throughout, and none can open another's database. What they share is that Postgres: it going down, or its disk filling up, stops them all.
+throughout, and Dial's user can read none of their data. What they share is that Postgres: it going down, or its disk filling up, stops them all.
 
 Your Compose file needs a service called `postgres` with a health check, running **Postgres 17** with `wal_level=logical`, as Throw's
 combined example has. Back up the other apps before you start.
