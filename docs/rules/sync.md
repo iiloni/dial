@@ -49,7 +49,8 @@ steps to add or change a collection, the known limits and how to test.
 - New columns in a shape need a higher `version` of its collection. A collection's `id` never changes.
 - `patches/` has two fixes to the SQLite persistence. A collection that a higher `version` resets must also forget where it was in
   its shape. In the browser, a tab must undo a save that another tab left half done. An update of these packages carries both
-  over, or drops one that upstream has fixed: `e2e/shared-database.spec.ts` shows whether the second is still needed.
+  over, or drops one that upstream has fixed. For the second, run `e2e/shared-database.spec.ts` with `--repeat-each=20` first:
+  without its wait for another tab's files, only some runs fail.
 - After an Electric upgrade, or a change to a shape's `where`, run `e2e/sync-api.spec.ts` and `e2e/sync-taken.spec.ts`: taken
   changes rely on Electric streaming every edit.
 - An E2E test of sync that sometimes fails is a possible fault in sync, not a flake, until you know why.
