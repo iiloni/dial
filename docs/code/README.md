@@ -1,0 +1,15 @@
+# Code maps
+
+Where each feature's code is and how its parts fit together, for whoever changes it next. What
+the product should do is in [the spec](../spec.md), fields and write rules are in
+[the data model](../data-model.md) and the reasons are in [the decisions](../decisions).
+
+| Map | Covers |
+| --- | --- |
+| [../ci.md](../ci.md) | The CI jobs, the merge gate and the scripts behind them |
+| [../branding.md](../branding.md) | Artwork, colors and type |
+
+A feature's first change adds its map here and to the table in [AGENTS.md](../../AGENTS.md), and a
+later one updates it in the same pull request. Say what the code cannot: which file to start in, and
+what depends on what. Leave out what the spec or a decision already says, and put a rule for whoever
+edits the code in the matching [rules file](../rules).

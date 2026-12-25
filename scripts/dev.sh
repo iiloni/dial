@@ -1,0 +1,240 @@
+#!/usr/bin/env bash
+# Runs this worktree's isolated development stack. See WORKTREES.md.
+set -euo pipefail
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+env_file=${DIAL_WORKTREE_ENV:-"$repo_root/.env.worktree"}
+export DIAL_UID=${DIAL_UID:-$(id -u)}
+export DIAL_GID=${DIAL_GID:-$(id -g)}
+# shellcheck source=scripts/turn-queue.sh
+source "$repo_root/scripts/turn-queue.sh"
+# shellcheck source=scripts/worktree-processes.sh
+source "$repo_root/scripts/worktree-processes.sh"
+
+if [[ ! -f "$env_file" ]]; then
+    "$repo_root/scripts/worktree.sh" init
+fi
+
+# The primary checkout's .env holds optional shared settings (API keys and the
+# like). Each worktree's generated values take precedence over it.
+primary=$(git -C "$repo_root" worktree list --porcelain | sed -n 's/^worktree //p' | head -n 1)
+export DIAL_PRIMARY_ENV=${DIAL_PRIMARY_ENV:-"$primary/.env"}
+export DIAL_ENV_FILE=$env_file
+
+compose=(
+    docker compose
+    --project-directory "$repo_root"
+    --env-file "$env_file"
+    -f "$repo_root/docker-compose.yml"
+    -f "$repo_root/docker-compose.dev.yml"
+)
+
+env_value() {
+    awk -F= -v key="$1" '$1 == key {sub(/^[^=]*=/, ""); print; exit}' "$env_file"
+}
+
+app_url() {
+    echo "http://$(env_value DIAL_PUBLIC_HOST):$(env_value DIAL_PORT)"
+}
+
+show_url() {
+    echo "Dial: $(app_url)"
+    echo "  also http://localhost:$(env_value DIAL_PORT)"
+}
+
+confirm() {
+    local answer
+    read -r -p "$1 [y/N] " answer
+    [[ "$answer" == "y" || "$answer" == "Y" ]]
+}
+
+has_yes_flag() {
+    local argument
+    for argument in "$@"; do
+        [[ "$argument" == "-y" || "$argument" == "--yes" ]] && return 0
+    done
+    return 1
+}
+
+# Named volumes start out root-owned; hand them to the host user, then install
+# as that user so nothing in the bind-mounted checkout ends up owned by root.
+install_dependencies() {
+    docker volume create dial-pnpm-store >/dev/null
+    "${compose[@]}" run --rm --no-deps -u root app sh -c '
+        chown "$1:$2" /workspace/node_modules /workspace/apps/*/node_modules \
+            /workspace/packages/*/node_modules /pnpm-store /pnpm-cache
+    ' sh "$DIAL_UID" "$DIAL_GID"
+    "${compose[@]}" run --rm --no-deps app pnpm install --frozen-lockfile
+}
+
+# Docker creates missing volume mount points inside the bind mount as root,
+# which would block a host `pnpm install`. Create them as the host user first.
+ensure_mount_points() {
+    local dir
+    for dir in "$repo_root" "$repo_root"/apps/* "$repo_root"/packages/*; do
+        [[ -f "$dir/package.json" ]] && mkdir -p "$dir/node_modules"
+    done
+    return 0
+}
+
+fix_permissions() {
+    "${compose[@]}" run --rm --no-deps -u root -v "$repo_root:/cleanup" app sh -c '
+        find /cleanup -path /cleanup/.git -prune -o ! -user "$1" -exec chown "$1:$2" {} +
+    ' sh "$DIAL_UID" "$DIAL_GID"
+}
+
+ensure_mount_points
+
+command=${1:-help}
+[[ $# -eq 0 ]] || shift
+
+case "$command" in
+    up)
+        "${compose[@]}" build app
+        if [[ -n "$(find "$repo_root" -path "$repo_root/.git" -prune -o ! -user "$DIAL_UID" -print -quit)" ]]; then
+            fix_permissions
+        fi
+        install_dependencies
+        "${compose[@]}" up -d --wait --remove-orphans "$@"
+        show_url
+        ;;
+    install)
+        install_dependencies
+        ;;
+    down)
+        # A process that will not stop is reported; the stack still goes down.
+        cleanup_status=0
+        stop_worktree_processes "$repo_root" || cleanup_status=$?
+        "${compose[@]}" down --remove-orphans "$@"
+        exit "$cleanup_status"
+        ;;
+    restart)
+        "${compose[@]}" restart "$@"
+        ;;
+    logs)
+        "${compose[@]}" logs -f "$@"
+        ;;
+    logs-once)
+        "${compose[@]}" logs "$@"
+        ;;
+    ps)
+        "${compose[@]}" ps "$@"
+        ;;
+    url)
+        show_url
+        ;;
+    config)
+        "${compose[@]}" config "$@"
+        ;;
+    migrate)
+        "${compose[@]}" exec -T app pnpm db:migrate
+        ;;
+    generate)
+        # drizzle-kit asks whether a change is a rename, which needs a terminal.
+        tty=(-T)
+        [[ -t 0 && -t 1 ]] && tty=()
+        "${compose[@]}" exec "${tty[@]}" app pnpm db:generate "$@"
+        ;;
+    seed)
+        "${compose[@]}" exec -T -e "DIAL_SEED_PROFILE=${1:-demo}" app pnpm db:seed
+        ;;
+    check)
+        wait_for_turn check
+        "${compose[@]}" exec -T app pnpm check
+        ;;
+    production-smoke)
+        wait_for_turn production-smoke
+        node "$repo_root/scripts/production-smoke.mjs"
+        ;;
+    test)
+        wait_for_turn test
+        "${compose[@]}" exec -T app pnpm test "$@"
+        ;;
+    build)
+        wait_for_turn build
+        "${compose[@]}" exec -T -e "DIAL_CHANNEL=${1:-dev}" app pnpm build
+        ;;
+    e2e)
+        # Playwright runs on the host (it needs a browser) against this stack.
+        wait_for_turn e2e
+        # HMR timestamps give direct imports in tests a second copy of module state.
+        # Start with a fresh Vite process and wait for the API.
+        "${compose[@]}" up -d --no-deps --wait --force-recreate app
+        E2E_BASE_URL="http://localhost:$(env_value DIAL_PORT)" \
+            pnpm --dir "$repo_root" exec playwright test "$@"
+        ;;
+    shell)
+        "${compose[@]}" exec app bash
+        ;;
+    exec)
+        # Without a TTY, so scripts and tests can drive a process in the container.
+        "${compose[@]}" exec -T app "$@"
+        ;;
+    psql)
+        "${compose[@]}" exec postgres psql -U dial -d dial "$@"
+        ;;
+    fix-permissions)
+        # Git cannot remove a worktree containing files the host user does not own.
+        fix_permissions
+        ;;
+    reset|destroy)
+        targets="Docker volumes"
+        [[ "$command" == "destroy" ]] && targets="Docker volumes and built images"
+        if ! has_yes_flag "$@" && ! confirm "Delete all $targets for $(env_value COMPOSE_PROJECT_NAME)?"; then
+            echo "Cancelled."
+            exit 1
+        fi
+        if [[ "$command" == "reset" ]]; then
+            # Keep the built image so the restart does not rebuild it.
+            "${compose[@]}" down -v --remove-orphans
+            "$0" up
+        else
+            cleanup_status=0
+            stop_worktree_processes "$repo_root" || cleanup_status=$?
+            # --rmi local removes only images Compose built (those without an image: tag),
+            # so pulled ones such as postgres and electric stay.
+            "${compose[@]}" down -v --remove-orphans --rmi local
+            exit "$cleanup_status"
+        fi
+        ;;
+    help|-h|--help)
+        cat <<'USAGE'
+Usage: ./scripts/dev.sh <command>
+
+  up                  Build, install dependencies and start this worktree's stack
+  down                Stop the stack and this worktree's host processes, keeping its database
+  restart [service]   Restart all services or one (app, postgres, electric)
+  logs [service]      Follow logs
+  logs-once [service] Print current logs without following
+  ps                  Show this worktree's containers
+  url                 Print this worktree's URL
+  config              Render the effective Compose configuration
+  install             Reinstall dependencies after lockfile changes
+  migrate             Apply committed migrations
+  generate            Generate a migration from the Drizzle schema
+  seed [demo|basic|none]
+                      Re-run idempotent seeding
+  check               Lint, typecheck, unit tests and build (in the container)
+  production-smoke    Disposable production build and boot check
+  test [args]         Unit tests (in the container)
+  build [channel]     Build all packages (in the container; dev by default, or stable, preview)
+  e2e [args]          Playwright from the host (2 or 4 workers; override with E2E_WORKERS)
+  shell               Open a shell in the app container
+  exec <command>      Run a command in the app container without a TTY
+  psql [args]         Open psql against this worktree's database
+  fix-permissions     Return ownership of generated files to the host user
+  reset [-y]          Delete this worktree's volumes and start fresh
+  destroy [-y]        Stop the stack and host processes, delete volumes and built images
+
+check, test, build, production-smoke and e2e queue for a host-wide pool of test slots
+shared with the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>).
+The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
+12 logical CPUs and 24 GiB RAM. Set DEV_TEST_SLOTS (or DIAL_TEST_SLOTS, which wins) to override.
+USAGE
+        ;;
+    *)
+        echo "Unknown command: $command" >&2
+        echo "Run ./scripts/dev.sh help for available commands." >&2
+        exit 2
+        ;;
+esac

@@ -1,0 +1,64 @@
+# Self-hosted deployment. Copy .env.example to .env and set BETTER_AUTH_URL (your public
+# URL), POSTGRES_PASSWORD and ELECTRIC_SECRET first. No image is published yet: add
+# docker-compose.build.yml to build a checkout.
+# Development uses this file plus docker-compose.dev.yml through scripts/dev.sh.
+name: dial
+
+services:
+  app:
+    image: ${DIAL_IMAGE:-ghcr.io/iiloni/dial:stable}
+    restart: unless-stopped
+    ports:
+      # 3300 by default: Catch, Throw and Bounce use 3000, 3100 and 3200 on the same host.
+      - '${DIAL_BIND_ADDRESS:-0.0.0.0}:${DIAL_PORT:-3300}:3000'
+    environment:
+      DATABASE_URL: postgres://dial:${POSTGRES_PASSWORD:-dial}@postgres:5432/dial
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3300}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      electric:
+        condition: service_started
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    command: postgres -c wal_level=logical
+    environment:
+      POSTGRES_USER: dial
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dial}
+      POSTGRES_DB: dial
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U dial -d dial']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Streams Postgres changes to clients. Not published: only the app may reach it.
+  electric:
+    image: electricsql/electric:1.8.1
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://dial:${POSTGRES_PASSWORD:-dial}@postgres:5432/dial?sslmode=disable
+      ELECTRIC_SECRET: ${ELECTRIC_SECRET:-change-me}
+    volumes:
+      - electric_data:/app/persistent
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  electric_data:

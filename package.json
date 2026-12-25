@@ -1,0 +1,31 @@
+{
+  "name": "dial",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.6.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "typecheck": "tsc -p scripts/tsconfig.json && pnpm -r typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "node --test scripts/*.test.ts && pnpm -r test",
+    "brand:check": "node scripts/check-brand.ts",
+    "foundation:check": "node scripts/foundation.ts check",
+    "check": "pnpm foundation:check && pnpm brand:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "db:generate": "pnpm --filter @dial/server db:generate",
+    "db:migrate": "pnpm --filter @dial/server db:migrate",
+    "e2e": "./scripts/dev.sh e2e",
+    "db:seed": "pnpm --filter @dial/server db:seed"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.14",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^24.19.0",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.5"
+  }
+}

@@ -1,0 +1,412 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  merge_group:
+    branches: [main]
+    types: [checks_requested]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # PR updates supersede old commits and label state. Main and manual requests queue
+  # by exact commit, so a duplicate waits for the CI it can reuse instead of cancelling it.
+  # An unrelated label must neither cancel tests nor replace the required check.
+  group: ci-${{ github.event_name == 'pull_request' && ((!github.event.label || github.event.label.name == 'merge on pass' || github.event.label.name == 'run e2e') && format('pr-{0}', github.event.pull_request.number) || github.run_id) || github.sha }}
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  reuse:
+    if: ${{ !github.event.label || github.event.label.name == 'merge on pass' || github.event.label.name == 'run e2e' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      run_checks: ${{ steps.ci.outputs.run_checks }}
+      pr_ci_source: ${{ steps.ci.outputs.pr_ci_source }}
+      scope: ${{ steps.scope.outputs.scope }}
+      specs: ${{ steps.scope.outputs.specs }}
+      parent: ${{ steps.scope.outputs.parent }}
+      tree: ${{ steps.scope.outputs.tree }}
+      run_e2e: ${{ steps.ci.outputs.run_e2e }}
+      on_main: ${{ steps.main.outputs.contains }}
+    steps:
+      # The gate of a manual run is `validation` only for a commit `main` contains. This goes
+      # by the commit, since a branch or tag of any name can point at a PR's head. Without an
+      # answer the gate takes its other name. That must not fail the run, which a release may
+      # be waiting for. `main` is never rewritten, so a yes also holds for later attempts.
+      - name: Look for a manually tested commit on main
+        id: main
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          retries: 3
+          script: |
+            const { data } = await github.rest.repos.compareCommitsWithBasehead({
+              ...context.repo,
+              basehead: `refs/heads/main...${context.sha}`,
+              per_page: 1,
+            });
+            core.info(`Compared with main, ${context.sha} is ${data.status}.`);
+            core.setOutput('contains', ['identical', 'behind'].includes(data.status));
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A PR's merge commit and the base it is compared with below.
+          fetch-depth: 2
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter dial
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          FORCE_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'run e2e') }}
+        run: node scripts/change-scope.ts
+      # Preserve the release queue and its explicit retry policy before consulting PRs.
+      - id: exact
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/wait-for-ci.ts check
+      - name: Decide whether to reuse CI
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          TREE: ${{ steps.scope.outputs.tree }}
+          EXPECTED_SCOPE: ${{ steps.scope.outputs.expected }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NEEDS_CHECKS: ${{ steps.exact.outputs.run_checks }}
+          SINGLE_PUSH: ${{ steps.scope.outputs.single_push }}
+          APPROVING: ${{ github.event.action == 'labeled' && github.event.label.name == 'merge on pass' }}
+          E2E_REQUESTED: ${{ steps.scope.outputs.scope != 'docs' && steps.scope.outputs.scope != 'native' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'merge on pass') || contains(github.event.pull_request.labels.*.name, 'run e2e')) }}
+        run: |
+          echo "run_e2e=$E2E_REQUESTED" >> "$GITHUB_OUTPUT"
+          if [[ "$NEEDS_CHECKS" == false ]]; then
+            echo 'run_checks=false' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$E2E_REQUESTED" == true &&
+                  ( "$SINGLE_PUSH" == true || "$APPROVING" == true ) ]]; then
+            node scripts/pr-ci-reuse.ts
+          else
+            echo 'run_checks=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    needs: reuse
+    if: needs.reuse.outputs.run_checks == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The Actions run's head_sha is the branch tip, not the merge commit tested here.
+      - name: Full CI for PR ${{ github.event.pull_request.number }} at ${{ github.sha }}
+        if: github.event_name == 'pull_request' && needs.reuse.outputs.scope == 'full' && needs.reuse.outputs.run_e2e == 'true'
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: bash scripts/ci-check.sh "$SCOPE"
+        env:
+          SCOPE: ${{ needs.reuse.outputs.scope }}
+
+  android-build:
+    name: android build
+    needs: reuse
+    if: needs.reuse.outputs.run_checks == 'true' && contains(fromJSON('["full","web","native"]'), needs.reuse.outputs.scope)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The release gate and `validation` expect this job to succeed, so until the Gradle project
+      # is here it passes without building. The Java files shared with the other apps are not one.
+      - name: Look for the Android project
+        id: project
+        run: |
+          if [[ -n "$(git ls-files 'apps/web/android/*gradle*')" ]]; then
+            echo 'gradle=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::There is no Android project yet, so nothing was built.'
+          fi
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        if: steps.project.outputs.gradle == 'true'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: steps.project.outputs.gradle == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        if: steps.project.outputs.gradle == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        if: steps.project.outputs.gradle == 'true'
+      - run: pnpm install --frozen-lockfile
+        if: steps.project.outputs.gradle == 'true'
+      - name: Install Android SDK packages
+        if: steps.project.outputs.gradle == 'true'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - name: Compile and unit test bundled debug apps for all channels
+        if: steps.project.outputs.gradle == 'true'
+        # One runner and Gradle cache; no emulator, signing secrets or release artifacts.
+        run: |
+          for channel in dev stable preview; do
+            DIAL_CHANNEL="$channel" pnpm --filter @dial/web android:sync
+            (cd apps/web/android && ./gradlew "assemble${channel^}Debug" "test${channel^}DebugUnitTest" \
+              --no-daemon --no-configuration-cache)
+          done
+
+  # Each shard has its own runner and dev stack.
+  e2e-desktop:
+    name: e2e desktop (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: reuse
+    if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope != 'specs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: &e2e-shards
+      fail-fast: false
+      matrix:
+        # Add shards as the suite grows. The aggregate jobs below keep their names.
+        shard: [1]
+    env:
+      PROJECT: desktop
+    steps: &e2e-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{ print $2 }')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # The runner image already has the libraries Chromium links against. Fetching them
+      # again goes through apt, which has taken seven minutes on a slow day, so that only
+      # happens when a launch shows one is missing.
+      - name: Install Chromium
+        run: |
+          pnpm exec playwright install chromium
+          launch="import { chromium } from '@playwright/test'; await (await chromium.launch()).close();"
+          node --input-type=module -e "$launch" || pnpm exec playwright install-deps chromium
+      # Builds the development image into this builder from layers kept between runs, so its
+      # Debian packages are only fetched when the Dockerfile changes. `dev.sh up` then builds
+      # the same image and finds every layer here. Writing the image out is what downloads
+      # the kept layers: a build with no output reads only their names, and `dev.sh up` would
+      # run every step again. One job keeps the layers: each would otherwise store a copy of
+      # its own after a change.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: development
+          outputs: type=oci,dest=${{ runner.temp }}/dev-image.tar
+          cache-from: type=gha,scope=dev-image
+          cache-to: ${{ env.PROJECT == 'desktop' && matrix.shard == 1 && 'type=gha,scope=dev-image,mode=max' || '' }}
+      # Exercises the same worktree stack developers and agents use.
+      - run: ./scripts/dev.sh up
+      # The bare check runner already ran unit tests. Only these need Postgres.
+      - if: env.PROJECT == 'android' && matrix.shard == 1 && (needs.reuse.outputs.scope == 'full' || needs.reuse.outputs.scope == 'server')
+        run: ./scripts/dev.sh exec pnpm --filter @dial/server test .integration.test.ts
+      - if: env.PROJECT == 'android' && matrix.shard == 1 && (needs.reuse.outputs.scope != 'web' || needs.reuse.outputs.specs != '')
+        run: ./scripts/dev.sh e2e --project=api --workers=1
+      - if: env.PROJECT != 'selected'
+        run: ./scripts/dev.sh e2e --project=$PROJECT --shard=${{ matrix.shard }}/${{ strategy.job-total }} --workers=1
+      # One stack, all applicable projects (including API), no empty shards.
+      - if: env.PROJECT == 'selected'
+        env:
+          SPECS: ${{ needs.reuse.outputs.specs }}
+        run: |
+          read -ra files <<< "$SPECS"
+          (( ${#files[@]} > 0 ))
+          # Playwright matches each argument as a regular expression.
+          for i in "${!files[@]}"; do files[i]="/${files[i]//./\\.}$"; done
+          ./scripts/dev.sh e2e --workers=1 "${files[@]}"
+      - if: failure()
+        run: ./scripts/dev.sh logs-once
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: playwright-${{ env.PROJECT }}-${{ matrix.shard }}
+          path: test-results
+          retention-days: 7
+
+  e2e-android:
+    name: e2e android (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: reuse
+    if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope != 'specs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: *e2e-shards
+    env:
+      PROJECT: android
+    steps: *e2e-steps
+
+  e2e-selected:
+    name: changed E2E specs
+    needs: reuse
+    if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope == 'specs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        shard: [1]
+    env:
+      PROJECT: selected
+    steps: *e2e-steps
+
+  # One result per project under the names the release workflow waits for
+  # (scripts/wait-for-ci.ts), however many runners its tests are split over.
+  e2e-desktop-passed:
+    name: e2e (desktop)
+    needs: [reuse, e2e-desktop]
+    if: always() && needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope != 'specs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.e2e-desktop.result }}" = success
+
+  e2e-android-passed:
+    name: e2e (android)
+    needs: [reuse, e2e-android]
+    if: always() && needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope != 'specs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.e2e-android.result }}" = success
+
+  # Without approval the gate reports as `checks before approval`, and GitHub holds the PR
+  # because `validation` never reported. GitHub goes by the latest `validation` on a commit,
+  # whichever run or PR it came from, so a pass that is already there must be answered by a
+  # failing one instead. Only this job's `confirmed` allows the other name: if it is skipped,
+  # cancelled or cannot read the checks, the gate is `validation` and fails. It names the run
+  # attempt, because rerunning the gate alone keeps this job's answer from an earlier one.
+  # It runs last, since a pass can land while the tests run, and never runs the PR's code.
+  waiting:
+    name: waiting for approval
+    needs: [reuse, check, android-build, e2e-desktop-passed, e2e-android-passed, e2e-selected]
+    # Taking the approval back always reports a failing `validation`.
+    if: always() && needs.reuse.result != 'skipped' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'merge on pass') && !(github.event.action == 'unlabeled' && github.event.label.name == 'merge on pass')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+    outputs:
+      confirmed: ${{ steps.standing.outputs.confirmed }}
+    steps:
+      - name: Look for a validation this commit could merge on
+        id: standing
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const runs = await github.paginate(github.rest.checks.listForRef, {
+              ...context.repo,
+              ref: context.payload.pull_request.head.sha,
+              check_name: 'validation',
+              filter: 'all',
+              per_page: 100,
+            });
+            // GitHub accepts success, neutral and skipped. A pending one may still pass.
+            const standing = runs.filter(run => !['failure', 'cancelled', 'timed_out'].includes(run.conclusion));
+            for (const run of standing) core.info(`${run.conclusion ?? run.status}: ${run.html_url}`);
+            core.setOutput('confirmed', standing.length === 0 ? process.env.GITHUB_RUN_ATTEMPT : '');
+
+  # A red `checks before approval` from a draft run would stay on the commit after approval,
+  # since `validation` has another name and does not replace it. This does, once nothing
+  # failed. Nothing requires it, and it runs beside the gate so that it never delays it.
+  settled:
+    name: ${{ contains(github.event.pull_request.labels.*.name, 'merge on pass') && 'checks before approval' || 'settled checks' }}
+    needs: [reuse, check, android-build, e2e-desktop-passed, e2e-android-passed, e2e-selected]
+    if: ${{ !failure() && !cancelled() && needs.reuse.result == 'success' && github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'merge on pass') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo 'Approved, and nothing that ran failed. `validation` decides whether this can merge.'
+
+  # Require `validation` in branch protection: GitHub accepts conditionally skipped jobs,
+  # so requiring the E2E jobs alone would let a PR merge without testing or approval.
+  gate:
+    # A skipped job named validation would count as a passing required check, and so would a
+    # manual run's on a PR that is not approved.
+    name: ${{ needs.reuse.result == 'skipped' && 'Unrelated label' || needs.waiting.outputs.confirmed == github.run_attempt && 'checks before approval' || github.event_name == 'workflow_dispatch' && needs.reuse.outputs.on_main != 'true' && 'manual checks' || 'validation' }}
+    needs: [reuse, check, android-build, e2e-desktop-passed, e2e-android-passed, e2e-selected, waiting]
+    # A draft run that a newer one replaced has nothing to report. `validation` always does.
+    if: always() && needs.reuse.result != 'skipped' && !(cancelled() && needs.waiting.outputs.confirmed == github.run_attempt)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify current approval for the tested head
+        id: approval
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'merge on pass')
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const eventPR = context.payload.pull_request;
+            const { data: pr } = await github.rest.pulls.get({
+              ...context.repo,
+              pull_number: eventPR.number,
+            });
+            core.setOutput('current', pr.state === 'open' && pr.base.ref === eventPR.base.ref &&
+              pr.head.sha === eventPR.head.sha && pr.labels.some(label => label.name === 'merge on pass'));
+      - name: Explain a rerun of the gate alone
+        if: needs.waiting.outputs.confirmed && needs.waiting.outputs.confirmed != github.run_attempt
+        run: echo '::error::Only the gate was rerun, so nothing looked for an earlier validation again. Use "Re-run all jobs".'
+      - name: Require completed validation
+        env:
+          BEFORE_APPROVAL: ${{ needs.waiting.outputs.confirmed == github.run_attempt }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          E2E_REQUESTED: ${{ needs.reuse.outputs.run_e2e }}
+          SCOPE: ${{ needs.reuse.outputs.scope }}
+          FORCE_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'run e2e') }}
+          SELECTED_RESULT: ${{ needs.e2e-selected.result }}
+          MERGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'merge on pass') }}
+          REUSE_RESULT: ${{ needs.reuse.result }}
+          RUN_CHECKS: ${{ needs.reuse.outputs.run_checks }}
+          PR_CI_SOURCE: ${{ needs.reuse.outputs.pr_ci_source }}
+          PR_APPROVED_NOW: ${{ steps.approval.outputs.current }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          NATIVE_RESULT: ${{ needs.android-build.result }}
+          DESKTOP_RESULT: ${{ needs.e2e-desktop-passed.result }}
+          ANDROID_RESULT: ${{ needs.e2e-android-passed.result }}
+        run: bash scripts/ci-validation.sh
+      # Main and Release verify this marker and the jobs for the recorded scope.
+      - name: Validated PR ${{ github.event.pull_request.number }} on ${{ needs.reuse.outputs.parent }} with tree ${{ needs.reuse.outputs.tree }} using ${{ needs.reuse.outputs.pr_ci_source && 'full' || needs.reuse.outputs.scope }} at ${{ github.sha }}
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'merge on pass') && needs.reuse.outputs.parent != ''
+        env:
+          TREE: ${{ needs.reuse.outputs.tree }}
+          BASE: ${{ needs.reuse.outputs.parent }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "$BASE"
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"

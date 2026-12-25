@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+.env*
+!.env.example
+*.jks
+*.keystore
+*.tsbuildinfo
+.tanstack/
+test-results/
+playwright-report/
+.backups/

@@ -8,6 +8,7 @@ Dial is being built. [The spec](docs/spec.md) says what the first version does.
 - [Data model](docs/data-model.md) and [algorithms](docs/algorithms.md)
 - [Branding](docs/branding.md)
 - [Decisions](docs/decisions/)
+- [Development](DEVELOPMENT.md), [worktrees](WORKTREES.md) and [CI](docs/ci.md)
 - [Agent guide](AGENTS.md)
 
 Companion to [Catch](https://github.com/iiloni/catch), [Throw](https://github.com/iiloni/throw), and [Bounce](https://github.com/iiloni/bounce).
