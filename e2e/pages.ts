@@ -23,7 +23,7 @@ export type Audited = {
   shows: string;
   /** Narrows a long list there, and waits until it has: that adds no words of its own. */
   narrow?: (page: Page) => Promise<unknown>;
-  /** What to open there, such as a sheet, and what only that says: not the page behind it. */
+  /** What to open there, such as a sheet, and what that says. The page behind it doesn't count. */
   open?: [act: (page: Page) => Promise<unknown>, shows: string];
   /** Seen by whom: an account with bags, gear and brews, one without, one that is new, nobody, or an admin. */
   as?: 'guided' | 'empty' | 'new' | 'nobody' | 'admin';
@@ -177,19 +177,20 @@ export async function signInAs(page: Page, as: Audited['as']) {
   return null;
 }
 
-/** What a page or a sheet says, in sight of the user, and not what the shell around it does. */
-const words = (page: Page, text: string) =>
-  page
-    .locator('main, [role="dialog"], [data-mode-question]')
-    .getByText(text)
-    .filter({ visible: true });
+/** What opens over a page, or beside it: a sheet, the pane with an open bag, or the first question. */
+const OPENED = '[role="dialog"], [data-detail-pane], [data-mode-question]';
+const ANYWHERE = `main, ${OPENED}`;
+
+/** Where this is said in sight of the user, and not by the shell around the page. */
+const words = (page: Page, text: string, where: string) =>
+  page.locator(where).getByText(text).filter({ visible: true });
 
 /**
  * Waits for a page or a sheet to say this. Any text would not do: the shell has some of its own, such as
  * the hidden "Skip to content", while the page's code and rows are on their way.
  */
-const says = (page: Page, text: string) =>
-  expect(words(page, text).first(), `The page never said "${text}"`).toBeVisible({
+const says = (page: Page, text: string, where: string) =>
+  expect(words(page, text, where).first(), `The page never said "${text}"`).toBeVisible({
     timeout: APP_LOAD_TIMEOUT,
   });
 
@@ -201,16 +202,17 @@ export async function openPage(
 ) {
   if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
   await page.goto(typeof path === 'string' ? path : path(bar as Bar));
-  await says(page, shows);
+  await says(page, shows, ANYWHERE);
   // For what flashes just after, and for rows that nothing above waits for.
   await page.waitForTimeout(1000);
   await narrow?.(page);
   if (open) {
     const [act, opened] = open;
-    // Or a sheet that never opened would pass for one that did.
-    expect(await words(page, opened).count(), `"${opened}" is there before it is opened`).toBe(0);
+    // Such as in the open bag that a sheet goes over. One that never opened would pass for one that did.
+    const before = await words(page, opened, OPENED).count();
+    expect(before, `"${opened}" is there before it is opened`).toBe(0);
     await act(page);
-    await says(page, opened);
+    await says(page, opened, OPENED);
   }
   await atRest(page);
 }
