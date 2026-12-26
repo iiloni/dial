@@ -39,7 +39,8 @@ steps to add or change a collection, the known limits and how to test.
 
 - A change the server has taken leaves the outbox and is shown by `lib/takenWrites.ts` until its rows are saved. It must never
   cover a newer row. `docs/sync.md` has how that is decided. Keep `GIVE_UP_MS` at 30 seconds.
-- An IndexedDB change commits before the page does anything else. One that reads first says `'commits later'`.
+- Every transaction on the outbox's IndexedDB, a read too, commits before the page does anything else: a change waits behind the
+  others, and a reload undoes one that still waits. A change that reads first says `'commits later'`.
 - The outbox gives up on errors whose message names a 4xx. Errors it tries again keep their fixed messages
   (`classifyWriteError`).
 

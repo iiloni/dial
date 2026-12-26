@@ -46,6 +46,36 @@ it('rejects when the outbox opens but cannot be read', async () => {
   await expect(countQueuedWrites('ada')).rejects.toThrow('closing');
 });
 
+it('commits all it asks at once, since a change waits behind it', async () => {
+  const { storage: outbox, taken } = await openOutbox('ada');
+  if (!taken) throw new Error('Nothing is kept');
+  await taken.take('0', 'write');
+  const { IDBDatabase, IDBTransaction } = await import('fake-indexeddb');
+  const begin = IDBDatabase.prototype.transaction;
+  const open = new Set<IDBTransaction>();
+  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+    this: IDBDatabase,
+    ...args
+  ) {
+    const transaction = begin.apply(this, args);
+    open.add(transaction);
+    return transaction;
+  });
+  const commit = IDBTransaction.prototype.commit;
+  vi.spyOn(IDBTransaction.prototype, 'commit').mockImplementation(function (this: IDBTransaction) {
+    open.delete(this);
+    commit.call(this);
+  });
+  await outbox.set('tx:1', 'write');
+  expect(await outbox.keys()).toEqual(['taken:0', 'tx:1']);
+  expect(await outbox.get('tx:1')).toBe('write');
+  expect(await taken.all()).toEqual([{ id: '0', value: 'write' }]);
+  expect(await countQueuedWrites('ada')).toBe(1);
+  await outbox.delete('tx:1');
+  expect(IDBDatabase.prototype.transaction).toHaveBeenCalledTimes(7);
+  expect(open.size).toBe(0);
+});
+
 describe('an outbox whose connection the browser has closed', () => {
   const connections: IDBDatabase[] = [];
   const closeConnections = () => {
