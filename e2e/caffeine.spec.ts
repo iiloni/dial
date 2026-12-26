@@ -1,5 +1,5 @@
 import { setDate } from './clock';
-import { DESKTOP, DUO, DUO_BETWEEN, FOLD, PAGE_SIZES } from './devices';
+import { DESKTOP, DUO, DUO_BETWEEN, FOLD } from './devices';
 import { expect, type Page, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
@@ -9,7 +9,7 @@ import {
   settled,
   signUp,
 } from './helpers';
-import { resizeTo } from './sizes';
+import { resizeTo, testEverySize } from './sizes';
 import { setTextZoom, zoomText } from './textZoom';
 
 // The Caffeine tab with the taps someone makes. What it shows at which time is tested in
@@ -109,46 +109,41 @@ test('a drink being filled in survives a fold', async ({ page }) => {
 /** Where there is room for two columns: an unfolded phone, a tablet and a desktop. */
 const WIDE = [DUO.unfolded, DUO.unfoldedSideways, FOLD.unfolded, FOLD.unfoldedSideways, DESKTOP];
 
-test('everything is in reach at every size, and stands beside the curve where it can', async ({
-  page,
-}) => {
-  test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
-  await openCaffeine(page);
-  await changeSettings(page, {
-    caffeinePresets: [
-      { id: 'long', label: 'A drink with quite a long name from far away', caffeineMg: 1900 },
-      { id: 'tea', label: 'Tea', caffeineMg: 40 },
-    ],
-  });
-  await button(page, /^Add A drink with/).click();
-  await expect(page.getByText('1,500 mg over')).toBeVisible();
-  const today = page.getByRole('region', { name: 'Today' });
-  for (const [name, size] of Object.entries(PAGE_SIZES))
-    await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-      await resizeTo(page, size);
-      const sideways = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(sideways).toBe(0);
-      const drawn = await curve(page).boundingBox();
-      const listed = await today.boundingBox();
-      if (!drawn || !listed) throw new Error('The curve or the drinks are not shown');
-      // The curve fits its card, also after the page got narrower.
-      expect(drawn.x + drawn.width).toBeLessThanOrEqual(size.width - 16);
-      if (WIDE.some(({ width, height }) => width === size.width && height === size.height)) {
-        expect(listed.x).toBeGreaterThan(drawn.x + drawn.width);
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await expect(curve(page)).toBeInViewport();
-        await expect(today).toBeInViewport();
-      }
-      await button(page, /^More/).click();
-      const form = dialog(page, 'Add a drink');
-      const add = form.getByRole('button', { name: 'Add 1,900 mg' });
-      await settled(add);
-      await expect(add).toBeInViewport({ ratio: 0.99 });
-      await page.keyboard.press('Escape');
-      await expect(form).toHaveCount(0);
+testEverySize('the curve, the drinks and the sheet', {
+  open: async (page) => {
+    await openCaffeine(page);
+    await changeSettings(page, {
+      caffeinePresets: [
+        { id: 'long', label: 'A drink with quite a long name from far away', caffeineMg: 1900 },
+        { id: 'tea', label: 'Tea', caffeineMg: 40 },
+      ],
     });
+    await button(page, /^Add A drink with/).click();
+    await expect(page.getByText('1,500 mg over')).toBeVisible();
+  },
+  check: async (page) => {
+    const size = page.viewportSize();
+    const today = page.getByRole('region', { name: 'Today' });
+    const drawn = await curve(page).boundingBox();
+    const listed = await today.boundingBox();
+    if (!size || !drawn || !listed) throw new Error('The curve or the drinks are not shown');
+    // The curve fits its card, also after the page got narrower.
+    expect(drawn.x + drawn.width).toBeLessThanOrEqual(size.width - 16);
+    // And stands beside the drinks where it can.
+    if (WIDE.some(({ width, height }) => width === size.width && height === size.height)) {
+      expect(listed.x).toBeGreaterThan(drawn.x + drawn.width);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(curve(page)).toBeInViewport();
+      await expect(today).toBeInViewport();
+    }
+    await button(page, /^More/).click();
+    const form = dialog(page, 'Add a drink');
+    const add = form.getByRole('button', { name: 'Add 1,900 mg' });
+    await settled(add);
+    await expect(add).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+  },
 });
 
 /**
@@ -195,38 +190,45 @@ const acrossBedtime = (page: Page, bedtime: number) =>
     return { problems, rows };
   }, bedtime);
 
+/** The poses to look at, each in a test of its own, so that none comes near its time limit. */
+const POSES = {
+  folded: FOLD.folded,
+  'folded sideways': FOLD.foldedSideways,
+  unfolded: FOLD.unfolded,
+};
+/** In minutes after midnight. Just after midnight, bedtime is at the other end of the chart. */
+const BEDTIMES = [
+  { bedtime: '22:30', shown: '10:30 PM', minutes: 1350 },
+  { bedtime: '00:40', shown: '12:40 AM', minutes: 40 },
+];
+
 test.describe('“Now” and “Bedtime” stay apart at any time', () => {
   test.describe.configure({ mode: 'parallel' });
   // Whether they fit side by side changes a few hours before bedtime, at another minute for each
-  // width and size of the text. Just after midnight, bedtime is at the other end of the chart.
-  for (const [bedtime, minutes] of [
-    ['22:30', 1350],
-    ['00:40', 40],
-  ] as const)
-    for (const zoom of [1, 1.3, 2])
-      test(`with text at ${zoom}×, to bed at ${bedtime}`, async ({ page }) => {
+  // width and size of the text.
+  for (const zoom of [1, 1.3, 2])
+    for (const [pose, size] of Object.entries(POSES))
+      test(`${pose}, with text at ${zoom}×`, async ({ page }) => {
         test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
         await setDate(page, '2026-12-16T00:01:00Z');
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await zoomText(page, zoom);
         await signUp(page, 'UTC', '/insights');
         await button(page, 'Add Matcha, 70 mg').click({ timeout: APP_LOAD_TIMEOUT });
-        await changeSettings(page, { bedtime });
         await expect(curve(page)).toBeVisible();
         await setTextZoom(page, zoom);
         await expect(page.locator('html')).toHaveCSS('--text-zoom', String(zoom));
-        // A page that wakes asks the server for news, which here would be at every step.
-        await page.context().setOffline(true);
-        for (const [name, size] of Object.entries({
-          folded: FOLD.folded,
-          'folded sideways': FOLD.foldedSideways,
-          unfolded: FOLD.unfolded,
-        }))
-          await test.step(name, async () => {
-            await resizeTo(page, size);
-            // The curve follows the clock only while it is on screen.
-            await curve(page).scrollIntoViewIfNeeded();
+        await resizeTo(page, size);
+        // The curve follows the clock only while it is on screen.
+        await curve(page).scrollIntoViewIfNeeded();
+        for (const { bedtime, shown, minutes } of BEDTIMES)
+          await test.step(`to bed at ${bedtime}`, async () => {
+            await changeSettings(page, { bedtime });
+            await expect(curve(page).locator('title')).toContainText(shown.replace(' ', '\u202f'));
+            // A page that wakes asks the server for news, which here would be at every step.
+            await page.context().setOffline(true);
             const { problems, rows } = await acrossBedtime(page, minutes);
+            await page.context().setOffline(false);
             expect(problems).toEqual([]);
             // Both ways to place them came up, or the time went by without the chart.
             expect(rows.one).toBeGreaterThan(0);
