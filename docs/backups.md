@@ -77,8 +77,10 @@ connection to Postgres, or on a database that was migrated for the restore, it s
 
 A restore that is killed halfway changes nothing either, but leaves copies of the data: a scratch database and
 files in `.tmp/`. Postgres can take a minute to notice the kill, and until then it keeps the tables locked and the
-scratch database counts as in use. The server looks for one when it starts and in the first minutes after, and before
-each restore. The files go once nothing has worked on them for five minutes, by a running server or the next restore.
+scratch database counts as in use. So the server looks for one five times, a minute apart, after it starts and after
+each restore of its own, and never while it makes or restores a backup. A time that it cannot reach Postgres does not
+count. Each restore looks as well, before it begins. The files go once nothing has worked on them for five minutes, by a
+running server or the next restore.
 
 While it restores, it answers `503` to everything but its health and compatibility checks.
 
@@ -100,8 +102,9 @@ role that the pooler usually does not know, and then stops before it changes any
 goes to Postgres itself.
 
 A restore needs free space for a while, about seven times the size of the database: for copies of the data, and
-for what Postgres logs meanwhile. It does not start without it. The server cannot see the database's disk, so it
-looks for all of it where the backups are, also when that is another disk.
+for what Postgres logs meanwhile. Another 64 MB always stay free. It does not start without that, and the message that
+refuses it names all that has to be free. The server cannot see the database's disk, so it looks for all of it where the
+backups are, also when that is another disk.
 
 ## The script
 

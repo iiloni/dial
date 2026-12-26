@@ -422,6 +422,19 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect((await readUpdateState(config.backupsDir)).failure).toBeNull();
   });
 
+  it('starts once as much is free as it said it needs', async () => {
+    const free = (megabytes: number) =>
+      vi.mocked(statfs).mockResolvedValueOnce({ bavail: megabytes, bsize: 1024 * 1024 } as never);
+    await change();
+    free(1);
+    const refusal = await restoreBackup(config, pathOf(backup)).catch((error: Error) => error);
+    const needed = Number(/needs about (\d+) MB of free space/.exec(String(refusal))?.[1]);
+    // One more, as the database may have grown a little since: autovacuum adds to it.
+    free(needed + 1);
+    await restoreBackup(config, pathOf(backup));
+    expect(await everything()).toEqual(original);
+  });
+
   it('makes no safety backup for a backup whose tables do not match', async () => {
     const safetyBackups = await kinds('pre-restore');
     await sql`CREATE TABLE operators_own (a int)`;
@@ -593,6 +606,35 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       await reader.end();
       await restore;
     }
+  });
+
+  it('never takes the scratch database of a restore that starts or runs meanwhile', async () => {
+    await change();
+    let restoring = true;
+    let besideScratch = 0;
+    /** The copy that a restore holds a connection for. */
+    const inUse = async () =>
+      (
+        await admin`
+          SELECT datname AS name FROM pg_database
+          WHERE datname LIKE 'dial_restore_%'
+            AND datname IN (SELECT application_name FROM pg_stat_activity)`
+      ).map(({ name }) => name as string);
+    // As the server's look each minute, only all the time.
+    const look = async () => {
+      while (restoring) {
+        const [before] = await inUse();
+        await dropLeftScratch(config.databaseUrl);
+        if (before && (await inUse()).includes(before)) besideScratch += 1;
+      }
+    };
+    const restored = restoreBackup(config, pathOf(backup)).finally(() => {
+      restoring = false;
+    });
+    await Promise.all([restored, look()]);
+    expect(besideScratch).toBeGreaterThan(0);
+    expect(await everything()).toEqual(original);
+    expect(await scratch()).toEqual([]);
   });
 
   it('clears away the copy that a killed restore left, and not one in use', async () => {

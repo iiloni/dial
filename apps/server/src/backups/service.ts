@@ -34,6 +34,29 @@ export const isBusy = () => running !== null;
 /** When the backup or restore under way started. */
 export const startedAt = () => running?.startedAt ?? null;
 
+/**
+ * Postgres can take a minute to let go of a restore that was cut off, and until then its copy of the
+ * data counts as in use. So the server looks for one in the first minutes after a start, and after
+ * each restore of its own, whose connection may have been lost before it could clear up.
+ */
+const LOOKS = 5;
+let looksLeft = 0;
+let looking: Promise<void> | null = null;
+
+function lookForLeftScratch() {
+  if (running || looking || looksLeft === 0) return;
+  looksLeft -= 1;
+  looking = dropLeftScratch(backupConfig.databaseUrl)
+    .catch((error: unknown) => {
+      // Postgres may be away for longer, as after a full disk.
+      looksLeft += 1;
+      console.error('Could not remove what an interrupted restore left', error);
+    })
+    .finally(() => {
+      looking = null;
+    });
+}
+
 export const BUSY = 'A backup or restore is already running.';
 
 function begin(kind: 'backup' | 'restore') {
@@ -55,6 +78,7 @@ export async function runBackup(
 ) {
   begin('backup');
   try {
+    await looking;
     await first?.();
     const name = await createBackup(backupConfig, { kind });
     if (keep) await pruneBackups(backupConfig.backupsDir, kind, keep);
@@ -77,6 +101,7 @@ export async function runBackup(
 export async function runRestore(name: string, session: AuthSession['session'] | null) {
   begin('restore');
   try {
+    await looking;
     const outcome = await restoreBackup(backupConfig, backupPath(backupConfig.backupsDir, name));
     // The data is in: failing to sign the admin in again does not make that a failure.
     if (session) {
@@ -100,6 +125,7 @@ export async function runRestore(name: string, session: AuthSession['session'] |
     };
   } finally {
     running = null;
+    looksLeft = LOOKS;
   }
 }
 
@@ -176,22 +202,15 @@ export async function runDueBackup(now = new Date()) {
 
 /** Checks the schedule each minute. A missed day is caught up when the server next runs. */
 export function startBackupSchedule() {
-  // Postgres can take a minute to notice that a killed restore is gone, and until then its copy of
-  // the data counts as in use.
-  let sweeps = 5;
   const tick = () => {
     // What a restart cut short is too new to clear away at this start.
     clearStaleWork(backupConfig.backupsDir, { twice: true }).catch(() => {});
-    if (!isBusy() && sweeps > 0) {
-      sweeps -= 1;
-      dropLeftScratch(backupConfig.databaseUrl).catch((error: unknown) =>
-        console.error('Could not remove what an interrupted restore left', error),
-      );
-    }
+    lookForLeftScratch();
     return runDueBackup().catch((error: unknown) =>
       console.error('Scheduled backup failed', error),
     );
   };
+  looksLeft = LOOKS;
   setInterval(tick, 60_000).unref();
   void tick();
 }
