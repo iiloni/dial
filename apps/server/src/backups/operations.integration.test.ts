@@ -30,12 +30,14 @@ import {
   takeRestoreTurn,
   testPostgres,
 } from '../testing/server';
-import { DATABASE, writeArchive } from './archive';
+import { DATABASE, extractFile, openArchive, writeArchive } from './archive';
 import { backUpBeforeUpdate, finishUpdate } from './beforeUpdate';
 import { createBackup, restoreBackup } from './operations';
-import { databaseInfo, dropLeftScratch, dumpDatabase } from './postgres';
+import { databaseInfo, dropLeftScratch, dumpDatabase, restoreDatabase } from './postgres';
 import { type BackupConfig, listBackups, readUpdateState, writeUpdateState } from './store';
 
+// Long enough for the tests that let go of a table once something waits for it.
+vi.mock('./lockTimeout', () => ({ LOCK_TIMEOUT_MS: 5000 }));
 vi.mock('node:fs/promises', async (actual) => {
   const fs = await actual<typeof import('node:fs/promises')>();
   return { ...fs, statfs: vi.fn(fs.statfs) };
@@ -508,6 +510,74 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await scratch()).toEqual([]);
     expect(await work()).toEqual([]);
   });
+
+  it('has Postgres let go of the tables soon after a restore whose container is gone', async () => {
+    // Only a lost network shows it, so this reads what the session that holds the locks has set.
+    await sql.unsafe(`
+      CREATE FUNCTION say_timeouts() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'quiet for %, unanswered for %',
+        current_setting('tcp_keepalives_idle'), current_setting('tcp_user_timeout'); END $$;
+      CREATE TRIGGER say BEFORE INSERT ON bags FOR EACH ROW EXECUTE FUNCTION say_timeouts()`);
+    try {
+      await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(
+        /quiet for 20s?, unanswered for 50(s|000)/,
+      );
+    } finally {
+      await sql`DROP FUNCTION say_timeouts() CASCADE`;
+    }
+  });
+
+  it('gives up on a table that something else holds for good', async () => {
+    const before = await everything();
+    // One that the server asks for itself, and one that only the dump needs.
+    for (const [table, error] of [
+      ['brew_logs', /lock timeout/],
+      ['grinders', /statement timeout/],
+    ] as const) {
+      const writer = await hold(`LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE`);
+      await expect(createBackup(config, { kind: 'manual' }))
+        .rejects.toThrow(error)
+        .finally(() => writer.end());
+    }
+    // Reading a table is enough to keep a restore from emptying it.
+    const reader = await hold('SELECT 1 FROM bags');
+    await expect(restoreBackup(config, pathOf(backup)))
+      .rejects.toThrow(/lock timeout/)
+      .finally(() => reader.end());
+    expect(await everything()).toEqual(before);
+  });
+
+  it('gives up on a held table also when its connection was cut off on the way', async () => {
+    const before = await everything();
+    const workDir = await mkdtemp(join(dir, 'work-'));
+    const dumpFile = join(workDir, DATABASE);
+    await extractFile(await openArchive(pathOf(backup)), DATABASE, dumpFile);
+    const holders: postgres.Sql[] = [];
+    try {
+      const restoring = restoreDatabase(config.databaseUrl, dumpFile, {
+        workDir,
+        migrationsFolder,
+        migrated: true,
+        // The restore's own connection has had nothing to do since before the dump was loaded.
+        beforeReplace: async () => {
+          const ended = await admin`
+            SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+            WHERE application_name LIKE 'dial_restore_%'`;
+          expect(ended).toHaveLength(1);
+          holders.push(await hold('LOCK TABLE drizzle.__drizzle_migrations'));
+        },
+      });
+      const error: unknown = await restoring.then(
+        () => null,
+        (reason: unknown) => reason,
+      );
+      expect(`${error} ${error instanceof Error ? error.cause : ''}`).toMatch(/lock timeout/);
+    } finally {
+      for (const holder of holders) await holder.end();
+    }
+    expect(await everything()).toEqual(before);
+    expect(await scratch()).toEqual([]);
+  }, 30_000);
 
   it('is seen to be under way by the name of its scratch copy, whatever the URL says', async () => {
     const url = new URL(config.databaseUrl);

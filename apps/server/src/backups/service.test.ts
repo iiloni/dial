@@ -3,6 +3,7 @@ import { DEFAULT_BACKUP_SCHEDULE } from '@dial/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackupError } from './errors';
 import { createBackup, type RestoreOutcome, restoreBackup } from './operations';
+import { dropLeftScratch } from './postgres';
 import {
   backupOverview,
   isBusy,
@@ -171,6 +172,22 @@ it('keeps looking for what a killed operation left, which is too new when the se
     vi.advanceTimersByTime(10 * 60_000);
     expect(vi.mocked(clearStaleWork).mock.calls.length).toBeGreaterThan(5);
     expect(clearStaleWork).toHaveBeenLastCalledWith(expect.any(String), { twice: true });
+  } finally {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  }
+});
+
+it('looks again for the copy of a killed restore, once Postgres has noticed that it is gone', () => {
+  vi.useFakeTimers();
+  vi.mocked(dropLeftScratch).mockClear();
+  try {
+    startBackupSchedule();
+    expect(dropLeftScratch).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(2 * 60_000);
+    expect(dropLeftScratch).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(vi.mocked(dropLeftScratch).mock.calls.length).toBeLessThan(10);
   } finally {
     vi.clearAllTimers();
     vi.useRealTimers();

@@ -9,7 +9,7 @@ Paths are in `apps/server/src/backups`. Start in `operations.ts`: `createBackup`
 | File | Does |
 | --- | --- |
 | `operations.ts` | Making and restoring one, step by step |
-| `postgres.ts` | `pg_dump`, `pg_restore` and `psql`, the scratch database, and swapping the rows |
+| `postgres.ts` | `pg_dump`, `pg_restore` and `psql`, the scratch database, swapping the rows, and what each connection sets (`lockTimeout.ts` for tests to shorten) |
 | `archive.ts`, `zip.ts` | The file: its manifest, checksums and what is refused |
 | `store.ts` | The folder: listing, names, pruning, free space, `schedule.json` and `update.json` |
 | `service.ts` | One backup or restore at a time in the app, the daily schedule, and what the page is told |
