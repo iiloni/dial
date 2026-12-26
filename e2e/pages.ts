@@ -152,25 +152,13 @@ export const PAGES: Audited[] = [
   },
 ];
 
-/** Who is signed in: the bar that was filled for them, if any, and how many rows of each collection they have. */
+/** The bar that was filled for who is signed in, if any, and how many rows of each collection they have. */
 export type SignedIn = { bar: Bar | null; rows: Record<string, number> };
 
-/** Signs in as a page wants it, and waits until the device can open the next page from what it has stored. */
+/** Signs in as a page wants it. The rows can still be on their way to the server. */
 export async function signInAs(page: Page, as: Audited['as']): Promise<SignedIn> {
   const bar = await fillBar(page, as);
-  if (as === 'nobody') return { bar, rows: {} };
-  if (bar)
-    await expect.poll(() => queuedCount(page, bar.account), { timeout: SYNC_TIMEOUT }).toBe(0);
-  let rows: SignedIn['rows'] = {};
-  // Streamed rows are shown before they are stored. Without them the next page would start from
-  // none. It also gives this page the time to start: Firefox can crash when it is loaded again before that.
-  await expect(async () => {
-    const { shown, stored } = await countRows(page);
-    expect(shown.bars).toBe(1);
-    expect(stored).toEqual(shown);
-    rows = shown;
-  }).toPass({ intervals: [100], timeout: SYNC_TIMEOUT });
-  return { bar, rows };
+  return { bar, rows: bar ? (await countRows(page)).shown : {} };
 }
 
 /** How many rows of each collection a page shows, and how many the device has stored. */
@@ -182,7 +170,7 @@ const countRows = (page: Page) =>
     for (const [id, { collection }] of syncedCollections) {
       const { adapter } = collection.config.persistence;
       shown[id] = collection.size;
-      // A browser that stores nothing has a client without this.
+      // A browser without a database for them has an adapter without this.
       stored[id] = adapter.scanRows ? (await adapter.scanRows(id)).length : collection.size;
     }
     return { shown, stored };
@@ -199,6 +187,10 @@ async function fillBar(page: Page, as: Audited['as']) {
   } else if (as === 'new' || as === 'empty') {
     const mode = as === 'new' ? null : 'guided';
     await openAs(page, await createAccount(page.request, undefined, mode), '/');
+    // Firefox can crash when a page that is still starting is loaded again.
+    await expect(page.locator('[data-page-header]').first()).toBeAttached({
+      timeout: APP_LOAD_TIMEOUT,
+    });
   } else {
     const bar = await openBar(page, [
       { name: 'Kenya', pulled: 4.3 },
@@ -308,45 +300,62 @@ export async function openPage(
   await atRest(page);
 }
 
-type Account = SignedIn & { context: BrowserContext; token: string | null };
-/** The accounts of this worker, by who sees the page. They end with its browser. */
-const accounts = new Map<Audited['as'], Account>();
+type Account = SignedIn & { context: BrowserContext; token: string };
+/** The account with bags, gear and brews that the tests of this worker share. It ends with its browser. */
+let shared: Account | undefined;
 
-async function accountFor(browser: Browser, { as, changes }: Audited): Promise<Account> {
-  const known = accounts.get(as);
-  if (known && !changes) {
-    // Restoring a backup, or another test as the admin, can have signed it out.
-    const session = await known.context.request.get('/api/auth/get-session', {
-      headers: { Authorization: `Bearer ${known.token}` },
-    });
-    if (session.ok() && (await session.json())) return known;
-    accounts.delete(as);
-    await known.context.close();
-  }
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const signedIn = await signInAs(page, as);
-  const token = await page.evaluate(() => localStorage.getItem('dial-auth-token'));
-  await page.close();
-  const account = { ...signedIn, context, token };
-  if (token && !changes) accounts.set(as, account);
-  return account;
+/** Whether the account still has its session: restoring a backup, for one, ends it. */
+async function isSignedIn({ context, token }: Account) {
+  const session = await context.request.get('/api/auth/get-session', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return session.ok() && (await session.json()) !== null;
 }
 
 /**
- * A new tab that is signed in as the page wants it, and what opens the page there. Signing in and
- * filling a bar takes longer than most checks, so the tests of a worker share an account for each `as`,
- * except the pages that change it. `close` is for the end of a test that passed. One that failed leaves
- * the tab for Playwright's picture, and the next test gets another worker.
+ * Waits until the server has what was made and the device has stored it, so that the next tab can start
+ * from that. One that is opened sooner starts from nothing, and its sync can hang for half a minute.
+ */
+async function handOver(page: Page, { bar }: SignedIn) {
+  const id = bar?.account;
+  if (id) await expect.poll(() => queuedCount(page, id), { timeout: SYNC_TIMEOUT }).toBe(0);
+  await expect(async () => {
+    const { shown, stored } = await countRows(page);
+    expect(stored).toEqual(shown);
+  }).toPass({ intervals: [100], timeout: SYNC_TIMEOUT });
+}
+
+/**
+ * A tab that is signed in as the page wants it, and what opens the page there. Signing up and filling a
+ * bar takes longer than most checks, so a worker does it once for the pages that see the usual account
+ * and leave it as it is. The others are too few to share one.
+ *
+ * `close` is for the end of a test that passed. One that failed leaves the tab for Playwright's picture,
+ * and the next test gets another worker.
  */
 export async function prepare(browser: Browser, audited: Audited) {
-  const account = await accountFor(browser, audited);
-  const { context } = account;
+  const shares = !audited.as && !audited.changes;
+  if (shares && shared && !(await isSignedIn(shared))) {
+    await shared.context.close();
+    shared = undefined;
+  }
+  const known = shares ? shared : undefined;
+  const context = known?.context ?? (await browser.newContext());
   const page = await context.newPage();
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  const signedIn = known ?? (await signInAs(page, audited.as));
   return {
     page,
-    close: () => (accounts.get(audited.as)?.context === context ? page : context).close(),
-    openPage: (how?: { watched: boolean }) => openPage(page, audited, account, how),
+    openPage: (how?: { watched: boolean }) => openPage(page, audited, signedIn, how),
+    close: async () => {
+      if (!shares) return context.close();
+      if (!known) {
+        // At the end, since by now most of it is done.
+        await handOver(page, signedIn);
+        const token = await page.evaluate(() => localStorage.getItem('dial-auth-token'));
+        shared = { ...signedIn, context, token: token ?? '' };
+      }
+      await page.close();
+    },
   };
 }

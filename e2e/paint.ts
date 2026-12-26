@@ -138,11 +138,9 @@ async function measureScreen(page: Page) {
     const hide = await page.addStyleTag({ content: HIDDEN });
     behind = await take();
     await hide.evaluate((style) => (style as Element).remove());
+    if (JSON.stringify(await read()) === JSON.stringify(inks)) break;
     await atRest(page);
-    const after = await read();
-    const isSame = JSON.stringify(after) === JSON.stringify(inks);
-    inks = after;
-    if (isSame) break;
+    inks = await read();
   }
   return page.evaluate(
     async ({ inks, shots }) => {
