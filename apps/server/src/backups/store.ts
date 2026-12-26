@@ -220,9 +220,16 @@ async function room(backupsDir: string) {
   return space.bavail * space.bsize - SPACE_MARGIN;
 }
 
-/** Refuses what would fill the disk, before it starts. */
-export async function requireRoom(backupsDir: string, bytes: number, message = NO_ROOM) {
-  if (bytes > (await room(backupsDir))) throw new BackupError(message);
+/**
+ * Refuses what would fill the disk, before it starts. The message gets the space that has to be
+ * free, with what always stays free.
+ */
+export async function requireRoom(
+  backupsDir: string,
+  bytes: number,
+  message: (bytes: number) => string = () => NO_ROOM,
+) {
+  if (bytes > (await room(backupsDir))) throw new BackupError(message(bytes + SPACE_MARGIN));
 }
 
 /** Stops a file that says nothing of its size, or lies, before it fills the disk. */

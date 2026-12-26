@@ -26,10 +26,17 @@ paths:
   resize, call `resizeTo` (`e2e/sizes.ts`), which waits until the layout has followed and stands still, and never a fixed time.
 - To check that a page is in reach at every size, use `testEverySize` (`e2e/sizes.ts`). It splits
   the sizes over tests that run side by side, so that none comes near its time limit.
-- **A new page, view or sheet gets a line in `PAGES` of `e2e/pages.ts`.** `text-size.spec.ts` checks that
+- **A new page, view or sheet gets a line in `PAGES` of `e2e/pages.ts`**, with words that only it says once its
+  rows are there (`shows`), so that a page that stays blank fails. `text-size.spec.ts` checks that
   its text fits at Android's larger font sizes, and `audit.spec.ts` checks it in light and dark at each foldable
   size: whether every text and icon has the contrast the spec asks for, and whether any frame flashes as it opens and folds.
   Both read what was painted (`paint.ts`), since glass and opacity decide what is behind a text. Fix what it finds, or the
   measurement; don't leave a page out. Only `/setup` is not there: it is a page of the Android app.
+- The audit's tests that see the usual account share one per worker (`prepare` in `e2e/pages.ts`), storage included. Mark a page
+  whose opening changes something with `changes`, which gives it an account of its own, and undo what a test itself stores.
+- The recorded opening looks on for a second and the folds take fixed times, since what flashes is found only by looking. Any other wait is for something: a
+  page's words, its rows, or that it stands still (`standsStill` in `e2e/sizes.ts`).
+- Which recorded frames count as a flash is decided in `e2e/frames.ts`, without a browser. Chromium can hand frames over in the
+  wrong order and stamp them late, so change that rule only with a sequence of frames in `scripts/frames.test.ts`.
 - `createAccount` gives an account that has chosen Streamlined. Pass `null` for one that is still to be asked, and use
   `chooseMode` after signing up by the form.

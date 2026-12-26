@@ -32,7 +32,6 @@ vi.mock('@/components/BrandLockup/BrandLockup', () => ({ BrandLockup: () => null
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.unstubAllEnvs();
   mocks.native = false;
   mocks.version = {
     server: { version: '1.2.0', channel: 'stable' },

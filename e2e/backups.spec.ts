@@ -142,7 +142,9 @@ test('admins make, download, upload and delete backups and change the daily sche
   await keepField.press('Enter');
   expect((await saved).ok()).toBeTruthy();
   await page.reload();
-  await expect(schedule.getByLabel('Backups to keep', { exact: true })).toHaveValue(keep);
+  await expect(schedule.getByLabel('Backups to keep', { exact: true })).toHaveValue(keep, {
+    timeout: APP_LOAD_TIMEOUT,
+  });
   await enabled.click();
   await expect(schedule.getByLabel('Backup time', { exact: true })).toHaveCount(0);
 });
@@ -172,7 +174,7 @@ test('the page opened during a restore waits until it is done', async ({ page })
 test('regular accounts cannot see or call server backups', async ({ page }) => {
   const { headers } = await signUp(page);
   await page.goto('/settings/admin/backups');
-  await expect(page).toHaveURL(/\/settings\/bar$/);
+  await expect(page).toHaveURL(/\/settings\/bar$/, { timeout: APP_LOAD_TIMEOUT });
   await expect(page.getByRole('link', { name: 'Backups' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Server backups' })).toHaveCount(0);
   for (const path of ['', '/upload', '/missing/restore']) {

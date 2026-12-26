@@ -1,14 +1,17 @@
 import { openBar } from './barStock';
-import { expect, type Page } from './fixtures';
+import { type Browser, type BrowserContext, expect, type Page } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
   changeSettings,
   createAccount,
   openAs,
+  queuedCount,
+  SYNC_TIMEOUT,
   settled,
   signIn,
 } from './helpers';
 import { atRest } from './paint';
+import { standsStill } from './sizes';
 
 // Every page, view and sheet, for the specs that look at all of them. Add one in a line.
 
@@ -16,11 +19,18 @@ type Bar = Awaited<ReturnType<typeof openBar>>;
 export type Audited = {
   name: string;
   path: string | ((bar: Bar) => string);
-  /** What to open there, such as a sheet. */
-  open?: (page: Page) => Promise<unknown>;
+  /**
+   * What the page itself says once its rows are there, for `openPage` to wait for. Not its title, its
+   * tabs or the dock: they come first, and a page with only those has nothing to check.
+   */
+  shows: string;
+  /** Narrows a long list there, and waits until it has: that adds no words of its own. */
+  narrow?: (page: Page) => Promise<unknown>;
+  /** What to open there, such as a sheet, and what that says. The page behind it doesn't count. */
+  open?: [act: (page: Page) => Promise<unknown>, shows: string];
   /** Seen by whom: an account with bags, gear and brews, one without, one that is new, nobody, or an admin. */
   as?: 'guided' | 'empty' | 'new' | 'nobody' | 'admin';
-  /** Opening it changes what the account has, so it goes after the others that share it. */
+  /** Opening it changes what the account has, so it never comes before others that share the account. */
   changes?: true;
 };
 
@@ -61,49 +71,113 @@ async function findOne(page: Page) {
 
 const grinderOf = ({ grinderId }: Bar) => `/cellar?view=gear&grinder=${grinderId}`;
 
+/** The shot that was logged, on the Bar and in the history. Without its time, which `save` changes. */
+const SHOT = '18 g → 36 g · 4.3';
+const BAR = { path: '/', shows: SHOT };
+const EMPTY_BAR = { path: '/', shows: 'Your bar is empty' };
+const BEANS = { path: '/cellar', shows: '250 g' };
+const GEAR = { path: '/cellar?view=gear', shows: '0 to 10 by 0.1' };
+const GRINDER = { path: grinderOf, shows: 'Adjust zero point' };
+const HISTORY = { path: '/insights?view=history', shows: SHOT };
+
 export const PAGES: Audited[] = [
-  { name: 'Sign in', path: '/login', as: 'nobody' },
-  { name: 'The first question', path: '/', as: 'new' },
-  { name: 'An empty Bar', path: '/', as: 'empty' },
-  { name: 'Bar', path: '/' },
-  { name: 'Bar, Guided', path: '/', as: 'guided' },
-  { name: 'Another brewer', path: '/', open: press(/^Another brewer/) },
-  { name: 'Add caffeine', path: '/', open: key('c') },
-  { name: 'Keyboard shortcuts', path: '/', open: key('?') },
-  { name: 'Beans', path: '/cellar' },
-  { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}` },
-  { name: 'New bag', path: '/cellar', open: press('New bag') },
-  { name: 'Freeze', path: ({ ids }) => `/cellar?bag=${ids[0]}`, open: press('Freeze') },
-  { name: 'Gear', path: '/cellar?view=gear' },
-  { name: 'A grinder', path: grinderOf },
-  { name: 'Swap burrs', path: grinderOf, open: press(/^Swap burrs/) },
-  { name: 'New grinder', path: '/cellar?view=gear', open: press('New grinder') },
-  { name: 'What do you brew with?', path: '/cellar?view=gear', open: press('New brewer') },
-  { name: 'Caffeine', path: '/insights' },
-  { name: 'History', path: '/insights?view=history' },
-  { name: 'A brew', path: '/insights?view=history', open: press(/Kenya.*Harbor/) },
-  { name: 'History filters', path: '/insights?view=history', open: press('Filter') },
-  { name: 'Drift', path: '/insights?view=drift' },
-  { name: 'Brew', path: ({ ids, machine }) => `/brew?bag=${ids[0]}&brewer=${machine}` },
+  { name: 'Sign in', path: '/login', shows: 'Need an account? Sign up', as: 'nobody' },
+  { name: 'The first question', path: '/', shows: 'How do you want to use Dial?', as: 'new' },
+  { name: 'An empty Bar', ...EMPTY_BAR, as: 'empty' },
+  { name: 'Bar', ...BAR },
+  { name: 'Bar, Guided', ...BAR, as: 'guided' },
+  { name: 'Another brewer', ...BAR, open: [press(/^Another brewer/), 'V60'] },
+  { name: 'Add caffeine', ...BAR, open: [key('c'), 'Matcha'] },
+  { name: 'Keyboard shortcuts', ...BAR, open: [key('?'), 'Close what is open'] },
+  { name: 'Beans', ...BEANS },
+  { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}`, shows: 'Finish bag' },
+  { name: 'New bag', ...BEANS, open: [press('New bag'), 'Which coffee?'] },
+  {
+    name: 'Freeze',
+    path: ({ ids }) => `/cellar?bag=${ids[0]}`,
+    shows: 'Finish bag',
+    open: [press('Freeze'), 'How much'],
+  },
+  { name: 'Gear', ...GEAR },
+  { name: 'A grinder', ...GRINDER },
+  { name: 'Swap burrs', ...GRINDER, open: [press(/^Swap burrs/), 'For when other burrs go in.'] },
+  { name: 'New grinder', ...GEAR, open: [press('New grinder'), 'Which way is finer?'] },
+  { name: 'What do you brew with?', ...GEAR, open: [press('New brewer'), 'Kalita Wave'] },
+  { name: 'Caffeine', path: '/insights', shows: 'Active caffeine' },
+  { name: 'History', ...HISTORY },
+  { name: 'A brew', ...HISTORY, open: [press(/Kenya.*Harbor/), 'Delete brew'] },
+  { name: 'History filters', ...HISTORY, open: [press('Filter'), 'Not tasted'] },
+  { name: 'Drift', path: '/insights?view=drift', shows: 'Niche' },
+  {
+    name: 'Brew',
+    path: ({ ids, machine }) => `/brew?bag=${ids[0]}&brewer=${machine}`,
+    shows: 'Pre-infusion',
+  },
   {
     name: 'Brew, Guided',
     path: ({ ids, machine }) => `/brew?bag=${ids[0]}&brewer=${machine}`,
+    shows: 'Weigh the same dose every time',
     as: 'guided',
   },
-  { name: 'Brew, pour-over', path: ({ ids, v60 }) => `/brew?bag=${ids[0]}&brewer=${v60}` },
-  { name: 'How did it taste?', path: '/', open: save, changes: true },
-  { name: 'Advice', path: '/', open: advise, as: 'guided', changes: true },
-  { name: 'Settings, Bar', path: '/settings/bar' },
-  { name: 'Settings, Caffeine', path: '/settings/caffeine' },
-  { name: 'Settings, Appearance', path: '/settings/appearance' },
-  { name: 'Settings, Account', path: '/settings/account' },
-  { name: 'Settings, Update', path: '/settings/update' },
-  { name: 'Settings, Users', path: '/settings/admin/users', open: findOne, as: 'admin' },
-  { name: 'Settings, Backups', path: '/settings/admin/backups', as: 'admin' },
+  {
+    name: 'Brew, pour-over',
+    path: ({ ids, v60 }) => `/brew?bag=${ids[0]}&brewer=${v60}`,
+    shows: 'Water temperature',
+  },
+  { name: 'How did it taste?', ...BAR, open: [save, 'Syrupy'], changes: true },
+  {
+    name: 'Advice',
+    ...BAR,
+    open: [advise, 'Apply to next shot'],
+    as: 'guided',
+    changes: true,
+  },
+  { name: 'Settings, Bar', path: '/settings/bar', shows: 'Temperature' },
+  { name: 'Settings, Caffeine', path: '/settings/caffeine', shows: 'Bedtime cutoff' },
+  { name: 'Settings, Appearance', path: '/settings/appearance', shows: 'Only on this device.' },
+  { name: 'Settings, Account', path: '/settings/account', shows: 'This device' },
+  { name: 'Settings, Update', path: '/settings/update', shows: 'Check for updates' },
+  {
+    name: 'Settings, Users',
+    path: '/settings/admin/users',
+    shows: 'Server accounts',
+    narrow: findOne,
+    as: 'admin',
+  },
+  {
+    name: 'Settings, Backups',
+    path: '/settings/admin/backups',
+    shows: 'Back up this server',
+    as: 'admin',
+  },
 ];
 
-/** Signs in as a page wants it, and returns the bar that was filled for it, if any. */
-export async function signInAs(page: Page, as: Audited['as']) {
+/** The bar that was filled for who is signed in, if any, and how many rows of each collection they have. */
+export type SignedIn = { bar: Bar | null; rows: Record<string, number> };
+
+/** Signs in as a page wants it. The rows can still be on their way to the server. */
+export async function signInAs(page: Page, as: Audited['as']): Promise<SignedIn> {
+  const bar = await fillBar(page, as);
+  return { bar, rows: bar ? (await countRows(page)).shown : {} };
+}
+
+/** How many rows of each collection a page shows, and how many the device has stored. */
+const countRows = (page: Page) =>
+  page.evaluate(async () => {
+    const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+    const shown: Record<string, number> = {};
+    const stored: Record<string, number> = {};
+    for (const [id, { collection }] of syncedCollections) {
+      const { adapter } = collection.config.persistence;
+      shown[id] = collection.size;
+      // A browser without a database for them has an adapter without this.
+      stored[id] = adapter.scanRows ? (await adapter.scanRows(id)).length : collection.size;
+    }
+    return { shown, stored };
+  });
+
+/** Signs in, and fills a bar for who has one. */
+async function fillBar(page: Page, as: Audited['as']) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   if (as === 'nobody') await page.goto('/login');
   else if (as === 'admin') {
@@ -130,20 +204,124 @@ export async function signInAs(page: Page, as: Audited['as']) {
   return null;
 }
 
-/** Opens a page in a tab that `signInAs` signed in. */
-export async function openPage(page: Page, { path, open }: Audited, bar: Bar | null) {
+/** What opens over a page, or beside it: a sheet, the pane with an open bag, or the first question. */
+const OPENED = '[role="dialog"], [data-detail-pane], [data-mode-question]';
+const ANYWHERE = `main, ${OPENED}`;
+
+/** Where this is said in sight of the user, and not by the shell around the page. */
+const words = (page: Page, text: string, where: string) =>
+  page.locator(where).getByText(text).filter({ visible: true });
+
+/**
+ * Waits for a page or a sheet to say this. Any text would not do: the shell has some of its own, such as
+ * the hidden "Skip to content", while the page's code and rows are on their way.
+ */
+const says = (page: Page, text: string, where: string) =>
+  expect(words(page, text, where).first(), `The page never said "${text}"`).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
+
+/** Whether a page has at least these rows, also those that `shows` doesn't name. */
+const hasRows = (page: Page, rows: SignedIn['rows']) =>
+  page.evaluate(async (rows) => {
+    if (Object.keys(rows).length === 0) return true;
+    const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+    return Object.entries(rows).every(
+      ([id, count]) => (syncedCollections.get(id)?.collection.size ?? 0) >= count,
+    );
+  }, rows);
+
+/**
+ * Opens a page in a tab that is signed in for it. Fails while it is blank or has only its shell.
+ * `watched` is for a page that is recorded: it looks on for a second after the page is there, since
+ * what flashes late shows only to one who keeps looking.
+ */
+export async function openPage(
+  page: Page,
+  { path, shows, narrow, open }: Audited,
+  { bar, rows }: SignedIn,
+  { watched = false } = {},
+) {
   if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
   await page.goto(typeof path === 'string' ? path : path(bar as Bar));
-  await expect(page.locator('#root')).not.toBeEmpty({ timeout: APP_LOAD_TIMEOUT });
-  // What a page says comes with its rows, a moment after the page itself.
-  await expect(page.getByText(/\S/).first()).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
-  await page.waitForTimeout(1000);
-  await open?.(page);
+  await says(page, shows, ANYWHERE);
+  await expect
+    .poll(() => hasRows(page, rows), {
+      message: 'The page never had all rows',
+      intervals: [20],
+      timeout: APP_LOAD_TIMEOUT,
+    })
+    .toBe(true);
+  if (watched) await page.waitForTimeout(1000);
+  else await standsStill(page);
+  await narrow?.(page);
+  if (open) {
+    const [act, opened] = open;
+    // Such as in the open bag that a sheet goes over. One that never opened would pass for one that did.
+    const before = await words(page, opened, OPENED).count();
+    expect(before, `"${opened}" is there before it is opened`).toBe(0);
+    await act(page);
+    await says(page, opened, OPENED);
+  }
   await atRest(page);
 }
 
-/** Signs in as the page wants it, and returns what opens the page. */
-export async function prepare(page: Page, audited: Audited) {
-  const bar = await signInAs(page, audited.as);
-  return () => openPage(page, audited, bar);
+type Account = SignedIn & { context: BrowserContext; token: string };
+/** The account with bags, gear and brews that the tests of this worker share. It ends with its browser. */
+let shared: Account | undefined;
+
+/** Whether the account still has its session: restoring a backup, for one, ends it. */
+async function isSignedIn({ context, token }: Account) {
+  const session = await context.request.get('/api/auth/get-session', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return session.ok() && (await session.json()) !== null;
+}
+
+/**
+ * Waits until the server has what was made and the device has stored it, so that the next tab can start
+ * from that. One that is opened sooner starts from nothing, and its sync can hang for half a minute.
+ */
+async function handOver(page: Page, { bar }: SignedIn) {
+  const id = bar?.account;
+  if (id) await expect.poll(() => queuedCount(page, id), { timeout: SYNC_TIMEOUT }).toBe(0);
+  await expect(async () => {
+    const { shown, stored } = await countRows(page);
+    expect(stored).toEqual(shown);
+  }).toPass({ intervals: [100], timeout: SYNC_TIMEOUT });
+}
+
+/**
+ * A tab that is signed in as the page wants it, and what opens the page there. Signing up and filling a
+ * bar takes longer than most checks, so a worker does it once for the pages that see the usual account
+ * and leave it as it is. The others are too few to share one.
+ *
+ * `close` is for the end of a test that passed. One that failed leaves the tab for Playwright's picture,
+ * and the next test gets another worker.
+ */
+export async function prepare(browser: Browser, audited: Audited) {
+  const shares = !audited.as && !audited.changes;
+  if (shares && shared && !(await isSignedIn(shared))) {
+    await shared.context.close();
+    shared = undefined;
+  }
+  const known = shares ? shared : undefined;
+  const context = known?.context ?? (await browser.newContext());
+  const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const signedIn = known ?? (await signInAs(page, audited.as));
+  return {
+    page,
+    openPage: (how?: { watched: boolean }) => openPage(page, audited, signedIn, how),
+    close: async () => {
+      if (!shares) return context.close();
+      if (!known) {
+        // At the end, since by now most of it is done.
+        await handOver(page, signedIn);
+        const token = await page.evaluate(() => localStorage.getItem('dial-auth-token'));
+        shared = { ...signedIn, context, token: token ?? '' };
+      }
+      await page.close();
+    },
+  };
 }

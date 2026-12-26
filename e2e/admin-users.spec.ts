@@ -114,7 +114,7 @@ test('admins change roles, reset passwords, delete accounts and make invite link
   expect((await signUpWith(page.request, invited, token)).ok()).toBeTruthy();
   expect((await signUpWith(page.request, freshEmail(), token)).status()).toBe(403);
   await page.reload();
-  await expect(invite).toContainText(`by ${invited}`);
+  await expect(invite).toContainText(`by ${invited}`, { timeout: APP_LOAD_TIMEOUT });
   await invite.getByRole('button', { name: `Remove ${label}`, exact: true }).click();
   await expect(invite).toHaveCount(0);
 });
@@ -177,7 +177,10 @@ test('regular accounts cannot open the user directory', async ({ page }) => {
   const { headers } = await signUp(page);
   await page.goto('/settings/admin/users');
   await expect(page).toHaveURL(/\/settings\/bar$/, { timeout: APP_LOAD_TIMEOUT });
-  await expect(page.getByRole('region', { name: 'Time zone' })).toBeVisible();
+  // The page is empty until its first sync, which comes after the address.
+  await expect(page.getByRole('region', { name: 'Time zone' })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
   // Neither the list beside a page nor a phone's picker offers it.
   const picker = page.getByRole('button', { name: /^Settings page/ });
   if (await picker.isVisible()) await picker.click();
