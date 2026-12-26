@@ -297,8 +297,10 @@ lists named here.
    `e2e/sync-api.spec.ts`, which sends each one twice and waits for both `txid`s from the real Electric, and a
    spec that edits it offline.
 
-The first shape of a table locks it for a moment. `scripts/prepare-shapes.mjs`, which `dev.sh e2e` runs, opens
-all of `SHAPES` first, so there is nothing to add.
+Electric needs `REPLICA IDENTITY FULL` on a table. If it had to set that as the table's first shape opens, it would deadlock with
+a write under way, which then fails. So `apps/server/src/db/replicaIdentity.ts` sets it right after the migrations, at every start
+of the server and without Electric. It finds the tables in `SHAPES`, also those that a `where` reads, so there is nothing to add. A
+development server that only reloaded has not run it: use `./scripts/dev.sh migrate`.
 
 Load `lib/collections`, and everything in `synced/`, only from components that the router loads lazily, never
 from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data.
