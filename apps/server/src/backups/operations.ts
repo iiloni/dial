@@ -126,7 +126,8 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
   await requireRoom(
     config.backupsDir,
     needed,
-    `Restoring needs about ${Math.ceil(needed / 1024 / 1024)} MB of free space for a while, and the server has less.`,
+    (bytes) =>
+      `Restoring needs about ${Math.ceil(bytes / 1024 / 1024)} MB of free space for a while, and the server has less.`,
   );
 
   let safetyBackup: string | null = null;
