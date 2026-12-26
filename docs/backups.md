@@ -77,7 +77,7 @@ connection to Postgres, or on a database that was migrated for the restore, it s
 
 A restore that is killed halfway changes nothing either, but leaves copies of the data: a scratch database, which the
 next start or restore removes, and files in `.tmp/`, which a running server or the next restore removes once nothing
-has worked on them for five minutes.
+has worked on them for five minutes. After a kill, Postgres can take a minute to let go of the tables.
 
 While it restores, it answers `503` to everything but its health and compatibility checks.
 
@@ -93,6 +93,10 @@ Compose sets up, loads the file as a temporary role without rights. A user that 
 can reach the database host's files or programs is refused. Any other user, such as a plain owner of Dial's
 database on a shared Postgres, loads the file with its own rights: one written to do harm could then destroy
 Dial's live database before anything is checked.
+
+Backups also work when `DATABASE_URL` goes through a pooler such as PgBouncer. As a superuser, a restore makes a
+role that the pooler usually does not know, and then stops before it changes anything: restore with a `DATABASE_URL` that
+goes to Postgres itself.
 
 A restore needs free space for a while, about seven times the size of the database: for copies of the data, and
 for what Postgres logs meanwhile. It does not start without it. The server cannot see the database's disk, so it

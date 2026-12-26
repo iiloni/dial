@@ -36,6 +36,8 @@ import { createBackup, restoreBackup } from './operations';
 import { databaseInfo, dropLeftScratch, dumpDatabase } from './postgres';
 import { type BackupConfig, listBackups, readUpdateState, writeUpdateState } from './store';
 
+// Long enough for the tests that let go of a table once something waits for it.
+vi.mock('./lockTimeout', () => ({ LOCK_TIMEOUT_MS: 5000 }));
 vi.mock('node:fs/promises', async (actual) => {
   const fs = await actual<typeof import('node:fs/promises')>();
   return { ...fs, statfs: vi.fn(fs.statfs) };
@@ -507,6 +509,42 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await everything()).toEqual(original);
     expect(await scratch()).toEqual([]);
     expect(await work()).toEqual([]);
+  });
+
+  it('has Postgres let go of the tables soon after a restore whose container is gone', async () => {
+    // Only a lost network shows it, so this reads what the session that holds the locks has set.
+    await sql.unsafe(`
+      CREATE FUNCTION say_timeouts() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'quiet for %, unanswered for %',
+        current_setting('tcp_keepalives_idle'), current_setting('tcp_user_timeout'); END $$;
+      CREATE TRIGGER say BEFORE INSERT ON bags FOR EACH ROW EXECUTE FUNCTION say_timeouts()`);
+    try {
+      await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(
+        /quiet for 20s?, unanswered for 50(s|000)/,
+      );
+    } finally {
+      await sql`DROP FUNCTION say_timeouts() CASCADE`;
+    }
+  });
+
+  it('gives up on a table that something else holds for good', async () => {
+    const before = await everything();
+    // One that the server asks for itself, and one that only the dump needs.
+    for (const [table, error] of [
+      ['brew_logs', /lock timeout/],
+      ['grinders', /statement timeout/],
+    ] as const) {
+      const writer = await hold(`LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE`);
+      await expect(createBackup(config, { kind: 'manual' }))
+        .rejects.toThrow(error)
+        .finally(() => writer.end());
+    }
+    // Reading a table is enough to keep a restore from emptying it.
+    const reader = await hold('SELECT 1 FROM bags');
+    await expect(restoreBackup(config, pathOf(backup)))
+      .rejects.toThrow(/lock timeout/)
+      .finally(() => reader.end());
+    expect(await everything()).toEqual(before);
   });
 
   it('is seen to be under way by the name of its scratch copy, whatever the URL says', async () => {

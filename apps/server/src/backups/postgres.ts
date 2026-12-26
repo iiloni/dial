@@ -8,21 +8,48 @@ import postgres from 'postgres';
 import { z } from 'zod';
 import type { DatabaseInfo } from './archive';
 import { BackupError, CommandError, RolledBackError } from './errors';
+import { LOCK_TIMEOUT_MS } from './lockTimeout';
+
+/**
+ * How soon Postgres lets go of a connection whose other end is gone. A container that is killed
+ * may not close its own, and Postgres would keep a restore's locks on every table for two hours,
+ * with nobody able to use Dial. Shorter in all than the wait for a lock. Keepalives are for a
+ * connection that is quiet. One with an answer still under way, as while the rows load, sends
+ * none, and would be tried for a quarter of an hour without the last of these, in milliseconds.
+ */
+const LOST_CLIENT = {
+  tcp_keepalives_idle: 20,
+  tcp_keepalives_interval: 10,
+  tcp_keepalives_count: 3,
+  tcp_user_timeout: 50_000,
+};
+
+const settings = (values: Record<string, number>, set = 'SET') =>
+  Object.entries(values)
+    .map(([name, value]) => `${set} ${name} = ${value};\n`)
+    .join('');
 
 // Each step opens its own connection instead of the server's pool: the CLI runs these with
-// no server, and a restore points one at a scratch database. A session that holds a table for
-// good must fail a step, not hang it: one runs as the server starts. It stays open until it is
-// ended: a restore's own says that its scratch database is in use (`dropLeftScratch`).
-function connect(url: string, name = 'dial-backup') {
+// no server, and a restore points one at a scratch database. It stays open until it is ended:
+// a restore's own says that its scratch database is in use (`dropLeftScratch`). The settings
+// follow in a statement: a pooler such as PgBouncer refuses a connection that starts with them.
+async function connect(url: string, name = 'dial-backup') {
   const target = new URL(url);
   // One in the URL would win over the name given here.
   target.searchParams.delete('application_name');
-  return postgres(target.href, {
+  const sql = postgres(target.href, {
     max: 1,
     max_lifetime: null,
     onnotice: () => {},
-    connection: { application_name: name, lock_timeout: 60_000 },
+    connection: { application_name: name },
   });
+  try {
+    await sql.unsafe(settings({ lock_timeout: LOCK_TIMEOUT_MS, ...LOST_CLIENT }));
+  } catch (error) {
+    await sql.end();
+    throw error;
+  }
+  return sql;
 }
 
 /** The connection as libpq's environment, which keeps the password out of process arguments. */
@@ -96,7 +123,7 @@ function run(command: string, args: string[], url: string) {
 
 /** Whether the database has been migrated at all. A new server's has not. */
 export async function hasDialData(url: string) {
-  const sql = connect(url);
+  const sql = await connect(url);
   try {
     const [row] = await sql<{ found: boolean }[]>`
       SELECT to_regclass('drizzle.__drizzle_migrations') IS NOT NULL AS found`;
@@ -109,7 +136,7 @@ export async function hasDialData(url: string) {
 /** What a backup's manifest says about the database, read when the backup starts. */
 export async function databaseInfo(url: string): Promise<DatabaseInfo> {
   if (!(await hasDialData(url))) throw new BackupError('This server has no data to back up yet.');
-  const sql = connect(url);
+  const sql = await connect(url);
   try {
     const [version] = await sql<{ version: string }[]>`
       SELECT current_setting('server_version') AS version`;
@@ -141,7 +168,7 @@ export async function databaseInfo(url: string): Promise<DatabaseInfo> {
 
 /** The database's size on disk in bytes, indexes included. */
 export async function databaseSize(url: string) {
-  const sql = connect(url);
+  const sql = await connect(url);
   try {
     const [row] = await sql<{ size: string }[]>`
       SELECT pg_database_size(current_database())::text AS size`;
@@ -173,7 +200,7 @@ export async function dumpDatabase(url: string, file: string) {
       '--no-publications',
       '--no-subscriptions',
       // Something that holds a table for good must fail the backup, not hang it.
-      '--lock-wait-timeout=60s',
+      `--lock-wait-timeout=${LOCK_TIMEOUT_MS}`,
       ...WITHOUT_CREDENTIALS,
       '--file',
       file,
@@ -200,7 +227,7 @@ const SCRATCH = /^dial_restore_[0-9a-f]{12}$/;
  * its own, which other servers on the same Postgres are seen by too.
  */
 export async function dropLeftScratch(url: string) {
-  const sql = connect(url);
+  const sql = await connect(url);
   try {
     const left = await sql<{ name: string; database: boolean }[]>`
       SELECT name, database FROM (
@@ -227,7 +254,7 @@ export async function dropLeftScratch(url: string) {
 }
 
 /** A restore that left nobody in charge could not be undone from the app. */
-async function requireAdminAccount(scratch: ReturnType<typeof connect>) {
+async function requireAdminAccount(scratch: postgres.Sql) {
   const [admin] = await scratch`SELECT 1 FROM public."user" WHERE role = 'admin' LIMIT 1`;
   if (!admin) {
     throw new BackupError('This backup has no admin account, so nobody could manage the server.');
@@ -269,7 +296,7 @@ export async function restoreDatabase(
   },
 ) {
   const scratchName = `dial_restore_${randomBytes(6).toString('hex')}`;
-  const live = connect(url, scratchName);
+  const live = await connect(url, scratchName);
   let scratchUrl = withDatabase(url, scratchName);
   let sandboxed = false;
   try {
@@ -318,7 +345,7 @@ export async function restoreDatabase(
       scratchUrl,
     );
 
-    const scratch = connect(scratchUrl);
+    const scratch = await connect(scratchUrl);
     let restored: string[];
     try {
       await migrate(drizzle(scratch), { migrationsFolder });
@@ -360,7 +387,7 @@ export async function restoreDatabase(
     // A forgotten session that holds a table must fail the restore, not hang the server.
     await writeFile(
       clearFile,
-      `SET LOCAL lock_timeout = '60s';\nTRUNCATE TABLE ${tables.join(', ')} CASCADE;\n`,
+      `${settings({ lock_timeout: LOCK_TIMEOUT_MS, ...LOST_CLIENT }, 'SET LOCAL')}TRUNCATE TABLE ${tables.join(', ')} CASCADE;\n`,
     );
     await run(
       'psql',
