@@ -53,12 +53,17 @@ it('commits all it asks at once, since a change waits behind it', async () => {
   const { IDBDatabase, IDBTransaction } = await import('fake-indexeddb');
   const begin = IDBDatabase.prototype.transaction;
   const open = new Set<IDBTransaction>();
+  let leftOpen = 0;
   vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
     this: IDBDatabase,
     ...args
   ) {
     const transaction = begin.apply(this, args);
     open.add(transaction);
+    // Before the page can hear an answer.
+    queueMicrotask(() => {
+      if (open.has(transaction)) leftOpen += 1;
+    });
     return transaction;
   });
   const commit = IDBTransaction.prototype.commit;
@@ -73,7 +78,7 @@ it('commits all it asks at once, since a change waits behind it', async () => {
   expect(await countQueuedWrites('ada')).toBe(1);
   await outbox.delete('tx:1');
   expect(IDBDatabase.prototype.transaction).toHaveBeenCalledTimes(7);
-  expect(open.size).toBe(0);
+  expect(leftOpen).toBe(0);
 });
 
 describe('an outbox whose connection the browser has closed', () => {
