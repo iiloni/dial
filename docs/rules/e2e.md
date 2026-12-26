@@ -24,7 +24,8 @@ paths:
   resize, call `resizeTo` (`e2e/sizes.ts`), which waits until the layout has followed and stands still, and never a fixed time.
 - To check that a page is in reach at every size, use `testEverySize` (`e2e/sizes.ts`). It splits
   the sizes over tests that run side by side, so that none comes near its time limit.
-- **A new page, view or sheet gets a line in `PAGES` of `e2e/pages.ts`.** `text-size.spec.ts` checks that
+- **A new page, view or sheet gets a line in `PAGES` of `e2e/pages.ts`**, with words that only it says once its
+  rows are there (`shows`), so that a page that stays blank fails. `text-size.spec.ts` checks that
   its text fits at Android's larger font sizes, and `audit.spec.ts` checks it in light and dark at each foldable
   size: whether every text and icon has the contrast the spec asks for, and whether any frame flashes as it opens and folds.
   Both read what was painted (`paint.ts`), since glass and opacity decide what is behind a text. Fix what it finds, or the

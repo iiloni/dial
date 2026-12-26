@@ -16,8 +16,13 @@ type Bar = Awaited<ReturnType<typeof openBar>>;
 export type Audited = {
   name: string;
   path: string | ((bar: Bar) => string);
-  /** What to open there, such as a sheet. */
-  open?: (page: Page) => Promise<unknown>;
+  /**
+   * What the page itself says once its rows are there, for `openPage` to wait for. Not its title, its
+   * tabs or the dock: they come first, and a page with only those has nothing to check.
+   */
+  shows: string;
+  /** What to open there, such as a sheet, and what that says. */
+  open?: [act: (page: Page) => Promise<unknown>, shows: string];
   /** Seen by whom: an account with bags, gear and brews, one without, one that is new, nobody, or an admin. */
   as?: 'guided' | 'empty' | 'new' | 'nobody' | 'admin';
   /** Opening it changes what the account has, so it goes after the others that share it. */
@@ -61,45 +66,85 @@ async function findOne(page: Page) {
 
 const grinderOf = ({ grinderId }: Bar) => `/cellar?view=gear&grinder=${grinderId}`;
 
+/** The shot that was logged, on the Bar, in the history and in its open bag. */
+const SHOT = '18 g → 36 g · 4.3 · 29 s';
+const BAR = { path: '/', shows: SHOT };
+const EMPTY_BAR = { path: '/', shows: 'Your bar is empty' };
+const BEANS = { path: '/cellar', shows: '250 g' };
+const GEAR = { path: '/cellar?view=gear', shows: '0 to 10 by 0.1' };
+const GRINDER = { path: grinderOf, shows: 'Adjust zero point' };
+const HISTORY = { path: '/insights?view=history', shows: SHOT };
+
 export const PAGES: Audited[] = [
-  { name: 'Sign in', path: '/login', as: 'nobody' },
-  { name: 'The first question', path: '/', as: 'new' },
-  { name: 'An empty Bar', path: '/', as: 'empty' },
-  { name: 'Bar', path: '/' },
-  { name: 'Bar, Guided', path: '/', as: 'guided' },
-  { name: 'Another brewer', path: '/', open: press(/^Another brewer/) },
-  { name: 'Add caffeine', path: '/', open: key('c') },
-  { name: 'Keyboard shortcuts', path: '/', open: key('?') },
-  { name: 'Beans', path: '/cellar' },
-  { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}` },
-  { name: 'New bag', path: '/cellar', open: press('New bag') },
-  { name: 'Freeze', path: ({ ids }) => `/cellar?bag=${ids[0]}`, open: press('Freeze') },
-  { name: 'Gear', path: '/cellar?view=gear' },
-  { name: 'A grinder', path: grinderOf },
-  { name: 'Swap burrs', path: grinderOf, open: press(/^Swap burrs/) },
-  { name: 'New grinder', path: '/cellar?view=gear', open: press('New grinder') },
-  { name: 'What do you brew with?', path: '/cellar?view=gear', open: press('New brewer') },
-  { name: 'Caffeine', path: '/insights' },
-  { name: 'History', path: '/insights?view=history' },
-  { name: 'A brew', path: '/insights?view=history', open: press(/Kenya.*Harbor/) },
-  { name: 'History filters', path: '/insights?view=history', open: press('Filter') },
-  { name: 'Drift', path: '/insights?view=drift' },
-  { name: 'Brew', path: ({ ids, machine }) => `/brew?bag=${ids[0]}&brewer=${machine}` },
+  { name: 'Sign in', path: '/login', shows: 'Need an account? Sign up', as: 'nobody' },
+  { name: 'The first question', path: '/', shows: 'How do you want to use Dial?', as: 'new' },
+  { name: 'An empty Bar', ...EMPTY_BAR, as: 'empty' },
+  { name: 'Bar', ...BAR },
+  { name: 'Bar, Guided', ...BAR, as: 'guided' },
+  { name: 'Another brewer', ...BAR, open: [press(/^Another brewer/), 'V60'] },
+  { name: 'Add caffeine', ...BAR, open: [key('c'), 'Matcha'] },
+  { name: 'Keyboard shortcuts', ...BAR, open: [key('?'), 'Close what is open'] },
+  { name: 'Beans', ...BEANS },
+  { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}`, shows: 'Finish bag' },
+  { name: 'New bag', ...BEANS, open: [press('New bag'), 'Which coffee?'] },
+  {
+    name: 'Freeze',
+    path: ({ ids }) => `/cellar?bag=${ids[0]}`,
+    shows: 'Finish bag',
+    open: [press('Freeze'), 'How much'],
+  },
+  { name: 'Gear', ...GEAR },
+  { name: 'A grinder', ...GRINDER },
+  { name: 'Swap burrs', ...GRINDER, open: [press(/^Swap burrs/), 'For when other burrs go in.'] },
+  { name: 'New grinder', ...GEAR, open: [press('New grinder'), 'Which way is finer?'] },
+  { name: 'What do you brew with?', ...GEAR, open: [press('New brewer'), 'Kalita Wave'] },
+  { name: 'Caffeine', path: '/insights', shows: 'Active caffeine' },
+  { name: 'History', ...HISTORY },
+  { name: 'A brew', ...HISTORY, open: [press(/Kenya.*Harbor/), 'Delete brew'] },
+  { name: 'History filters', ...HISTORY, open: [press('Filter'), 'Not tasted'] },
+  { name: 'Drift', path: '/insights?view=drift', shows: 'Niche' },
+  {
+    name: 'Brew',
+    path: ({ ids, machine }) => `/brew?bag=${ids[0]}&brewer=${machine}`,
+    shows: 'Pre-infusion',
+  },
   {
     name: 'Brew, Guided',
     path: ({ ids, machine }) => `/brew?bag=${ids[0]}&brewer=${machine}`,
+    shows: 'Weigh the same dose every time',
     as: 'guided',
   },
-  { name: 'Brew, pour-over', path: ({ ids, v60 }) => `/brew?bag=${ids[0]}&brewer=${v60}` },
-  { name: 'How did it taste?', path: '/', open: save, changes: true },
-  { name: 'Advice', path: '/', open: advise, as: 'guided', changes: true },
-  { name: 'Settings, Bar', path: '/settings/bar' },
-  { name: 'Settings, Caffeine', path: '/settings/caffeine' },
-  { name: 'Settings, Appearance', path: '/settings/appearance' },
-  { name: 'Settings, Account', path: '/settings/account' },
-  { name: 'Settings, Update', path: '/settings/update' },
-  { name: 'Settings, Users', path: '/settings/admin/users', open: findOne, as: 'admin' },
-  { name: 'Settings, Backups', path: '/settings/admin/backups', as: 'admin' },
+  {
+    name: 'Brew, pour-over',
+    path: ({ ids, v60 }) => `/brew?bag=${ids[0]}&brewer=${v60}`,
+    shows: 'Water temperature',
+  },
+  { name: 'How did it taste?', ...BAR, open: [save, 'Syrupy'], changes: true },
+  {
+    name: 'Advice',
+    ...BAR,
+    open: [advise, 'Apply to next shot'],
+    as: 'guided',
+    changes: true,
+  },
+  { name: 'Settings, Bar', path: '/settings/bar', shows: 'Temperature' },
+  { name: 'Settings, Caffeine', path: '/settings/caffeine', shows: 'Bedtime cutoff' },
+  { name: 'Settings, Appearance', path: '/settings/appearance', shows: 'Only on this device.' },
+  { name: 'Settings, Account', path: '/settings/account', shows: 'This device' },
+  { name: 'Settings, Update', path: '/settings/update', shows: 'Check for updates' },
+  {
+    name: 'Settings, Users',
+    path: '/settings/admin/users',
+    shows: 'Server accounts',
+    open: [findOne, 'user@example.com'],
+    as: 'admin',
+  },
+  {
+    name: 'Settings, Backups',
+    path: '/settings/admin/backups',
+    shows: 'Back up this server',
+    as: 'admin',
+  },
 ];
 
 /** Signs in as a page wants it, and returns the bar that was filled for it, if any. */
@@ -130,15 +175,32 @@ export async function signInAs(page: Page, as: Audited['as']) {
   return null;
 }
 
-/** Opens a page in a tab that `signInAs` signed in. */
-export async function openPage(page: Page, { path, open }: Audited, bar: Bar | null) {
+/**
+ * Waits for what a page or a sheet says, in sight of the user. Any text would not do: the shell has some
+ * of its own, such as the hidden "Skip to content", while the page's code and rows are on their way.
+ */
+const says = (page: Page, words: string) =>
+  expect(
+    page
+      .locator('main, [role="dialog"], [data-mode-question]')
+      .getByText(words)
+      .filter({ visible: true })
+      .first(),
+    `The page never said "${words}"`,
+  ).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+
+/** Opens a page in a tab that `signInAs` signed in. Fails while it is blank or has only its shell. */
+export async function openPage(page: Page, { path, shows, open }: Audited, bar: Bar | null) {
   if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
   await page.goto(typeof path === 'string' ? path : path(bar as Bar));
-  await expect(page.locator('#root')).not.toBeEmpty({ timeout: APP_LOAD_TIMEOUT });
-  // What a page says comes with its rows, a moment after the page itself.
-  await expect(page.getByText(/\S/).first()).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await says(page, shows);
+  // For what flashes just after, and for rows that nothing above waits for.
   await page.waitForTimeout(1000);
-  await open?.(page);
+  if (open) {
+    const [act, opened] = open;
+    await act(page);
+    await says(page, opened);
+  }
   await atRest(page);
 }
 
