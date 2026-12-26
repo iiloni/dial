@@ -384,6 +384,12 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     vi.mocked(statfs).mockResolvedValueOnce({ bavail: 80, bsize: 1024 * 1024 } as never);
     await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/MB of free space/);
 
+    // Nor with room for the copies of the data alone, and none for what Postgres logs meanwhile.
+    const { size } = await databaseInfo(config.databaseUrl);
+    const free = 64 * 1024 * 1024 + 6 * size;
+    vi.mocked(statfs).mockResolvedValueOnce({ bavail: free, bsize: 1 } as never);
+    await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/MB of free space/);
+
     expect(await everything()).toEqual(changed);
     expect(await count('session')).toBe(sessions);
     // None got as far as replacing anything, so none cost a copy from before an earlier restore.

@@ -94,8 +94,8 @@ can reach the database host's files or programs is refused. Any other user, such
 database on a shared Postgres, loads the file with its own rights: one written to do harm could then destroy
 Dial's live database before anything is checked.
 
-A restore needs free space for a while, about four times the size of the database. It does not start without
-it.
+A restore needs free space for a while, about seven times the size of the database: for copies of the data, and
+for what Postgres logs meanwhile. It does not start without it.
 
 ## The script
 

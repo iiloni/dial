@@ -119,8 +119,9 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
   );
   // The disk is often the database's too, and a Postgres without room stops. The backup's data is
   // there three times at most: in the scratch database, as text, and in the tables, whose old rows
-  // stay until the end. The safety backup comes on top.
-  const needed = manifest.files[DATABASE]!.size + 3 * manifest.database.size + liveSize;
+  // stay until the end. Postgres's log of it all, which it keeps for Electric until the end, and
+  // what Electric's slot sets aside take as much again. The safety backup comes on top.
+  const needed = manifest.files[DATABASE]!.size + 6 * manifest.database.size + liveSize;
   await requireRoom(
     config.backupsDir,
     needed,
