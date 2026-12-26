@@ -15,6 +15,12 @@ const SIZES: Record<string, PageSize> = {
   'fold folded sideways': FOLD.foldedSideways,
 };
 
+/**
+ * When the pages are looked at, so that a run finds the same at any time of day. On the caffeine
+ * chart "Now" has just come close to "Bedtime" then. `caffeine.spec.ts` goes through the other times.
+ */
+const CLOCK = '2026-12-16T20:08:00Z';
+
 /** Texts that leave the control they are in, lie over another text, or are off the page. */
 const misplacedText = (page: Page) =>
   page.evaluate(() => {
@@ -97,6 +103,8 @@ for (const [as, pages] of Map.groupBy(PAGES, (page) => page.as ?? 'streamlined')
     test.skip(!!info.project.use.isMobile, 'Sets its own sizes, so once is enough');
     test.setTimeout(300_000);
     const problems: string[] = [];
+    // Not for an admin's pages, whose ages are of what the server made by its own clock.
+    if (as !== 'admin') await page.context().clock.setFixedTime(CLOCK);
     const bar = await signInAs(page, pages[0]?.as);
 
     async function measure(audited: Audited) {

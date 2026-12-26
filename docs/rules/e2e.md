@@ -30,6 +30,8 @@ paths:
   size: whether every text and icon has the contrast the spec asks for, and whether any frame flashes as it opens and folds.
   Both read what was painted (`paint.ts`), since glass and opacity decide what is behind a text. Fix what it finds, or the
   measurement; don't leave a page out. Only `/setup` is not there: it is a page of the Android app.
+- `text-size.spec.ts` looks at every page at one fixed time (`CLOCK`), so it finds the same at any hour. What moves with the
+  clock needs a test that goes through the times, as `caffeine.spec.ts` does for the curve.
 - Which recorded frames count as a flash is decided in `e2e/frames.ts`, without a browser. Chromium can hand frames over in the
   wrong order and stamp them late, so change that rule only with a sequence of frames in `scripts/frames.test.ts`.
 - `createAccount` gives an account that has chosen Streamlined. Pass `null` for one that is still to be asked, and use

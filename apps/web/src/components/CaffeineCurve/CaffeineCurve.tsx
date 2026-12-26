@@ -13,6 +13,7 @@ import { bedtimeText, dayTimeText, hourText, mgText } from '@/lib/caffeineText';
 import { hourRows, hourTicks, nearestPoint } from '@/lib/caffeineView';
 import { linearScale, linePath, niceTicks } from '@/lib/chartScale';
 import { pageMeasure, useLayoutMode } from '@/lib/layout';
+import { useElementWidth } from '@/lib/media';
 import { OWN_ESCAPE } from '@/lib/ownEscape';
 
 const ROW_NAMES = { hour: '', now: 'Now, ', bedtime: 'Bedtime, ' };
@@ -69,6 +70,13 @@ export function CaffeineCurve({
     };
   };
   const rows = hourRows(curve);
+  // As drawn: whether the two fit side by side is too close to call from a guess.
+  const nowName = useRef<SVGTextElement>(null);
+  const bedtimeName = useRef<SVGTextElement>(null);
+  const nowWidth = useElementWidth(nowName);
+  const bedtimeWidth = useElementWidth(bedtimeName);
+  /** Between those two, and from "Now" to the line for bedtime. */
+  const gap = text * 0.375;
 
   return (
     <ChartFrame
@@ -105,8 +113,8 @@ export function CaffeineCurve({
         const bedtimeX = x(bedtime.at);
         const cutoffY = y(cutoffMg);
         const hours = hourTicks(start, end, zone, (plot.right - plot.left) / (charWidth * 8));
-        const nowLabel = place('Now', nowX, plot, charWidth);
-        const bedtimeLabel = place('Bedtime', bedtimeX, plot, charWidth);
+        const nowLabel = place('Now', nowX, plot, charWidth, nowWidth);
+        const bedtimeLabel = place('Bedtime', bedtimeX, plot, charWidth, bedtimeWidth);
         const cutoffText = `Cutoff ${mgText(cutoffMg)}`;
         const cutoffWidth = cutoffText.length * charWidth;
         // Over its line, or under it where only that is clear or there is no room over it.
@@ -126,7 +134,7 @@ export function CaffeineCurve({
         const cutoffX = cutoffPlace?.from ?? plot.left + 4;
         const cutoffBase = cutoffPlace?.base ?? cutoffY - 5;
         const isCrowded =
-          nowLabel.from < bedtimeLabel.to + 6 && bedtimeLabel.from < nowLabel.to + 6;
+          nowLabel.from < bedtimeLabel.to + gap && bedtimeLabel.from < nowLabel.to + gap;
         return (
           <>
             <YAxis
@@ -185,10 +193,11 @@ export function CaffeineCurve({
               {cutoffText}
             </text>
             <text
+              ref={nowName}
               // Beside the line for bedtime, which comes down past it.
               x={
                 isCrowded
-                  ? Math.min(nowLabel.from, bedtimeX - 6 - (nowLabel.to - nowLabel.from))
+                  ? Math.min(nowLabel.from, bedtimeX - gap - (nowLabel.to - nowLabel.from))
                   : nowLabel.from
               }
               y={line * (isCrowded ? 1.8 : 0.8)}
@@ -196,7 +205,12 @@ export function CaffeineCurve({
             >
               Now
             </text>
-            <text x={bedtimeLabel.from} y={line * 0.8} className={`${CHART_TEXT} font-medium`}>
+            <text
+              ref={bedtimeName}
+              x={bedtimeLabel.from}
+              y={line * 0.8}
+              className={`${CHART_TEXT} font-medium`}
+            >
               Bedtime
             </text>
             <Dot
@@ -212,11 +226,14 @@ export function CaffeineCurve({
   );
 }
 
-/** Where a label over a mark starts and ends, kept inside the plot. */
-function place(text: string, x: number, plot: Plot, charWidth: number) {
+/**
+ * Where a label over a mark starts, kept inside the plot, and where it ends by the width it is
+ * drawn with, which is 0 until it is measured.
+ */
+function place(text: string, x: number, plot: Plot, charWidth: number, drawnWidth: number) {
   const width = text.length * charWidth;
   const from = Math.min(plot.right - width, Math.max(plot.left, x - width / 2));
-  return { from, to: from + width };
+  return { from, to: from + (drawnWidth || width) };
 }
 
 /** The first place from the left where a label of this width is clear of the marks, if any. */
