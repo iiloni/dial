@@ -211,7 +211,8 @@ jobs:
           cache-from: type=gha,scope=dev-image
           cache-to: ${{ env.PROJECT == 'desktop' && matrix.shard == 1 && 'type=gha,scope=dev-image,mode=max' || '' }}
       # Exercises the same worktree stack developers and agents use.
-      - run: ./scripts/dev.sh up
+      - id: stack
+        run: ./scripts/dev.sh up
       # The bare check runner already ran unit tests. Only these need Postgres.
       - if: env.PROJECT == 'android' && matrix.shard == 1 && (needs.reuse.outputs.scope == 'full' || needs.reuse.outputs.scope == 'server')
         run: ./scripts/dev.sh exec pnpm --filter @dial/server test .integration.test.ts
@@ -219,9 +220,11 @@ jobs:
         run: ./scripts/dev.sh e2e --project=api --workers=1
       - if: env.PROJECT != 'selected'
         run: ./scripts/dev.sh e2e --project=$PROJECT --shard=${{ matrix.shard }}/${{ strategy.job-total }} --workers=1
-      # One stack, all applicable projects (including API), no empty shards.
+      # One stack, all applicable projects (including API), no empty shards. It runs one test at a
+      # time, so the @alone tests can be among them.
       - if: env.PROJECT == 'selected'
         env:
+          E2E_ALONE: '1'
           SPECS: ${{ needs.reuse.outputs.specs }}
         run: |
           read -ra files <<< "$SPECS"
@@ -229,7 +232,19 @@ jobs:
           # Playwright matches each argument as a regular expression.
           for i in "${!files[@]}"; do files[i]="/${files[i]//./\\.}$"; done
           ./scripts/dev.sh e2e --workers=1 "${files[@]}"
+      # Before the next step, which starts the app again and so loses what it logged.
       - if: failure()
+        run: ./scripts/dev.sh logs-once
+      # The @alone tests change the whole server, so they run once, on the last desktop shard, when
+      # its other tests are done. They also run when one of those failed, to give every result in
+      # one run. Playwright empties its output folder first, and this one keeps the other's files.
+      - name: Run the tests that need the server to themselves
+        id: alone
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' && env.PROJECT == 'desktop' && matrix.shard == strategy.job-total }}
+        env:
+          E2E_ALONE: '1'
+        run: ./scripts/dev.sh e2e --project=desktop --grep @alone --output=test-results/alone
+      - if: failure() && steps.alone.outcome == 'failure'
         run: ./scripts/dev.sh logs-once
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()

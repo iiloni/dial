@@ -106,6 +106,7 @@ CI splits the two browser projects over several runners, each with its own stack
 `api` project (tests that only call the server) runs on the first `android` runner; that
 project is Chromium with a phone viewport. To reproduce a failure, run the same part, which the
 job's name gives: `./scripts/dev.sh e2e --project=desktop --shard=4/5 --workers=1`.
+Tests tagged `@alone` have a step of their own: `E2E_ALONE=1 ./scripts/dev.sh e2e --grep @alone`.
 
 ## Shared settings
 

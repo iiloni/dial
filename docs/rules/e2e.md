@@ -14,8 +14,8 @@ paths:
   another stack changes the host's networks. The app retries its own data requests.
 - An E2E test that only uses `request` is tagged `@api` and runs once in the `api` project
   instead of once per layout. The `android` project is Chromium with a phone viewport.
-- A test that changes the whole server, such as restoring a backup, is tagged `@alone`. It runs in CI, where a
-  stack runs one test at a time, and locally with `E2E_ALONE=1`. Leave the seeded admin as it was.
+- A test that changes the whole server, such as restoring a backup, is tagged `@alone`. It runs only with
+  `E2E_ALONE=1`, which gives one worker. CI has a step for these tests on the last desktop shard, after its others. Leave the seeded admin as it was.
 - Traces slow every E2E test, so only the rerun of a failed test records one
   (`playwright.config.ts`). A test that passes on its rerun is reported as flaky, which fails CI.
 - `shard` in `ci.yml` splits each browser project over runners. Add one when a project takes

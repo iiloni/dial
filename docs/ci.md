@@ -24,7 +24,8 @@ Ordinary unit tests run once in `check`. The desktop and mobile projects are spl
 with a runner and stack of its own and one Playwright worker. Desktop has more of them, since it also
 runs the tests that set their own window sizes. Playwright splits by the number of tests, not by their
 time, so look at the times in the logs before changing a count. Add a shard when one takes much over
-ten minutes, which leaves a slow runner room before the 30-minute limit. Mobile
+ten minutes, which leaves a slow runner room before the 30-minute limit. The tests tagged `@alone`
+change the whole server, so they run in a step of their own on the last desktop shard. Mobile
 E2E emulates Android in Chromium. The first mobile shard also runs the API project, and the server's
 `*.integration.test.ts` files against Postgres, when required. Playwright logs each test's result and
 duration.
