@@ -5,6 +5,7 @@ import {
   disconnect,
   expectAgreement,
   expectPageOf,
+  expectStored,
   queuedCount,
   SYNC_TIMEOUT,
   shownRows,
@@ -351,6 +352,10 @@ test('one that had streamed never covers what another device did since', async (
     .toMatchObject({ deletedAt: expect.any(String) });
   isAnswered();
   await waitForSent(page, account);
+  // Closed any sooner, the device would not have them, and would rightly show the brew.
+  await expectStored(page, 'bags', [{ remainingWeightGrams: 50 }]);
+  await expectStored(page, 'brewLogs', [{ notes: 'Theirs', deletedAt: expect.any(String) }]);
+  await expectStored(page, 'caffeineEntries', [{ deletedAt: expect.any(String) }]);
 
   const { page: reopened } = await reopenOffline(page, account);
   await expect
