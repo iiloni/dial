@@ -97,8 +97,7 @@ test('a drink being filled in survives a fold', async ({ page }) => {
   await own.getByRole('button', { name: 'More servings' }).click();
   await own.getByLabel('Name').focus();
   for (const size of [DUO_BETWEEN, DUO.unfolded, DUO_BETWEEN, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(200);
+    await resizeTo(page, size);
     await expect(own.getByLabel('Name')).toHaveValue('Mate');
     await expect(own.getByLabel('Name')).toBeFocused();
     await expect(own.getByRole('spinbutton', { name: 'Servings' })).toHaveValue('2');

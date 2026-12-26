@@ -18,7 +18,7 @@ import {
   switchAccount,
   type TestAccount,
 } from './helpers';
-import { testEverySize } from './sizes';
+import { resizeTo, testEverySize } from './sizes';
 
 const question = (page: Page) => page.getByRole('dialog', { name: 'How do you want to use Dial?' });
 const answer = (page: Page, mode: 'Guided' | 'Streamlined') =>
@@ -230,8 +230,7 @@ test('the question and the steps after it stay as the phone folds', async ({ pag
   await asked(page);
   await page.keyboard.press('Tab');
   for (const size of [DUO_BETWEEN, DUO.unfoldedSideways, FOLD.unfolded, DUO.foldedSideways]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(250);
+    await resizeTo(page, size);
     await expect(answer(page, 'Guided')).toBeFocused();
     await expect(answer(page, 'Streamlined')).toBeInViewport({ ratio: 0.99 });
   }
@@ -242,8 +241,7 @@ test('the question and the steps after it stay as the phone folds', async ({ pag
   await expect(form).toBeVisible();
   await form.getByLabel('Name').first().fill('Kenya');
   for (const size of [DUO.unfolded, DUO_BETWEEN, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(250);
+    await resizeTo(page, size);
     await expect(form.getByLabel('Name').first()).toHaveValue('Kenya');
   }
 });

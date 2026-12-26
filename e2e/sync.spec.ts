@@ -30,6 +30,7 @@ import {
   zoneShown,
   zoneWrite,
 } from './helpers';
+import { resizeTo } from './sizes';
 
 // The device's zone, which the page offers for a bar that is in another one.
 test.use({ timezoneId: 'America/New_York' });
@@ -188,8 +189,7 @@ test('a phone that folds goes on syncing, with what it had queued', async ({ pag
 
   // As a fold reports it, with a size between the poses.
   for (const size of [DUO_BETWEEN, DUO.unfolded, DUO.unfoldedSideways, DUO_BETWEEN, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(400);
+    await resizeTo(page, size);
     await expect(zoneShown(page, 'Asia/Seoul')).toBeVisible();
     await expect(syncStatus(page)).toHaveText('Offline · 1 unsaved');
     await expect(more).toBeInViewport({ ratio: 0.99 });

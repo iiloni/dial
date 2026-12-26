@@ -150,8 +150,7 @@ test('a fold keeps the freezer unfolded and a sheet open', async ({ page }) => {
   await button(page, 'Another brewer for Kenya').click();
   const picker = page.getByRole('dialog', { name: 'Brew Kenya with' });
   for (const size of [DUO_BETWEEN, DUO.unfolded, DUO.unfoldedSideways, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(300);
+    await resizeTo(page, size);
     await expect(picker.getByRole('button', { name: /V60/ })).toBeInViewport({ ratio: 0.99 });
   }
   await page.keyboard.press('Escape');

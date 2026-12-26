@@ -291,8 +291,7 @@ test('the page keeps its place, and the dock its focus, as a phone folds', async
     }
   });
   await page.locator('#row-30').evaluate((row) => row.scrollIntoView({ block: 'center' }));
-  await page.setViewportSize(FOLD.unfolded);
-  await page.waitForTimeout(400);
+  await resizeTo(page, FOLD.unfolded);
   await expect(page.locator('#row-30')).toBeInViewport();
 });
 
