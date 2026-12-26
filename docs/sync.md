@@ -51,6 +51,11 @@ the changes were made.
 | The server refuses the change (another 4xx of its own) | Drops that change, undoes it, says so and sends the rest |
 | The answer was lost | Sends the change again, which every route must allow |
 
+**In the tab that keeps the outbox, a change is safe once it is on screen**, also if the page reloads or closes right
+then. The browser stores it behind every earlier transaction on the outbox, and ends one that was left open only when the
+page has heard its answer, which a busy page does late. So reads are committed as they are asked too. The few exceptions
+are in [Known limits](#known-limits).
+
 An answer is the server's own only with the `X-Dial-Protocol` header, which it puts on all of them. A gateway
 in front of it can refuse a request too, and that must not drop the change.
 
@@ -291,6 +296,11 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   page does, though that reload can hang. Nothing is lost.
 - An edit whose answer was lost is sent again and counts as arriving then: it wins over one another device made
   in between.
+- A change can be lost if the page goes away right after it was made and one of these holds:
+  - The tab is still reading what the outbox held, at the start or as it takes over: the change is stored after that.
+  - A page that just opened is forgetting a taken change whose rows are saved. That reads before it deletes, so it stays
+    open until the page has heard the answer.
+  - The browser had closed the outbox's connection, as under storage pressure: it is opened again first.
 - A page that is killed after the server took a change, but before it could note that down, sends it again.
 - A create that is answered with `{ txid: null }` names no transaction to wait for. Its row can be off the
   screen for a moment, until it streams.

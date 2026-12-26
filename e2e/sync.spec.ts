@@ -124,6 +124,63 @@ test('a change is the device’s to keep before it is on screen', async ({ page,
   await expectServer(next, account, 'bars', { timeZone: 'Asia/Seoul' });
 });
 
+for (const [read, method] of [
+  ['notes a failed try', 'get'],
+  ['is counted for a sign-out', 'count'],
+] as const)
+  test(`a change made as the outbox ${read} is kept over a reload, however busy the page is`, async ({
+    page,
+    context,
+    isMobile,
+  }) => {
+    test.skip(isMobile, NOT_LAYOUT);
+    const account = await signUpAtBar(page);
+    await expectBarOf(page, account);
+    await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
+    await disconnect(context);
+    await page.evaluate(
+      async ({ method, userId }) => {
+        const { bars } = await import(/* @vite-ignore */ '/src/lib/synced/bars.ts');
+        const { setBarTimeZone } = await import(/* @vite-ignore */ '/src/lib/bars.ts');
+        const { updateUserSettings } = await import(/* @vite-ignore */ '/src/lib/userSettings.ts');
+        const { countQueuedWrites } = await import(/* @vite-ignore */ '/src/lib/localStore.ts');
+        /** From here on the page hears late from the browser, as one that draws a lot does. */
+        const stayBusy = () => {
+          const { port1, port2 } = new MessageChannel();
+          port1.onmessage = () => {
+            const end = performance.now() + 40;
+            while (performance.now() < end);
+            port2.postMessage(null);
+          };
+          port2.postMessage(null);
+        };
+        const store = IDBObjectStore.prototype;
+        const ask = store[method] as (...args: unknown[]) => IDBRequest;
+        const changed = new Promise<void>((resolve) => {
+          Object.assign(store, {
+            [method](this: IDBObjectStore, ...args: unknown[]) {
+              Object.assign(store, { [method]: ask });
+              // As soon as the app has asked, and before it can hear the answer.
+              queueMicrotask(() => {
+                setBarTimeZone([...bars.keys()][0], 'Asia/Seoul');
+                stayBusy();
+                resolve();
+              });
+              return ask.apply(this, args);
+            },
+          });
+        });
+        // Sent at once, which fails.
+        if (method === 'get') updateUserSettings({ bedtime: '21:00' });
+        else void countQueuedWrites(userId);
+        await changed;
+      },
+      { method, userId: account.user.id },
+    );
+    await page.reload();
+    await expectBarOf(page, account, 'Asia/Seoul');
+  });
+
 test('changes made offline arrive in the order they were made', async ({ page, context }) => {
   const account = await signUpAtBar(page);
   await expectBarOf(page, account);
