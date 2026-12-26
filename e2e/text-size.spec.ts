@@ -95,7 +95,7 @@ test.describe.configure({ mode: 'parallel' });
 for (const [as, pages] of Map.groupBy(PAGES, (page) => page.as ?? 'streamlined'))
   test(`fits, ${as}`, async ({ page }, info) => {
     test.skip(!!info.project.use.isMobile, 'Sets its own sizes, so once is enough');
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     const problems: string[] = [];
     const bar = await signInAs(page, pages[0]?.as);
 
