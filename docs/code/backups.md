@@ -24,6 +24,7 @@ The routes are in `routes/backups.ts`, and `app.ts` answers `503` while a restor
 
 `components/ServerBackups` on `routes/_app/settings/admin/backups.tsx`, with its requests in `lib/serverBackups.ts`. It asks the server and
 keeps nothing on the device. A backup and a restore run on the server after it has answered, so the page asks how they went.
+Opened during a restore, it has no session yet: `routes/_app/settings/admin.tsx` asks for one until the server answers.
 
 Sync has no code for a restore. A device whose shape was emptied is told to start over, and the outbox tries again after `503` and `401`
 ([sync.md](sync.md)).

@@ -147,6 +147,28 @@ test('admins make, download, upload and delete backups and change the daily sche
   await expect(schedule.getByLabel('Backup time', { exact: true })).toHaveCount(0);
 });
 
+test('the page opened during a restore waits until it is done', async ({ page }) => {
+  await page.goto('/login');
+  await signIn(page, { email: 'admin@example.com' }, 'adminadmin');
+  await expect(page).not.toHaveURL(/login/, { timeout: APP_LOAD_TIMEOUT });
+  // What the server answers meanwhile (`app.ts`), without replacing the other tests' data.
+  let restoring = true;
+  await page.route(/\/api\/(?!health$|compatibility$)/, (route) =>
+    restoring
+      ? route.fulfill({ status: 503, json: { error: 'Dial is restoring a backup.' } })
+      : route.continue(),
+  );
+  await page.goto('/settings/admin/backups');
+  await expect(page.getByText('Connect to the server to open the admin pages.')).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
+  restoring = false;
+  const section = page.getByRole('region', { name: 'Server backups' });
+  await expect(section.getByRole('button', { name: 'Back up now' })).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
 test('regular accounts cannot see or call server backups', async ({ page }) => {
   const { headers } = await signUp(page);
   await page.goto('/settings/admin/backups');
