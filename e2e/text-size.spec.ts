@@ -1,3 +1,4 @@
+import { setDate } from './clock';
 import { FOLD, type PageSize } from './devices';
 import { expect, type Page, test } from './fixtures';
 import { type Audited, openPage, PAGES, signInAs } from './pages';
@@ -104,7 +105,7 @@ for (const [as, pages] of Map.groupBy(PAGES, (page) => page.as ?? 'streamlined')
     test.setTimeout(300_000);
     const problems: string[] = [];
     // Not for an admin's pages, whose ages are of what the server made by its own clock.
-    if (as !== 'admin') await page.context().clock.setFixedTime(CLOCK);
+    if (as !== 'admin') await setDate(page.context(), CLOCK);
     const account = await signInAs(page, pages[0]?.as);
 
     async function measure(audited: Audited) {

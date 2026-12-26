@@ -1,3 +1,4 @@
+import { setDate } from './clock';
 import { DESKTOP, DUO, DUO_BETWEEN, FOLD, PAGE_SIZES } from './devices';
 import { expect, type Page, test } from './fixtures';
 import {
@@ -153,48 +154,46 @@ test('everything is in reach at every size, and stands beside the curve where it
 /**
  * Goes by the minute from eight hours before bedtime until one after it, and returns when "Now" lay
  * over "Bedtime" or over the line for bedtime. It sets the clock in the page: one step takes far
- * less time than a call to it. `midnight` starts the day, and `bedtime` is in minutes after it.
+ * less time than a call to it. `bedtime` is in minutes after midnight.
  */
-const acrossBedtime = (page: Page, midnight: number, bedtime: number) =>
-  page.evaluate(
-    async ([midnight, bedtime]) => {
-      const svg = document.querySelector('[data-part=bedtime]')?.closest('svg');
-      const part = (name: string) => svg?.querySelector(`[data-part=${name}]`) as Element;
-      const word = (text: string) =>
-        [...(svg?.querySelectorAll('text') ?? [])].find(({ textContent }) => textContent === text);
-      const place = () => part('now').getAttribute('x1');
-      const clock = Date.now;
-      const problems: string[] = [];
-      const rows = { one: 0, two: 0 };
-      for (let minute = 2; minute < 1440; minute++) {
-        // A bedtime just after midnight has its evening at the end of the same day.
-        if ((minute - bedtime + 480 + 1440) % 1440 > 540) continue;
-        const before = place();
-        Date.now = () => midnight + minute * 60_000;
-        // What the page listens to for a clock that went on while it slept.
-        document.dispatchEvent(new Event('visibilitychange'));
-        // React draws it before the next task. Waiting for one would take most of the time.
-        for (let turn = 0; place() === before; turn++) {
-          if (turn === 100) throw new Error('The chart did not follow the clock');
-          await Promise.resolve();
-        }
-        const now = word('Now')?.getBoundingClientRect();
-        const bed = word('Bedtime')?.getBoundingClientRect();
-        if (!now || !bed) throw new Error('The labels are not shown');
-        const at = new Date(Date.now()).toISOString().slice(11, 16);
-        const isBeside = now.bottom > bed.top && bed.bottom > now.top;
-        rows[isBeside ? 'one' : 'two']++;
-        if (isBeside && now.right > bed.left && bed.right > now.left)
-          problems.push(`${at}: over “Bedtime”`);
-        const line = part('bedtime').getBoundingClientRect();
-        if (now.right > line.left && now.left < line.right && now.bottom > line.top)
-          problems.push(`${at}: over the line for bedtime`);
+const acrossBedtime = (page: Page, bedtime: number) =>
+  page.evaluate(async (bedtime) => {
+    const midnight = Date.parse('2026-12-16T00:00:00Z');
+    const svg = document.querySelector('[data-part=bedtime]')?.closest('svg');
+    const part = (name: string) => svg?.querySelector(`[data-part=${name}]`) as Element;
+    const word = (text: string) =>
+      [...(svg?.querySelectorAll('text') ?? [])].find(({ textContent }) => textContent === text);
+    const place = () => part('now').getAttribute('x1');
+    const clock = Date.now;
+    const problems: string[] = [];
+    const rows = { one: 0, two: 0 };
+    for (let minute = 2; minute < 1440; minute++) {
+      // A bedtime just after midnight has its evening at the end of the same day.
+      if ((minute - bedtime + 480 + 1440) % 1440 > 540) continue;
+      const before = place();
+      Date.now = () => midnight + minute * 60_000;
+      // What the page listens to for a clock that went on while it slept.
+      document.dispatchEvent(new Event('visibilitychange'));
+      // React draws it before the next task. Waiting for one would take most of the time.
+      for (let turn = 0; place() === before; turn++) {
+        if (turn === 100) throw new Error('The chart did not follow the clock');
+        await Promise.resolve();
       }
-      Date.now = clock;
-      return { problems, rows };
-    },
-    [midnight, bedtime] as const,
-  );
+      const now = word('Now')?.getBoundingClientRect();
+      const bed = word('Bedtime')?.getBoundingClientRect();
+      if (!now || !bed) throw new Error('The labels are not shown');
+      const at = new Date(Date.now()).toISOString().slice(11, 16);
+      const isBeside = now.bottom > bed.top && bed.bottom > now.top;
+      rows[isBeside ? 'one' : 'two']++;
+      if (isBeside && now.right > bed.left && bed.right > now.left)
+        problems.push(`${at}: over “Bedtime”`);
+      const line = part('bedtime').getBoundingClientRect();
+      if (now.right > line.left && now.left < line.right && now.bottom > line.top)
+        problems.push(`${at}: over the line for bedtime`);
+    }
+    Date.now = clock;
+    return { problems, rows };
+  }, bedtime);
 
 test.describe('“Now” and “Bedtime” stay apart at any time', () => {
   test.describe.configure({ mode: 'parallel' });
@@ -207,8 +206,7 @@ test.describe('“Now” and “Bedtime” stay apart at any time', () => {
     for (const zoom of [1, 1.3, 2])
       test(`with text at ${zoom}×, to bed at ${bedtime}`, async ({ page }) => {
         test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
-        const midnight = Date.parse('2026-12-16T00:00:00Z');
-        await page.clock.setFixedTime(midnight + 60_000);
+        await setDate(page, '2026-12-16T00:01:00Z');
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await zoomText(page, zoom);
         await signUp(page, 'UTC', '/insights');
@@ -228,7 +226,7 @@ test.describe('“Now” and “Bedtime” stay apart at any time', () => {
             await resizeTo(page, size);
             // The curve follows the clock only while it is on screen.
             await curve(page).scrollIntoViewIfNeeded();
-            const { problems, rows } = await acrossBedtime(page, midnight, minutes);
+            const { problems, rows } = await acrossBedtime(page, minutes);
             expect(problems).toEqual([]);
             // Both ways to place them came up, or the time went by without the chart.
             expect(rows.one).toBeGreaterThan(0);
