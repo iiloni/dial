@@ -33,6 +33,7 @@ sibling apps have the same answer. Dial takes Bounce's, the newest one without a
 - Backups are not encrypted, and hold password hashes. The docs and the page say to keep them safe.
 - They are on the database's disk unless `DIAL_BACKUPS_MOUNT` says otherwise.
 - Where Dial's database user is not a superuser, a file written to do harm runs with that user's rights over the live database.
-- A restore needs room for a second copy of the database and for the safety backup, and nobody can use the server meanwhile.
+- A restore needs room for copies of the data, for what Postgres logs meanwhile and for the safety backup, about seven times the database's
+  size, and nobody can use the server meanwhile.
 - An update can go ahead without a backup.
 - An invite used or revoked since the backup may work again.

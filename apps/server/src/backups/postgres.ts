@@ -7,17 +7,23 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { z } from 'zod';
 import type { DatabaseInfo } from './archive';
-import { BackupError } from './errors';
+import { BackupError, CommandError, RolledBackError } from './errors';
 
 // Each step opens its own connection instead of the server's pool: the CLI runs these with
 // no server, and a restore points one at a scratch database. A session that holds a table for
-// good must fail a step, not hang it: one runs as the server starts.
-const connect = (url: string, name = 'dial-backup') =>
-  postgres(url, {
+// good must fail a step, not hang it: one runs as the server starts. It stays open until it is
+// ended: a restore's own says that its scratch database is in use (`dropLeftScratch`).
+function connect(url: string, name = 'dial-backup') {
+  const target = new URL(url);
+  // One in the URL would win over the name given here.
+  target.searchParams.delete('application_name');
+  return postgres(target.href, {
     max: 1,
+    max_lifetime: null,
     onnotice: () => {},
     connection: { application_name: name, lock_timeout: 60_000 },
   });
+}
 
 /** The connection as libpq's environment, which keeps the password out of process arguments. */
 function connectionEnv(url: string): NodeJS.ProcessEnv {
@@ -81,7 +87,9 @@ function run(command: string, args: string[], url: string) {
     child.on('close', (code) =>
       code === 0
         ? resolve()
-        : reject(new BackupError(`${command} failed: ${stderr.trim() || `exit code ${code}`}`)),
+        : reject(
+            new CommandError(`${command} failed: ${stderr.trim() || `exit code ${code}`}`, code),
+          ),
     );
   });
 }
@@ -249,10 +257,13 @@ export async function restoreDatabase(
   {
     workDir,
     migrationsFolder,
+    migrated,
     beforeReplace,
   }: {
     workDir: string;
     migrationsFolder: string;
+    /** Whether the live database has this build's schema already. */
+    migrated: boolean;
     /** Runs once the dump has proved good, just before the live rows are replaced. */
     beforeReplace?: () => Promise<unknown>;
   },
@@ -332,14 +343,19 @@ export async function restoreDatabase(
       scratchUrl,
     );
 
+    const matchingTables = async () => {
+      const tables = await publicTables(live);
+      if (tables.join() !== restored.join()) {
+        throw new BackupError('The backup’s tables do not match this version of Dial.');
+      }
+      return tables;
+    };
+    if (migrated) await matchingTables();
     await beforeReplace?.();
-    // A running server's database is migrated already. A new server's (the CLI on a fresh
-    // host) has no tables to restore into yet.
+    // A running server's database is migrated already. A new server's (the CLI on a fresh host)
+    // has no tables to restore into yet, and one that is behind is backed up as it is first.
     await migrate(drizzle(live), { migrationsFolder });
-    const tables = await publicTables(live);
-    if (tables.join() !== restored.join()) {
-      throw new BackupError('The backup’s tables do not match this version of Dial.');
-    }
+    const tables = await matchingTables();
     const clearFile = join(workDir, 'clear.sql');
     // A forgotten session that holds a table must fail the restore, not hang the server.
     await writeFile(
@@ -360,7 +376,13 @@ export async function restoreDatabase(
         dataFile,
       ],
       url,
-    );
+    ).catch((error: unknown) => {
+      // psql's code for giving up on a script, whose one transaction then never commits. After a
+      // lost connection, which has another code, nobody knows.
+      throw error instanceof CommandError && error.code === 3
+        ? new RolledBackError(error.message)
+        : error;
+    });
   } finally {
     await live
       .unsafe(`DROP DATABASE IF EXISTS "${scratchName}" WITH (FORCE)`)
