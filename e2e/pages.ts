@@ -1,14 +1,16 @@
 import { openBar } from './barStock';
-import { expect, type Page } from './fixtures';
+import { type Browser, type BrowserContext, expect, type Page, type Request } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
   changeSettings,
   createAccount,
   openAs,
+  queuedCount,
   settled,
   signIn,
 } from './helpers';
 import { atRest } from './paint';
+import { standsStill } from './sizes';
 
 // Every page, view and sheet, for the specs that look at all of them. Add one in a line.
 
@@ -172,6 +174,8 @@ export async function signInAs(page: Page, as: Audited['as']) {
       { name: 'Sidamo', opened: false },
     ]);
     if (as === 'guided') await changeSettings(page, { mode: 'guided' });
+    // Or the next page would still be sending it, and say so, while it is looked at.
+    await expect.poll(() => queuedCount(page, bar.account), { timeout: APP_LOAD_TIMEOUT }).toBe(0);
     return bar;
   }
   return null;
@@ -194,17 +198,59 @@ const says = (page: Page, text: string, where: string) =>
     timeout: APP_LOAD_TIMEOUT,
   });
 
-/** Opens a page in a tab that `signInAs` signed in. Fails while it is blank or has only its shell. */
+/** Electric holds these open until something changes. */
+const isLive = (request: Request) => new URL(request.url()).searchParams.get('live') === 'true';
+
+/**
+ * Follows what a page asks for from now on. What it returns waits until all of it has been answered
+ * and what came of it is drawn: code, and rows that `shows` doesn't name.
+ */
+function followRequests(page: Page) {
+  const waiting = new Set<Request>();
+  const asked = (request: Request) => {
+    // Of the page before it, nothing more is heard.
+    if (request.isNavigationRequest()) waiting.clear();
+    if (!isLive(request)) waiting.add(request);
+  };
+  const answered = (request: Request) => void waiting.delete(request);
+  page.on('request', asked);
+  page.on('requestfinished', answered);
+  page.on('requestfailed', answered);
+  return async () => {
+    // An answer can make the page ask for more, so there must be nothing to wait for after it is drawn too.
+    do {
+      await expect
+        .poll(() => [...waiting].map((request) => request.url()), {
+          message: 'The page still waits for these',
+          intervals: [20],
+          timeout: APP_LOAD_TIMEOUT,
+        })
+        .toEqual([]);
+      await standsStill(page);
+    } while (waiting.size > 0);
+    page.off('request', asked);
+    page.off('requestfinished', answered);
+    page.off('requestfailed', answered);
+  };
+}
+
+/**
+ * Opens a page in a tab that is signed in for it. Fails while it is blank or has only its shell.
+ * `watched` is for a page that is recorded: it looks on for a second after the page is there, since
+ * what flashes late shows only to one who keeps looking.
+ */
 export async function openPage(
   page: Page,
   { path, shows, narrow, open }: Audited,
   bar: Bar | null,
+  { watched = false } = {},
 ) {
   if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
+  const drawn = followRequests(page);
   await page.goto(typeof path === 'string' ? path : path(bar as Bar));
   await says(page, shows, ANYWHERE);
-  // For what flashes just after, and for rows that nothing above waits for.
-  await page.waitForTimeout(1000);
+  if (watched) await page.waitForTimeout(1000);
+  await drawn();
   await narrow?.(page);
   if (open) {
     const [act, opened] = open;
@@ -217,8 +263,44 @@ export async function openPage(
   await atRest(page);
 }
 
-/** Signs in as the page wants it, and returns what opens the page. */
-export async function prepare(page: Page, audited: Audited) {
-  const bar = await signInAs(page, audited.as);
-  return () => openPage(page, audited, bar);
+type SignedIn = { context: BrowserContext; bar: Bar | null; token: string | null };
+/** The accounts of this worker, by who sees the page. They end with its browser. */
+const accounts = new Map<Audited['as'], SignedIn>();
+
+async function signedIn(browser: Browser, { as, changes }: Audited): Promise<SignedIn> {
+  const known = accounts.get(as);
+  if (known && !changes) {
+    // Restoring a backup, or another test as the admin, can have signed it out.
+    const session = await known.context.request.get('/api/auth/get-session', {
+      headers: { Authorization: `Bearer ${known.token}` },
+    });
+    if (session.ok() && (await session.json())) return known;
+    accounts.delete(as);
+    await known.context.close();
+  }
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const bar = await signInAs(page, as);
+  const token = await page.evaluate(() => localStorage.getItem('dial-auth-token'));
+  await page.close();
+  const account = { context, bar, token };
+  if (token && !changes) accounts.set(as, account);
+  return account;
+}
+
+/**
+ * A new tab that is signed in as the page wants it, and what opens the page there. Signing in and
+ * filling a bar takes longer than most checks, so the tests of a worker share an account for each `as`,
+ * except the pages that change it. `close` is for the end of a test that passed. One that failed leaves
+ * the tab for Playwright's picture, and the next test gets another worker.
+ */
+export async function prepare(browser: Browser, audited: Audited) {
+  const { context, bar } = await signedIn(browser, audited);
+  const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  return {
+    page,
+    close: () => (accounts.get(audited.as)?.context === context ? page : context).close(),
+    openPage: (how?: { watched: boolean }) => openPage(page, audited, bar, how),
+  };
 }

@@ -10,23 +10,13 @@ const PARTS = [
 ] as const;
 
 /**
- * Folds or resizes the page, and waits until its layout has followed and stands still. No time is
- * long enough for that: on a busy machine the page can hear of its new size, and draw the other dock,
- * a second later. `atRest` alone doesn't see it either, since until then nothing moves.
+ * Waits until nothing on the page moves, fades or changes places, but for what turns for ever. Looks
+ * at frames and not at a clock, so a busy machine gets the time it needs.
  */
-export async function resizeTo(page: Page, size: PageSize) {
-  await page.setViewportSize(size);
-  await page.evaluate(async ({ width, height }) => {
+export const standsStill = (page: Page) =>
+  page.evaluate(async () => {
     const { layoutSettling } = await import(/* @vite-ignore */ '/src/lib/layout.ts');
     const until = performance.now() + 20_000;
-    const frame = async () => {
-      if (performance.now() > until) throw new Error('The page never came to rest');
-      await new Promise(requestAnimationFrame);
-    };
-    while (!matchMedia(`(width: ${width}px) and (height: ${height}px)`).matches) await frame();
-    // The next frame tells the page of it, and the layout waits for the size to rest from there.
-    await frame();
-    await frame();
     /** Where everything is, but for what turns for ever, or null while something moves or fades. */
     const look = () => {
       const animations = document.getAnimations().map(({ effect }) => effect as KeyframeEffect);
@@ -45,12 +35,33 @@ export async function resizeTo(page: Page, size: PageSize) {
     };
     // Motion takes a frame or two to move or fade what was just drawn, so one look is not enough.
     for (let last = look(), still = 0; still < 4; ) {
-      await frame();
+      if (performance.now() > until) throw new Error('The page never came to rest');
+      await new Promise(requestAnimationFrame);
       const now = look();
       still = now !== null && now === last ? still + 1 : 0;
       last = now;
     }
+  });
+
+/**
+ * Folds or resizes the page, and waits until its layout has followed and stands still. No time is
+ * long enough for that: on a busy machine the page can hear of its new size, and draw the other dock,
+ * a second later. `atRest` alone doesn't see it either, since until then nothing moves.
+ */
+export async function resizeTo(page: Page, size: PageSize) {
+  await page.setViewportSize(size);
+  await page.evaluate(async ({ width, height }) => {
+    const until = performance.now() + 20_000;
+    const frame = async () => {
+      if (performance.now() > until) throw new Error('The page never had its new size');
+      await new Promise(requestAnimationFrame);
+    };
+    while (!matchMedia(`(width: ${width}px) and (height: ${height}px)`).matches) await frame();
+    // The next frame tells the page of it, and the layout waits for the size to rest from there.
+    await frame();
+    await frame();
   }, size);
+  await standsStill(page);
 }
 
 /**
