@@ -245,9 +245,16 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
     }
   }
 
+  /**
+   * Commits as it asks. The browser would otherwise end the read only once the page has heard the
+   * answer, which a busy page does late, and a change made meanwhile waits behind it: a reload
+   * would undo that change, though it is on screen.
+   */
   private read<T>(ask: (store: IDBObjectStore) => IDBRequest<T>) {
     return this.use(async (database) => {
-      const request = ask(database.transaction(OUTBOX_STORE).objectStore(OUTBOX_STORE));
+      const transaction = database.transaction(OUTBOX_STORE);
+      const request = ask(transaction.objectStore(OUTBOX_STORE));
+      transaction.commit();
       return new Promise<T>((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
@@ -315,10 +322,10 @@ export function countQueuedWrites(userId: string): Promise<number> {
       const outbox = request.result;
       try {
         // Not those the server has taken.
-        const count = outbox
-          .transaction(OUTBOX_STORE)
-          .objectStore(OUTBOX_STORE)
-          .count(keysOf(QUEUED));
+        const transaction = outbox.transaction(OUTBOX_STORE);
+        const count = transaction.objectStore(OUTBOX_STORE).count(keysOf(QUEUED));
+        // The tab that keeps the outbox may be storing a change, which waits for this.
+        transaction.commit();
         count.onsuccess = () => resolve(count.result);
         count.onerror = () => reject(count.error);
       } catch (error) {
