@@ -11,10 +11,11 @@ const RETRY_MS = 3000;
 /**
  * Admin pages open once the session says this account is an admin. A failed refetch keeps
  * the last session it had, so an admin stays put through a dropped connection; without any
- * session yet (offline from the start, or during a restore) the page says so rather than leaving,
- * and keeps asking, which nothing else does. A refused session is not a connection problem, and
- * leaves. One that has ended goes straight to signing in again, which returns here: without it
- * there is nothing to show, so no draft to lose.
+ * session yet (offline from the start, or during a restore) the page says so rather than leaving.
+ * The session is fetched again by itself once the device is back online, but not once the server
+ * is, so the page asks. A refused session is not a connection problem, and leaves. One that has
+ * ended goes straight to signing in again, which returns here: without it there is nothing to
+ * show, so no draft to lose.
  */
 function AdminSettings() {
   const { data, error, isPending, refetch } = authClient.useSession();
@@ -29,7 +30,8 @@ function AdminSettings() {
     if (!isPending) setUnreachable(failure !== null);
   }, [isPending, failure]);
   useEffect(() => {
-    if (!failure) return;
+    // A connection that dropped has no status.
+    if (!failure || !(failure.status >= 500)) return;
     const timer = window.setTimeout(() => void refetch(), RETRY_MS);
     return () => window.clearTimeout(timer);
   }, [failure, refetch]);

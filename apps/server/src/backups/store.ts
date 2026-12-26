@@ -11,7 +11,6 @@ import {
   rm,
   stat,
   statfs,
-  utimes,
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -48,32 +47,63 @@ const WORKING_MS = 30_000;
 /** Long enough for a machine that is busy or was asleep, and short enough to give up its room. */
 const STALE_WORK_MS = 5 * 60_000;
 
+/** The work directories of this process, each with what ends its signs of life. */
+const working = new Map<string, () => Promise<void>>();
+/** Rewritten while somebody works there, which needs no more than the right to write. */
+const MARKER = 'working';
+
 /**
  * A private directory for one operation's intermediate files, inside the backups directory
- * so a finished archive moves into place with a rename. The caller removes it. Until then its
- * time says that somebody works there, to other processes too (`clearStaleWork`).
+ * so a finished archive moves into place with a rename. The caller ends it with `removeWorkDir`.
+ * Until then a file in it says to other processes that somebody works there (`clearStaleWork`).
  */
 export async function workDir(backupsDir: string) {
   const dir = join(backupsDir, WORK, randomUUID());
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const working = setInterval(() => {
-    const now = new Date();
-    utimes(dir, now, now).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') clearInterval(working);
-    });
-  }, WORKING_MS);
-  working.unref();
+  let written = Promise.resolve();
+  const sign = () => {
+    written = writeFile(join(dir, MARKER), '', { mode: 0o600 }).catch(() => {});
+  };
+  sign();
+  const timer = setInterval(sign, WORKING_MS);
+  timer.unref();
+  working.set(dir, () => {
+    clearInterval(timer);
+    return written;
+  });
   return dir;
 }
 
-/** Removes what an interrupted backup, restore or upload left behind. */
-export async function clearStaleWork(backupsDir: string, now = Date.now()) {
+/** One that cannot be removed now shows no more signs of life, and is cleared away later. */
+export async function removeWorkDir(dir: string) {
+  await working.get(dir)?.();
+  working.delete(dir);
+  await rm(dir, { recursive: true, force: true });
+}
+
+const suspects = new Map<string, number>();
+
+/**
+ * Removes what an interrupted backup, restore or upload left behind. With `twice`, only what
+ * showed no sign of life since the last call either: after the machine was asleep, everything
+ * looks old until the others have run again.
+ */
+export async function clearStaleWork(backupsDir: string, { twice = false } = {}) {
   const root = join(backupsDir, WORK);
   for (const name of await readdir(root).catch(() => [])) {
-    const info = await stat(join(root, name)).catch(() => null);
-    if (info && now - info.mtimeMs > STALE_WORK_MS) {
-      await rm(join(root, name), { recursive: true, force: true });
+    const dir = join(root, name);
+    if (working.has(dir)) continue;
+    const seen = await Promise.all(
+      [dir, join(dir, MARKER)].map((path) => stat(path).catch(() => null)),
+    );
+    const at = Math.max(...seen.map((info) => info?.mtimeMs ?? 0));
+    if (Date.now() - at <= STALE_WORK_MS) continue;
+    if (twice && suspects.get(dir) !== at) {
+      suspects.set(dir, at);
+      continue;
     }
+    suspects.delete(dir);
+    await rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -226,7 +256,7 @@ export async function importBackup(config: BackupConfig, source: Readable, lengt
     await rename(file, join(config.backupsDir, name));
     return name;
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await removeWorkDir(work);
   }
 }
 
@@ -289,8 +319,13 @@ export const writeSchedule = (backupsDir: string, state: ScheduleState) =>
 async function writeState(backupsDir: string, file: string, state: unknown) {
   await mkdir(backupsDir, { recursive: true, mode: 0o700 });
   const temporary = join(backupsDir, `.${file}.${randomUUID()}.tmp`);
-  await writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
-  await rename(temporary, join(backupsDir, file));
+  try {
+    await writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+    await rename(temporary, join(backupsDir, file));
+  } finally {
+    // A full disk leaves one behind at every try, and a server may start over and over.
+    await rm(temporary, { force: true });
+  }
 }
 
 const updateStateSchema = z.object({

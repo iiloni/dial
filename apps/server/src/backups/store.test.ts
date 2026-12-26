@@ -17,6 +17,7 @@ import {
   listBackups,
   pruneBackups,
   readSchedule,
+  removeWorkDir,
   workDir,
   writeSchedule,
 } from './store';
@@ -146,32 +147,65 @@ describe('the backups directory', () => {
     expect(await listBackups(config)).toHaveLength(1);
   });
 
+  /** A work directory of another process, which last showed a sign of life minutes ago. */
+  async function leftWork(name: string, minutes = 10) {
+    const left = join(config.backupsDir, '.tmp', name);
+    await mkdir(left, { recursive: true });
+    await writeFile(join(left, 'working'), '');
+    await age(left, minutes);
+    return left;
+  }
+  async function age(path: string, minutes: number) {
+    const then = new Date(Date.now() - minutes * 60_000);
+    await utimes(join(path, 'working'), then, then);
+    await utimes(path, then, then);
+  }
+  const working = () => readdir(join(config.backupsDir, '.tmp'));
+
   it('clears what an interrupted operation left, and not where one still works', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const fresh = await workDir(config.backupsDir);
-    const stale = await workDir(config.backupsDir);
-    vi.useRealTimers();
-    const then = new Date(Date.now() - 10 * 60_000);
-    await utimes(stale, then, then);
+    // Its own is never old, not even after the machine was asleep.
+    const own = await workDir(config.backupsDir);
+    await expect.poll(() => readdir(own)).toEqual(['working']);
+    await age(own, 60);
+    await leftWork('left');
+    await leftWork('busy', 1);
     await clearStaleWork(config.backupsDir);
-    expect(await readdir(join(config.backupsDir, '.tmp'))).toEqual([fresh.split('/').at(-1)]);
+    expect((await working()).sort()).toEqual([own.split('/').at(-1), 'busy'].sort());
+    await removeWorkDir(own);
+    expect(await working()).toEqual(['busy']);
+  });
+
+  it('gives another process time to show a sign of life after the machine was asleep', async () => {
+    const [left, busy] = [await leftWork('left'), await leftWork('busy')];
+    await clearStaleWork(config.backupsDir, { twice: true });
+    expect(await working()).toHaveLength(2);
+    await writeFile(join(busy, 'working'), '');
+    await clearStaleWork(config.backupsDir, { twice: true });
+    expect(await working()).toEqual(['busy']);
+    expect(await readdir(left).catch(() => null)).toBeNull();
   });
 
   it('shows that an operation still works in its directory, however long it takes', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
-      const dir = await workDir(config.backupsDir);
-      const then = new Date(Date.now() - 10 * 60_000);
-      await utimes(dir, then, then);
+      const own = await workDir(config.backupsDir);
+      await expect.poll(() => readdir(own)).toEqual(['working']);
+      await age(own, 10);
       vi.advanceTimersByTime(60_000);
-      await expect.poll(async () => (await stat(dir)).mtimeMs).toBeGreaterThan(Date.now() - 60_000);
-      await rm(dir, { recursive: true });
-      vi.advanceTimersByTime(30_000);
-      // It ends with the directory.
-      await expect.poll(() => vi.getTimerCount()).toBe(0);
+      const signed = async () => (await stat(join(own, 'working'))).mtimeMs;
+      await expect.poll(signed).toBeGreaterThan(Date.now() - 60_000);
+      await removeWorkDir(own);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('leaves no temporary file when a note cannot be put in place', async () => {
+    await mkdir(join(config.backupsDir, 'schedule.json'));
+    const state = { schedule: DEFAULT_BACKUP_SCHEDULE, lastRunDate: null, ran: false };
+    await expect(writeSchedule(config.backupsDir, state)).rejects.toThrow();
+    expect(await names()).toEqual(['schedule.json']);
   });
 
   it('keeps the schedule in the directory, off until set', async () => {

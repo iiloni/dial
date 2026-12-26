@@ -1,4 +1,4 @@
-import { access, constants, mkdir, rename, rm } from 'node:fs/promises';
+import { access, constants, mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BackupKind } from '@dial/shared';
 import { DATABASE, extractFile, type Manifest, verifyArchive, writeArchive } from './archive';
@@ -18,6 +18,7 @@ import {
   deleteBackup,
   freeBackupName,
   pruneBackups,
+  removeWorkDir,
   requireRoom,
   workDir,
 } from './store';
@@ -65,7 +66,7 @@ export async function createBackup(config: BackupConfig, options: CreateOptions)
     if (options.kind !== 'pre-restore') await clearUpdateFailure(config.backupsDir);
     return name;
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await removeWorkDir(work);
   }
 }
 
@@ -148,10 +149,10 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
     // One of a database that was then migrated is the only one from before.
     if (safetyBackup && migrated && error instanceof RolledBackError) {
       await deleteBackup(config.backupsDir, safetyBackup).catch(() => {});
-    }
+    } else if (safetyBackup) await clearUpdateFailure(config.backupsDir);
     throw error;
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await removeWorkDir(work);
   }
   if (safetyBackup) await clearUpdateFailure(config.backupsDir);
   // The data is in. An old copy that cannot be removed does not make that a failure.

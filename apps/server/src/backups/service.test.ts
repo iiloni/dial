@@ -170,6 +170,7 @@ it('keeps looking for what a killed operation left, which is too new when the se
     startBackupSchedule();
     vi.advanceTimersByTime(10 * 60_000);
     expect(vi.mocked(clearStaleWork).mock.calls.length).toBeGreaterThan(5);
+    expect(clearStaleWork).toHaveBeenLastCalledWith(expect.any(String), { twice: true });
   } finally {
     vi.clearAllTimers();
     vi.useRealTimers();

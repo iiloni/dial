@@ -95,7 +95,8 @@ database on a shared Postgres, loads the file with its own rights: one written t
 Dial's live database before anything is checked.
 
 A restore needs free space for a while, about seven times the size of the database: for copies of the data, and
-for what Postgres logs meanwhile. It does not start without it.
+for what Postgres logs meanwhile. It does not start without it. The server cannot see the database's disk, so it
+looks for all of it where the backups are, also when that is another disk.
 
 ## The script
 

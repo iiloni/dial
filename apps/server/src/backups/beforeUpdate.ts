@@ -109,11 +109,13 @@ export async function backUpBeforeUpdate(
   return null;
 }
 
-/** Notes that the server has started on this version: from here on its data changes. */
+/**
+ * Notes that the server has started on this version: from here on its data changes. At every
+ * start, since nothing else tells one that migrated from one that did not without a release.
+ */
 export async function finishUpdate(config: BackupConfig, now = new Date()) {
   const state = await readUpdateState(config.backupsDir);
   const version = config.appVersion ?? state.version;
-  if (version === state.version && state.made === null && state.attempts === 0) return;
   const finished = { version, attempts: 0, made: null, finishedAt: now.toISOString() };
   await writeUpdateState(config.backupsDir, { ...state, ...finished }).catch(() => {});
 }

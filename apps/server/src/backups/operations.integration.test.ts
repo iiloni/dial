@@ -429,6 +429,9 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
   it('keeps the safety backup when nobody can say whether the old rows are back', async () => {
     const newest = async () => (await kinds('pre-restore'))[0];
     const before = await newest();
+    const failure = { at: new Date().toISOString(), reason: 'A full disk.' };
+    const state = await readUpdateState(config.backupsDir);
+    await writeUpdateState(config.backupsDir, { ...state, failure });
     const reader = await hold('SELECT 1 FROM bags');
     try {
       const restore = expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/psql failed/);
@@ -440,6 +443,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       await reader.end();
     }
     expect(await newest()).not.toBe(before);
+    expect((await readUpdateState(config.backupsDir)).failure).toBeNull();
     expect(await everything()).toEqual(original);
   });
 
@@ -491,7 +495,9 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
 
     // Minutes later nobody has said that they still work there.
     const then = new Date(Date.now() - 10 * 60_000);
-    await utimes(join(config.backupsDir, '.tmp', left!), then, then);
+    for (const path of ['working', '.']) {
+      await utimes(join(config.backupsDir, '.tmp', left!, path), then, then);
+    }
     await restoreBackup(config, pathOf(backup));
     expect(await everything()).toEqual(original);
     expect(await scratch()).toEqual([]);
@@ -623,6 +629,17 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       await withMigration(async () => {
         expect(await backUpBeforeUpdate(unreleased, 9)).toBeNull();
       });
+      await finishUpdate(unreleased, new Date(Date.now() + 1000));
+      await withMigration(async () => {
+        expect(await backUpBeforeUpdate(unreleased, 9)).toMatch(/-update/);
+      });
+    });
+
+    it('knows of an update without a release or a backup of its own', async () => {
+      await fresh();
+      const unreleased = { ...updating, appVersion: null };
+      await createBackup(unreleased, { kind: 'update' });
+      // Update backups are off for this one, so nothing looks for its backup.
       await finishUpdate(unreleased, new Date(Date.now() + 1000));
       await withMigration(async () => {
         expect(await backUpBeforeUpdate(unreleased, 9)).toMatch(/-update/);

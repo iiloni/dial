@@ -178,7 +178,7 @@ export async function runDueBackup(now = new Date()) {
 export function startBackupSchedule() {
   const tick = () => {
     // What a restart cut short is too new to clear away at this start.
-    clearStaleWork(backupConfig.backupsDir).catch(() => {});
+    clearStaleWork(backupConfig.backupsDir, { twice: true }).catch(() => {});
     return runDueBackup().catch((error: unknown) =>
       console.error('Scheduled backup failed', error),
     );
