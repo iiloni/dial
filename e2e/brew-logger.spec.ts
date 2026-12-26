@@ -12,7 +12,7 @@ import {
   signOutAccount,
   switchAccount,
 } from './helpers';
-import { testEverySize } from './sizes';
+import { resizeTo, testEverySize } from './sizes';
 
 // The logger as someone uses it, on a real device's storage and connection. What each field does and
 // what a brew is saved with is in `BrewLogger.test.tsx` and `brewForm.test.ts`.
@@ -115,8 +115,7 @@ test('a brew that is left comes back after a reload, a fold and another account'
   await field(page, 'Yield').fill('41,5');
   // The number is still being typed as the phone unfolds.
   for (const size of [DUO_BETWEEN, DUO.unfoldedSideways, FOLD.unfolded, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(200);
+    await resizeTo(page, size);
   }
   await expect(field(page, 'Yield')).toHaveValue('41,5');
   await button(page, 'More dose').click();
@@ -213,8 +212,7 @@ test('the timer stays in view while the fields scroll on an upright phone', asyn
   await field(page, 'Dose').focus();
   await field(page, 'Dose').click({ trial: true });
   // A keyboard on Android leaves too little for both.
-  await page.setViewportSize({ width: 393, height: 480 });
-  await page.waitForTimeout(300);
+  await resizeTo(page, { width: 393, height: 480 });
   await page.getByRole('group', { name: 'Servings' }).scrollIntoViewIfNeeded();
   await expect(digits).not.toBeInViewport();
 });

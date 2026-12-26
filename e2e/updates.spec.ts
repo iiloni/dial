@@ -10,6 +10,7 @@ import {
   syncStatus,
   zoneShown,
 } from './helpers';
+import { resizeTo } from './sizes';
 
 const current = '00000000-0000-4000-8000-000000000001';
 const newer = '00000000-0000-4000-8000-000000000002';
@@ -87,8 +88,7 @@ test('an update the server requires says so, even with no newer build known, and
   await expect(syncStatus(page)).toHaveText('Update the app to sync · 1 unsaved');
   // A phone that folds is no reason to ask again.
   for (const size of [DUO.folded, DUO.unfolded, DUO.unfoldedSideways, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(400);
+    await resizeTo(page, size);
     await expect(prompt).toHaveCount(0);
   }
   await expect(zoneShown(page, 'Asia/Seoul')).toBeVisible();
