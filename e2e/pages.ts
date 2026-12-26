@@ -1,14 +1,17 @@
 import { openBar } from './barStock';
-import { expect, type Page } from './fixtures';
+import { type Browser, type BrowserContext, expect, type Page } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
   changeSettings,
   createAccount,
   openAs,
+  queuedCount,
+  SYNC_TIMEOUT,
   settled,
   signIn,
 } from './helpers';
 import { atRest } from './paint';
+import { standsStill } from './sizes';
 
 // Every page, view and sheet, for the specs that look at all of them. Add one in a line.
 
@@ -27,7 +30,7 @@ export type Audited = {
   open?: [act: (page: Page) => Promise<unknown>, shows: string];
   /** Seen by whom: an account with bags, gear and brews, one without, one that is new, nobody, or an admin. */
   as?: 'guided' | 'empty' | 'new' | 'nobody' | 'admin';
-  /** Opening it changes what the account has, so it goes after the others that share it. */
+  /** Opening it changes what the account has, so it never comes before others that share the account. */
   changes?: true;
 };
 
@@ -149,8 +152,32 @@ export const PAGES: Audited[] = [
   },
 ];
 
-/** Signs in as a page wants it, and returns the bar that was filled for it, if any. */
-export async function signInAs(page: Page, as: Audited['as']) {
+/** The bar that was filled for who is signed in, if any, and how many rows of each collection they have. */
+export type SignedIn = { bar: Bar | null; rows: Record<string, number> };
+
+/** Signs in as a page wants it. The rows can still be on their way to the server. */
+export async function signInAs(page: Page, as: Audited['as']): Promise<SignedIn> {
+  const bar = await fillBar(page, as);
+  return { bar, rows: bar ? (await countRows(page)).shown : {} };
+}
+
+/** How many rows of each collection a page shows, and how many the device has stored. */
+const countRows = (page: Page) =>
+  page.evaluate(async () => {
+    const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+    const shown: Record<string, number> = {};
+    const stored: Record<string, number> = {};
+    for (const [id, { collection }] of syncedCollections) {
+      const { adapter } = collection.config.persistence;
+      shown[id] = collection.size;
+      // A browser without a database for them has an adapter without this.
+      stored[id] = adapter.scanRows ? (await adapter.scanRows(id)).length : collection.size;
+    }
+    return { shown, stored };
+  });
+
+/** Signs in, and fills a bar for who has one. */
+async function fillBar(page: Page, as: Audited['as']) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   if (as === 'nobody') await page.goto('/login');
   else if (as === 'admin') {
@@ -194,17 +221,39 @@ const says = (page: Page, text: string, where: string) =>
     timeout: APP_LOAD_TIMEOUT,
   });
 
-/** Opens a page in a tab that `signInAs` signed in. Fails while it is blank or has only its shell. */
+/** Whether a page has at least these rows, also those that `shows` doesn't name. */
+const hasRows = (page: Page, rows: SignedIn['rows']) =>
+  page.evaluate(async (rows) => {
+    if (Object.keys(rows).length === 0) return true;
+    const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+    return Object.entries(rows).every(
+      ([id, count]) => (syncedCollections.get(id)?.collection.size ?? 0) >= count,
+    );
+  }, rows);
+
+/**
+ * Opens a page in a tab that is signed in for it. Fails while it is blank or has only its shell.
+ * `watched` is for a page that is recorded: it looks on for a second after the page is there, since
+ * what flashes late shows only to one who keeps looking.
+ */
 export async function openPage(
   page: Page,
   { path, shows, narrow, open }: Audited,
-  bar: Bar | null,
+  { bar, rows }: SignedIn,
+  { watched = false } = {},
 ) {
   if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
   await page.goto(typeof path === 'string' ? path : path(bar as Bar));
   await says(page, shows, ANYWHERE);
-  // For what flashes just after, and for rows that nothing above waits for.
-  await page.waitForTimeout(1000);
+  await expect
+    .poll(() => hasRows(page, rows), {
+      message: 'The page never had all rows',
+      intervals: [20],
+      timeout: APP_LOAD_TIMEOUT,
+    })
+    .toBe(true);
+  if (watched) await page.waitForTimeout(1000);
+  else await standsStill(page);
   await narrow?.(page);
   if (open) {
     const [act, opened] = open;
@@ -217,8 +266,62 @@ export async function openPage(
   await atRest(page);
 }
 
-/** Signs in as the page wants it, and returns what opens the page. */
-export async function prepare(page: Page, audited: Audited) {
-  const bar = await signInAs(page, audited.as);
-  return () => openPage(page, audited, bar);
+type Account = SignedIn & { context: BrowserContext; token: string };
+/** The account with bags, gear and brews that the tests of this worker share. It ends with its browser. */
+let shared: Account | undefined;
+
+/** Whether the account still has its session: restoring a backup, for one, ends it. */
+async function isSignedIn({ context, token }: Account) {
+  const session = await context.request.get('/api/auth/get-session', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return session.ok() && (await session.json()) !== null;
+}
+
+/**
+ * Waits until the server has what was made and the device has stored it, so that the next tab can start
+ * from that. One that is opened sooner starts from nothing, and its sync can hang for half a minute.
+ */
+async function handOver(page: Page, { bar }: SignedIn) {
+  const id = bar?.account;
+  if (id) await expect.poll(() => queuedCount(page, id), { timeout: SYNC_TIMEOUT }).toBe(0);
+  await expect(async () => {
+    const { shown, stored } = await countRows(page);
+    expect(stored).toEqual(shown);
+  }).toPass({ intervals: [100], timeout: SYNC_TIMEOUT });
+}
+
+/**
+ * A tab that is signed in as the page wants it, and what opens the page there. Signing up and filling a
+ * bar takes longer than most checks, so a worker does it once for the pages that see the usual account
+ * and leave it as it is. The others are too few to share one.
+ *
+ * `close` is for the end of a test that passed. One that failed leaves the tab for Playwright's picture,
+ * and the next test gets another worker.
+ */
+export async function prepare(browser: Browser, audited: Audited) {
+  const shares = !audited.as && !audited.changes;
+  if (shares && shared && !(await isSignedIn(shared))) {
+    await shared.context.close();
+    shared = undefined;
+  }
+  const known = shares ? shared : undefined;
+  const context = known?.context ?? (await browser.newContext());
+  const page = await context.newPage();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const signedIn = known ?? (await signInAs(page, audited.as));
+  return {
+    page,
+    openPage: (how?: { watched: boolean }) => openPage(page, audited, signedIn, how),
+    close: async () => {
+      if (!shares) return context.close();
+      if (!known) {
+        // At the end, since by now most of it is done.
+        await handOver(page, signedIn);
+        const token = await page.evaluate(() => localStorage.getItem('dial-auth-token'));
+        shared = { ...signedIn, context, token: token ?? '' };
+      }
+      await page.close();
+    },
+  };
 }
