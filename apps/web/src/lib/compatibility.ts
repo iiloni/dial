@@ -34,18 +34,42 @@ let checking: Promise<void> | null = null;
 let unreachable = false;
 /** The shapes whose last request failed, by path, unless the server has come back since. */
 const awayShapes = new Set<string>();
+/**
+ * The least between two returns that a shape tells of. A change that the server fails on would
+ * otherwise be sent again each time one of the shapes loses a request.
+ */
+const SHAPE_RETURNS_APART_MS = 30_000;
+let shapeReturnedAt = Number.NEGATIVE_INFINITY;
 /** Something in front of the server refused the last write, as it may refuse the next. */
 let writeRefused = false;
+/** The requests that change something and are on their way, past the check before them. */
+let writesUnderWay = 0;
 const backListeners = new Set<() => void>();
 
 /**
  * Calls `listener` once each time the server is back: it answers the check after it had not, or
- * else a shape gets through that had itself failed. One that synced all along says nothing new, or
- * it would keep saying so for as long as another fails.
+ * else a shape gets through that had itself failed, unless a proxy refused the last write. One that
+ * synced all along says nothing new, or it would keep saying so for as long as another fails.
  */
 export function onServerBack(listener: () => void) {
   backListeners.add(listener);
   return () => void backListeners.delete(listener);
+}
+
+/** Whether a change may have been sent before the server was back, and so fail. */
+export const isWriteUnderWay = () => writesUnderWay > 0;
+
+/**
+ * A shape that had failed gets through. The check can work while the database is away or being
+ * restored, so it does not always tell.
+ */
+function shapeIsBack(shape: string) {
+  if (writeRefused) awayShapes.delete(shape);
+  // Still counted as away, so that its next answer tells once the time is over.
+  if (!awayShapes.has(shape) || performance.now() < shapeReturnedAt + SHAPE_RETURNS_APART_MS)
+    return;
+  shapeReturnedAt = performance.now();
+  serverIsBack();
 }
 
 function serverIsBack() {
@@ -153,7 +177,12 @@ export const compatibleFetch: typeof fetch = async (input, init) => {
   await ensureCompatible();
   const headers = headersOf(input, init);
   headers.set(API_PROTOCOL_HEADER, String(API_PROTOCOL_VERSION));
-  const response = await fetch(input, { ...init, headers });
+  const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+  const underWay = method === 'GET' ? 0 : 1;
+  writesUnderWay += underWay;
+  const response = await fetch(input, { ...init, headers }).finally(() => {
+    writesUnderWay -= underWay;
+  });
   if (response.status === 401) noteRefusal(headers);
   await observeProtocolResponse(response);
   return response;
@@ -226,8 +255,7 @@ async function shapeAnswer(response: Response, shape: string) {
   // The server answers again. A write still waiting says so itself once it has tried, and an
   // event says when the device has a connection.
   if (navigator.onLine && getSyncStatus().pending === 0) updateSyncStatus({ offline: false });
-  // The check can work while the database is away or being restored, so it does not always tell.
-  if (awayShapes.delete(shape) && !writeRefused) serverIsBack();
+  shapeIsBack(shape);
   return new Response(body || null, response);
 }
 

@@ -665,6 +665,19 @@ it('goes on after a listener that fails, and is quiet once disposed', () => {
   expect(changed).toHaveBeenCalledOnce();
 });
 
+it('says nothing of a server that is back while the account is signing out', () => {
+  let signingOut = true;
+  const detector = createOnlineDetector(() => signingOut);
+  const changed = vi.fn();
+  detector.subscribe(changed);
+  mocks.back();
+  expect(changed).not.toHaveBeenCalled();
+  signingOut = false;
+  mocks.back();
+  expect(changed).toHaveBeenCalledOnce();
+  detector.dispose();
+});
+
 it.each([
   ['the session is back', () => updateSyncStatus({ signedOut: false })],
   ['the server is', () => mocks.back()],

@@ -47,8 +47,9 @@ steps to add or change a collection, the known limits and how to test.
 
 - Every answer of the shape proxy says `Cache-Control: no-store`, errors too, and the device asks with `cache: 'no-store'`.
 - `onServerBack` (`lib/compatibility.ts`) ends the outbox's wait. It fires only for a return: the compatibility check is
-  answered after it had not been, or a shape that had itself failed gets through, unless a proxy refused the last write. Any
-  other answer would have a change that a proxy refuses sent in a loop.
+  answered after it had not been, or a shape that had itself failed gets through, at most every 30 seconds and not while a
+  proxy refuses the last write. Anything more would have a change that keeps failing sent in a loop. It sends nothing while
+  the account is signing out (`isSigningOut`).
 - Only a connection, the compatibility check or a stream that was away itself may call `tryAgainSoon`, never `onServerBack`:
   a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`. Listen with
   `onConnection` (`lib/localStore.ts`) for both.

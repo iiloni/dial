@@ -11,7 +11,12 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { ApiError, UnexpectedAnswer } from './api';
 import { isSigningOut } from './auth';
-import { CompatibilityError, noteWriteRefused, onServerBack } from './compatibility';
+import {
+  CompatibilityError,
+  isWriteUnderWay,
+  noteWriteRefused,
+  onServerBack,
+} from './compatibility';
 import { StayError } from './leavePage';
 import { registerLocalData } from './localData';
 import { createOnlineDetector, outboxName } from './localStore';
@@ -280,17 +285,20 @@ async function sendAgain() {
   const sender = executor['executor'];
   // One that could not store its next try has set no timer for it either.
   await sender?.executeAll().catch(() => {});
-  sender?.resetRetryDelays();
+  // What waits is about to be deleted. If that is cut short, it goes out at its own next try.
+  if (!isSigningOut()) sender?.resetRetryDelays();
   await sender?.executeAll();
 }
 
-// A try under way as the server comes back may have begun before that, and fail. Before the
-// detector, which starts one: that try needs no second.
+// A try under way as the server comes back may have begun before that, and fail. One whose own check
+// found the server back has yet to send anything, and needs no second. Nor does the one that the
+// detector starts, so this comes before it.
 onServerBack(() => {
   // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to learn of it.
-  if (executor['executor']?.getRunningCount()) sendAgain().catch(() => {});
+  const isTrying = Boolean(executor['executor']?.getRunningCount());
+  if (isTrying && isWriteUnderWay() && !isSigningOut()) sendAgain().catch(() => {});
 });
-const onlineDetector = createOnlineDetector();
+const onlineDetector = createOnlineDetector(isSigningOut);
 const leaderName = outboxName(user?.id ?? '');
 const leader =
   outbox.durable && OutboxLeader.isSupported() ? new OutboxLeader(leaderName) : undefined;

@@ -72,8 +72,8 @@ vi.mock('./localStore', async (importOriginal) => {
   const original = await importOriginal<typeof import('./localStore')>();
   return {
     ...original,
-    createOnlineDetector: () => {
-      const detector = (mocks.createOnlineDetector ?? original.createOnlineDetector)();
+    createOnlineDetector: (...given: Parameters<typeof original.createOnlineDetector>) => {
+      const detector = (mocks.createOnlineDetector ?? original.createOnlineDetector)(...given);
       mocks.leave = detector.dispose;
       return detector;
     },
@@ -741,6 +741,37 @@ describe('a server that comes back while the device keeps its connection', () =>
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  /** Sends as `api` does, past the check. `answers` are the server's to each write in turn. */
+  function sendForReal(...answers: (() => Promise<Response>)[]) {
+    const { fetch } = window;
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.endsWith('/write')
+        ? (answers.shift()?.() ?? new Response(JSON.stringify(done)))
+        : fetch(url),
+    );
+    mocks.send.mockReset().mockImplementation(async () => {
+      const url = 'https://dial.example/api/write';
+      const response = await compatibility.compatibleFetch(url, { method: 'POST' });
+      if (!response.ok) throw new errors.ApiError(response.status, '{"error":"x"}', true);
+      return response.json();
+    });
+  }
+  /** Starts a try that hangs, over which the server goes away. Returns what makes it fail. */
+  async function tryAndLose(name: string, askAgain: () => Promise<unknown>) {
+    let lose = () => {};
+    sendForReal(
+      () =>
+        new Promise((_, reject) => {
+          lose = () => reject(new DOMException('Timed out', 'TimeoutError'));
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(sent()).toEqual(['create Kitchen']);
+    failing.add(name);
+    await askAgain();
+    return lose;
+  }
+
   /** Two changes that wait for about a minute, since the first has failed so often. */
   async function waitLong() {
     mocks.send.mockImplementation(lost);
@@ -812,44 +843,82 @@ describe('a server that comes back while the device keeps its connection', () =>
     ['answers the check', 'compatibility', check],
     ['answers a shape', 'shelves', () => ask('shelves')],
   ])('tries once more when it %s during a try that then fails', async (_, name, askAgain) => {
-    failing.add(name);
     await waitLong();
-    await askAgain();
-    let hang = () => {};
-    mocks.send.mockReset().mockResolvedValue(done);
-    mocks.send.mockReturnValueOnce(
-      new Promise((_, reject) => {
-        hang = () => reject(new DOMException('Timed out', 'TimeoutError'));
-      }),
-    );
-    await vi.advanceTimersByTimeAsync(80_000);
-    expect(sent()).toEqual(['create Kitchen']);
+    const lose = await tryAndLose(name, askAgain);
     failing.clear();
     await askAgain();
-    hang();
+    lose();
     await vi.advanceTimersByTimeAsync(100);
     expect(sent()).toEqual(['create Kitchen', 'create Kitchen', 'create Garden']);
   });
 
   it('tries once more also when the try that fails cannot be stored', async () => {
-    failing.add('compatibility');
     await waitLong();
-    await check();
-    let hang = () => {};
-    mocks.send.mockReset().mockResolvedValue(done);
-    mocks.send.mockReturnValueOnce(
-      new Promise((_, reject) => {
-        hang = () => reject(new DOMException('Timed out', 'TimeoutError'));
-      }),
-    );
-    await vi.advanceTimersByTimeAsync(80_000);
+    const lose = await tryAndLose('compatibility', check);
     failing.clear();
     await check();
     mocks.storing = Promise.reject(new DOMException('Full', 'QuotaExceededError'));
     mocks.storing.catch(() => {});
-    hang();
+    lose();
     await vi.advanceTimersByTimeAsync(100);
     expect(sent()).toEqual(['create Kitchen', 'create Kitchen', 'create Garden']);
+  });
+
+  it('does not try twice when the try itself finds it back, and fails', async () => {
+    failing.add('compatibility');
+    await waitLong();
+    await check();
+    failing.clear();
+    const unavailable = async () => new Response('{"error":"x"}', { status: 503 });
+    sendForReal(unavailable, unavailable, unavailable);
+    while (sent().length === 0) await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent()).toEqual(['create Kitchen']);
+  });
+
+  describe('while the account is signing out', () => {
+    const cutShort = { 'in this page': async () => {}, 'in the next page': load };
+
+    it.each(Object.entries(cutShort))(
+      'sends nothing, but does so later if that is cut short, %s',
+      async (_, goOn) => {
+        failing.add('compatibility');
+        await waitLong();
+        await check();
+        mocks.send.mockReset().mockResolvedValue(done);
+        mocks.signingOut = true;
+        failing.clear();
+        await check();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(sent()).toEqual([]);
+        expect(mocks.stored.size).toBe(2);
+
+        mocks.signingOut = false;
+        await goOn();
+        await vi.advanceTimersByTimeAsync(80_000);
+        expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+        await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+      },
+    );
+
+    it.each([
+      ['before the server is back', true],
+      ['after it', false],
+    ])('does not repeat a try that fails, when that began %s', async (_, before) => {
+      await waitLong();
+      const lose = await tryAndLose('compatibility', check);
+      mocks.signingOut = before;
+      failing.clear();
+      await check();
+      mocks.signingOut = true;
+      lose();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toEqual(['create Kitchen']);
+
+      mocks.signingOut = false;
+      await vi.advanceTimersByTimeAsync(80_000);
+      expect(sent()).toEqual(['create Kitchen', 'create Kitchen', 'create Garden']);
+    });
   });
 
   it('tries once when it comes back while the outbox waits, also if that fails', async () => {
@@ -880,6 +949,26 @@ describe('a server that comes back while the device keeps its connection', () =>
     // After 0, 1, 3, 7, 15 and 31 seconds, as the outbox does by itself.
     expect(sent()).toHaveLength(6);
   });
+
+  it.each([500, 408, 429])(
+    'hardly hurries a change that the server itself answers with a %d',
+    async (code) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      mocks.send.mockImplementation(() =>
+        Promise.reject(new errors.ApiError(code, '{"error":"x"}', true)),
+      );
+      ignore(create('1', 'Kitchen'));
+      await vi.waitFor(() => expect(sent()).toHaveLength(1));
+      for (let second = 0; second < 60; second += 1) {
+        if (second % 2 === 0) failing.add('jars');
+        else failing.delete('jars');
+        await ask('jars');
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      // Six by itself, and one for each half minute in which the shape came back.
+      expect(sent().length).toBeLessThanOrEqual(8);
+    },
+  );
 
   it('gets nothing from a tab without the outbox', async () => {
     await waitLong();

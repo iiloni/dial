@@ -78,11 +78,15 @@ back ends that wait. So does the server, which can be away while the device keep
 The outbox is woken once for each return, and adds no request to a server that is still away.
 
 - **A shape that synced all along does not wake it**, or a change that a proxy refuses would be sent over and over while
-  another shape keeps failing. While a proxy refuses the change, or answers it itself, no shape wakes it, as they
-  can also fail now and then. The check still does.
+  another shape keeps failing. Shapes can also fail now and then, so they wake it at most every 30 seconds (a
+  later return counts once that time is over), and not at all while a proxy refuses the change or answers it itself. The
+  check always does.
 - **It does not make shapes try again**, for the same reason. The check does that itself, once.
 - It does not say that the device is online: a change that gets through does, or a shape once nothing waits.
-- A try under way as the server comes back may have begun before that. If it fails, there is one more at once.
+- A change on its way as the server comes back may have been sent before that. If it fails, there is one more try at
+  once. A try whose own check found the server back has sent nothing yet, and gets no second one.
+- **While the account is signing out it wakes nothing**: what waits is about to be deleted, as the user was told. If the
+  sign-out is cut short, the changes are still there and go out at the outbox's own next try, or from the next page.
 
 ### Taken changes
 

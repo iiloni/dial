@@ -242,6 +242,41 @@ describe('client compatibility transport', () => {
       expect(back).toHaveBeenCalledOnce();
     });
 
+    it('at most every half minute over shapes, and then by the next answer', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back, ask } = await listen();
+        const comeBack = async (url: string, name: 'bars' | 'settings') => {
+          answers[name] = noAnswer;
+          await ask(url);
+          answers[name] = async () => rows();
+          await ask(url);
+        };
+        await comeBack(shape, 'bars');
+        expect(back).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(20_000);
+        await comeBack(other, 'settings');
+        expect(back).toHaveBeenCalledOnce();
+        // It gets through all along from now on, but nobody has heard of its return.
+        await vi.advanceTimersByTimeAsync(10_000);
+        await ask(shape);
+        expect(back).toHaveBeenCalledOnce();
+        await ask(other);
+        await ask(other);
+        expect(back).toHaveBeenCalledTimes(2);
+        // The check is answered only by a server that is really back.
+        answers.check = noAnswer;
+        answers.bars = noAnswer;
+        await ask(shape);
+        await ask(shape);
+        answers.check = async () => json(compatible);
+        await ask(shape);
+        expect(back).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('never over a shape that syncs while another keeps failing', async () => {
       const { answers, back, ask } = await listen();
       answers.settings = noAnswer;
