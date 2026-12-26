@@ -26,6 +26,8 @@ import {
   startTestServer,
   type TestAccount,
   type TestServer,
+  TURN_TIMEOUT,
+  takeRestoreTurn,
   testPostgres,
 } from '../testing/server';
 import { DATABASE, writeArchive } from './archive';
@@ -47,6 +49,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
   const suffix = randomBytes(6).toString('hex');
   const databases: string[] = [];
   const roles: string[] = [];
+  let endTurn: (() => Promise<void>) | undefined;
   let server: TestServer;
   let sql: TestServer['sql'];
   let addDemoCellar: typeof import('../db/demo').addDemoCellar;
@@ -171,6 +174,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
   }
 
   beforeAll(async () => {
+    endTurn = await takeRestoreTurn();
     server = await startTestServer('backups');
     ({ sql } = server);
     // It opens the server's database as it loads, which is the test's own from here on.
@@ -206,7 +210,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     }
     expect(await count('session')).toBeGreaterThan(0);
     backup = await createBackup(config, { kind: 'manual' });
-  }, 120_000);
+  }, TURN_TIMEOUT);
 
   afterAll(async () => {
     for (const name of databases)
@@ -215,6 +219,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     await admin?.end();
     await server?.stop();
     if (dir) await rm(dir, { recursive: true, force: true });
+    await endTurn?.();
   });
 
   /** What changes after a backup: a bag is emptied, brews go, someone joins, the zone moves. */

@@ -34,6 +34,19 @@ export interface RequestOptions {
 
 export type TestServer = Awaited<ReturnType<typeof startTestServer>>;
 
+/** For the hook that waits for its turn, behind all of another file's restores. */
+export const TURN_TIMEOUT = 180_000;
+
+/**
+ * Waits until no other test file restores backups, and answers what ends this one's turn. They
+ * share a Postgres, where every restore clears what a killed one left, whichever file's it was.
+ */
+export async function takeRestoreTurn() {
+  const lock = postgres(testPostgres!, { max: 1, max_lifetime: null });
+  await lock`SELECT pg_advisory_lock(hashtext('dial-restore-tests'))`;
+  return () => lock.end();
+}
+
 /** The app on an empty database of its own, which `stop` drops. */
 export async function startTestServer(name: string) {
   const database = `dial_${name}_test_${randomUUID().replaceAll('-', '')}`;
