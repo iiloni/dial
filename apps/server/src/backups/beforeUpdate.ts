@@ -11,6 +11,7 @@ import {
   listBackups,
   pruneBackups,
   readUpdateState,
+  type UpdateState,
   writeUpdateState,
 } from './store';
 
@@ -30,6 +31,12 @@ async function pendingUpdate(config: BackupConfig) {
   return `${latestMigration ?? 0} to ${known}, ${version ?? 'no release'} to ${config.appVersion ?? 'no release'}`;
 }
 
+/** Without these notes the next start makes a backup too many, which is no reason not to start. */
+const save = (config: BackupConfig, changes: Partial<UpdateState>) =>
+  readUpdateState(config.backupsDir)
+    .then((state) => writeUpdateState(config.backupsDir, { ...state, ...changes }))
+    .catch(() => {});
+
 /** Whether this data has its backup already, so that a server restarted over and over makes one. */
 async function hasBackup(config: BackupConfig, update: string, now: number) {
   const { made, finishedAt } = await readUpdateState(config.backupsDir);
@@ -40,7 +47,10 @@ async function hasBackup(config: BackupConfig, update: string, now: number) {
   const madeAt = recent && parseBackupFileName(recent.name)?.createdAt.getTime();
   // One from before the last update was made for that, and this data has changed since.
   if (!madeAt || (finishedAt && madeAt <= Date.parse(finishedAt))) return false;
-  return now - madeAt < FRESH_MS;
+  if (now - madeAt >= FRESH_MS) return false;
+  // It is this update's from here on, so `finishUpdate` knows that there was one.
+  await save(config, { made: { name: recent.name, update } });
+  return true;
 }
 
 /**
@@ -59,10 +69,6 @@ export async function backUpBeforeUpdate(
   keep: number,
   { now = Date.now(), retryMs = 5000 } = {},
 ): Promise<string | null> {
-  const save = (changes: Partial<Awaited<ReturnType<typeof readUpdateState>>>) =>
-    readUpdateState(config.backupsDir)
-      .then((state) => writeUpdateState(config.backupsDir, { ...state, ...changes }))
-      .catch(() => {});
   let update: string | null;
   try {
     update = await pendingUpdate(config);
@@ -83,10 +89,10 @@ export async function backUpBeforeUpdate(
   let { attempts } = await readUpdateState(config.backupsDir);
   while (attempts < ATTEMPTS) {
     attempts += 1;
-    await save({ attempts });
+    await save(config, { attempts });
     try {
       const name = await createBackup(config, { kind: 'update' });
-      await save({ attempts: 0, made: { name, update } });
+      await save(config, { attempts: 0, made: { name, update } });
       await pruneBackups(config.backupsDir, 'update', keep).catch((error: unknown) =>
         console.error('Could not remove older backups', error),
       );
@@ -99,7 +105,7 @@ export async function backUpBeforeUpdate(
     }
   }
   console.error(`Updating without a backup. ${reason}`);
-  await save({ attempts: 0, failure: { at: new Date(now).toISOString(), reason } });
+  await save(config, { attempts: 0, failure: { at: new Date(now).toISOString(), reason } });
   return null;
 }
 

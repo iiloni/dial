@@ -13,6 +13,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
@@ -587,19 +588,59 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       expect(await backUpBeforeUpdate({ ...updating, appVersion: '0.3.0' }, 9)).toBeNull();
     });
 
-    it('counts a waiting migration as an update, whatever the release says', async () => {
-      await fresh();
+    /** With the newest migration still to run. */
+    async function withMigration(action: () => Promise<void>) {
       const [latest] = await sql`
         DELETE FROM drizzle.__drizzle_migrations
         WHERE created_at = (SELECT max(created_at) FROM drizzle.__drizzle_migrations)
         RETURNING hash, created_at`;
       try {
-        const unreleased = { ...updating, appVersion: null };
-        expect(await backUpBeforeUpdate(unreleased, 2)).toMatch(/-update\.zip$/);
+        await action();
       } finally {
         await sql`INSERT INTO drizzle.__drizzle_migrations (hash, created_at)
           VALUES (${latest!.hash}, ${latest!.created_at})`;
       }
+    }
+
+    it('counts a waiting migration as an update, whatever the release says', async () => {
+      await fresh();
+      const unreleased = { ...updating, appVersion: null };
+      await withMigration(async () => {
+        expect(await backUpBeforeUpdate(unreleased, 2)).toMatch(/-update\.zip$/);
+      });
+    });
+
+    it('takes a backup made just before for one update only, also without a release', async () => {
+      await fresh();
+      const unreleased = { ...updating, appVersion: null };
+      await createBackup(unreleased, { kind: 'update' });
+      await withMigration(async () => {
+        expect(await backUpBeforeUpdate(unreleased, 9)).toBeNull();
+      });
+      await finishUpdate(unreleased, new Date(Date.now() + 1000));
+      await withMigration(async () => {
+        expect(await backUpBeforeUpdate(unreleased, 9)).toMatch(/-update/);
+      });
+    });
+
+    it('knows that a server which makes no such backups has started since', async () => {
+      await fresh();
+      await finishUpdate(updating);
+      const next = { ...updating, appVersion: '0.2.0' };
+      const first = await backUpBeforeUpdate(next, 9);
+      expect(first).not.toBeNull();
+      // It does not start, and the old version runs on without them for a while.
+      await promisify(execFile)('node_modules/.bin/tsx', ['src/db/migrate.ts'], {
+        env: {
+          ...process.env,
+          DATABASE_URL: updating.databaseUrl,
+          DIAL_BACKUPS_DIR: updating.backupsDir,
+          DIAL_VERSION: updating.appVersion!,
+          DIAL_UPDATE_BACKUPS: 'false',
+        },
+      });
+      expect(await backUpBeforeUpdate(next, 9)).not.toBeNull();
+      expect(await updateBackups()).toHaveLength(2);
     });
 
     it('lets the server start when the backup cannot be made, and says so', async () => {
