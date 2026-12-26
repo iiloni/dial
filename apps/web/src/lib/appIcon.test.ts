@@ -35,7 +35,6 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  vi.unstubAllEnvs();
   for (const link of document.head.querySelectorAll('link')) link.remove();
 });
 
