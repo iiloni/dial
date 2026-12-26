@@ -6,6 +6,7 @@ import {
   createAccount,
   openAs,
   queuedCount,
+  SYNC_TIMEOUT,
   settled,
   signIn,
 } from './helpers';
@@ -151,8 +152,44 @@ export const PAGES: Audited[] = [
   },
 ];
 
-/** Signs in as a page wants it, and returns the bar that was filled for it, if any. */
-export async function signInAs(page: Page, as: Audited['as']) {
+/** Who is signed in: the bar that was filled for them, if any, and how many rows of each collection they have. */
+export type SignedIn = { bar: Bar | null; rows: Record<string, number> };
+
+/** Signs in as a page wants it, and waits until the device can open the next page from what it has stored. */
+export async function signInAs(page: Page, as: Audited['as']): Promise<SignedIn> {
+  const bar = await fillBar(page, as);
+  if (as === 'nobody') return { bar, rows: {} };
+  if (bar)
+    await expect.poll(() => queuedCount(page, bar.account), { timeout: SYNC_TIMEOUT }).toBe(0);
+  let rows: SignedIn['rows'] = {};
+  // Streamed rows are shown before they are stored. Without them the next page would start from
+  // none. It also gives this page the time to start: Firefox can crash when it is loaded again before that.
+  await expect(async () => {
+    const { shown, stored } = await countRows(page);
+    expect(shown.bars).toBe(1);
+    expect(stored).toEqual(shown);
+    rows = shown;
+  }).toPass({ intervals: [100], timeout: SYNC_TIMEOUT });
+  return { bar, rows };
+}
+
+/** How many rows of each collection a page shows, and how many the device has stored. */
+const countRows = (page: Page) =>
+  page.evaluate(async () => {
+    const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+    const shown: Record<string, number> = {};
+    const stored: Record<string, number> = {};
+    for (const [id, { collection }] of syncedCollections) {
+      const { adapter } = collection.config.persistence;
+      shown[id] = collection.size;
+      // A browser that stores nothing has a client without this.
+      stored[id] = adapter.scanRows ? (await adapter.scanRows(id)).length : collection.size;
+    }
+    return { shown, stored };
+  });
+
+/** Signs in, and fills a bar for who has one. */
+async function fillBar(page: Page, as: Audited['as']) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   if (as === 'nobody') await page.goto('/login');
   else if (as === 'admin') {
@@ -162,11 +199,6 @@ export async function signInAs(page: Page, as: Audited['as']) {
   } else if (as === 'new' || as === 'empty') {
     const mode = as === 'new' ? null : 'guided';
     await openAs(page, await createAccount(page.request, undefined, mode), '/');
-    // Firefox can crash when a page that is still starting is loaded again.
-    await expect(page.locator('[data-page-header]').first()).toBeAttached({
-      timeout: APP_LOAD_TIMEOUT,
-    });
-    await page.waitForLoadState('networkidle').catch(() => {});
   } else {
     const bar = await openBar(page, [
       { name: 'Kenya', pulled: 4.3 },
@@ -174,8 +206,6 @@ export async function signInAs(page: Page, as: Audited['as']) {
       { name: 'Sidamo', opened: false },
     ]);
     if (as === 'guided') await changeSettings(page, { mode: 'guided' });
-    // Or the next page would still be sending it, and say so, while it is looked at.
-    await expect.poll(() => queuedCount(page, bar.account), { timeout: APP_LOAD_TIMEOUT }).toBe(0);
     return bar;
   }
   return null;
@@ -199,21 +229,16 @@ const says = (page: Page, text: string, where: string) =>
   });
 
 /**
- * Asks for what changes from now on, which never ends. Not by `live`: on the development server the app
- * leaves that out and asks each second (`shapeFetch.ts`). The cursor comes once a shape has caught up.
- */
-const isLive = (request: Request) => new URL(request.url()).searchParams.has('cursor');
-
-/**
  * Follows what a page asks for from now on. What it returns waits until all of it has been answered
- * and what came of it is drawn: code, and rows that `shows` doesn't name.
+ * and the page stands still. Not the rows, which come from the device: a page asks for changes to those
+ * for as long as it is open.
  */
 function followRequests(page: Page) {
   const waiting = new Set<Request>();
   const asked = (request: Request) => {
     // Of the page before it, nothing more is heard.
     if (request.isNavigationRequest()) waiting.clear();
-    if (!isLive(request)) waiting.add(request);
+    if (!request.url().includes('/api/shapes/')) waiting.add(request);
   };
   const answered = (request: Request) => void waiting.delete(request);
   page.on('request', asked);
@@ -237,6 +262,16 @@ function followRequests(page: Page) {
   };
 }
 
+/** Whether a page has at least these rows, also those that `shows` doesn't name. */
+const hasRows = (page: Page, rows: SignedIn['rows']) =>
+  page.evaluate(async (rows) => {
+    if (Object.keys(rows).length === 0) return true;
+    const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+    return Object.entries(rows).every(
+      ([id, count]) => (syncedCollections.get(id)?.collection.size ?? 0) >= count,
+    );
+  }, rows);
+
 /**
  * Opens a page in a tab that is signed in for it. Fails while it is blank or has only its shell.
  * `watched` is for a page that is recorded: it looks on for a second after the page is there, since
@@ -245,13 +280,20 @@ function followRequests(page: Page) {
 export async function openPage(
   page: Page,
   { path, shows, narrow, open }: Audited,
-  bar: Bar | null,
+  { bar, rows }: SignedIn,
   { watched = false } = {},
 ) {
   if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
   const drawn = followRequests(page);
   await page.goto(typeof path === 'string' ? path : path(bar as Bar));
   await says(page, shows, ANYWHERE);
+  await expect
+    .poll(() => hasRows(page, rows), {
+      message: 'The page never had all rows',
+      intervals: [20],
+      timeout: APP_LOAD_TIMEOUT,
+    })
+    .toBe(true);
   if (watched) await page.waitForTimeout(1000);
   await drawn();
   await narrow?.(page);
@@ -266,11 +308,11 @@ export async function openPage(
   await atRest(page);
 }
 
-type SignedIn = { context: BrowserContext; bar: Bar | null; token: string | null };
+type Account = SignedIn & { context: BrowserContext; token: string | null };
 /** The accounts of this worker, by who sees the page. They end with its browser. */
-const accounts = new Map<Audited['as'], SignedIn>();
+const accounts = new Map<Audited['as'], Account>();
 
-async function signedIn(browser: Browser, { as, changes }: Audited): Promise<SignedIn> {
+async function accountFor(browser: Browser, { as, changes }: Audited): Promise<Account> {
   const known = accounts.get(as);
   if (known && !changes) {
     // Restoring a backup, or another test as the admin, can have signed it out.
@@ -283,10 +325,10 @@ async function signedIn(browser: Browser, { as, changes }: Audited): Promise<Sig
   }
   const context = await browser.newContext();
   const page = await context.newPage();
-  const bar = await signInAs(page, as);
+  const signedIn = await signInAs(page, as);
   const token = await page.evaluate(() => localStorage.getItem('dial-auth-token'));
   await page.close();
-  const account = { context, bar, token };
+  const account = { ...signedIn, context, token };
   if (token && !changes) accounts.set(as, account);
   return account;
 }
@@ -298,12 +340,13 @@ async function signedIn(browser: Browser, { as, changes }: Audited): Promise<Sig
  * the tab for Playwright's picture, and the next test gets another worker.
  */
 export async function prepare(browser: Browser, audited: Audited) {
-  const { context, bar } = await signedIn(browser, audited);
+  const account = await accountFor(browser, audited);
+  const { context } = account;
   const page = await context.newPage();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   return {
     page,
     close: () => (accounts.get(audited.as)?.context === context ? page : context).close(),
-    openPage: (how?: { watched: boolean }) => openPage(page, audited, bar, how),
+    openPage: (how?: { watched: boolean }) => openPage(page, audited, account, how),
   };
 }
