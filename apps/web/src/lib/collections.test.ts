@@ -378,11 +378,7 @@ describe('what the outbox keeps', () => {
     ['a proxy’s 403', () => new errors.ApiError(403, 'Forbidden'), { offline: true }],
     ['a proxy’s 404', () => new errors.ApiError(404, 'Not Found'), { offline: true }],
     ['a proxy’s 400', () => new errors.ApiError(400, 'Bad Request 400 422'), { offline: true }],
-    [
-      'an answer that is not Dial’s',
-      () => new Error('Unexpected answer to a write'),
-      { offline: true },
-    ],
+    ['an answer that is not Dial’s', () => new errors.UnexpectedAnswer(), { offline: true }],
     // `compatibleFetch` says so.
     ['an ended session', () => new errors.ApiError(401, '{"error":"x"}', true), {}],
     ['another protocol', gate, {}],
@@ -835,6 +831,27 @@ describe('a server that comes back while the device keeps its connection', () =>
     expect(sent()).toEqual(['create Kitchen', 'create Kitchen', 'create Garden']);
   });
 
+  it('tries once more also when the try that fails cannot be stored', async () => {
+    failing.add('compatibility');
+    await waitLong();
+    await check();
+    let hang = () => {};
+    mocks.send.mockReset().mockResolvedValue(done);
+    mocks.send.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        hang = () => reject(new DOMException('Timed out', 'TimeoutError'));
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(80_000);
+    failing.clear();
+    await check();
+    mocks.storing = Promise.reject(new DOMException('Full', 'QuotaExceededError'));
+    mocks.storing.catch(() => {});
+    hang();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sent()).toEqual(['create Kitchen', 'create Kitchen', 'create Garden']);
+  });
+
   it('tries once when it comes back while the outbox waits, also if that fails', async () => {
     failing.add('compatibility');
     await waitLong();
@@ -846,15 +863,16 @@ describe('a server that comes back while the device keeps its connection', () =>
   });
 
   it.each([
-    ['always', () => true],
-    ['now and then', (second: number) => second % 2 === 0],
-  ])('does not hurry a change that a proxy refuses while a shape fails %s', async (_, fails) => {
+    ['refuses while a shape fails always', () => new errors.ApiError(403, 'Forbidden'), 1],
+    ['refuses while a shape fails now and then', () => new errors.ApiError(403, 'Forbidden'), 2],
+    ['answers while a shape fails now and then', () => new errors.UnexpectedAnswer(), 2],
+  ])('does not hurry a change that a proxy %s', async (_, answer, every) => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
-    mocks.send.mockImplementation(() => Promise.reject(new errors.ApiError(403, 'Forbidden')));
+    mocks.send.mockImplementation(() => Promise.reject(answer()));
     ignore(create('1', 'Kitchen'));
     await vi.waitFor(() => expect(sent()).toHaveLength(1));
     for (let second = 0; second < 60; second += 1) {
-      if (fails(second)) failing.add('jars');
+      if (second % every === 0) failing.add('jars');
       else failing.delete('jars');
       await Promise.all([ask('shelves'), ask('jars')]);
       await vi.advanceTimersByTimeAsync(1000);

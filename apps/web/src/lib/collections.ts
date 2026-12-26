@@ -9,7 +9,7 @@ import {
 import { getActiveTransaction, type PendingMutation, type Transaction } from '@tanstack/react-db';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { ApiError } from './api';
+import { ApiError, UnexpectedAnswer } from './api';
 import { isSigningOut } from './auth';
 import { CompatibilityError, noteWriteRefused, onServerBack } from './compatibility';
 import { StayError } from './leavePage';
@@ -257,12 +257,13 @@ function classifyWriteError(error: unknown): Error {
   return new Error('Server unreachable');
 }
 
-/** Whether something in front of the server turned a write down, rather than being unable to pass it on. */
+/** Whether something in front of the server kept a write, rather than being unable to pass it on. */
 const isProxyRefusal = (error: unknown) =>
-  error instanceof ApiError &&
-  !error.refused &&
-  error.status < 500 &&
-  ![401, 408, 429].includes(error.status);
+  error instanceof UnexpectedAnswer ||
+  (error instanceof ApiError &&
+    !error.refused &&
+    error.status < 500 &&
+    ![401, 408, 429].includes(error.status));
 
 function reject(reason: string) {
   reportUnsaved(reason);
@@ -277,7 +278,8 @@ function reportUnsaved(reason: string) {
 async function sendAgain() {
   // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to send before the wait is over.
   const sender = executor['executor'];
-  await sender?.executeAll();
+  // One that could not store its next try has set no timer for it either.
+  await sender?.executeAll().catch(() => {});
   sender?.resetRetryDelays();
   await sender?.executeAll();
 }

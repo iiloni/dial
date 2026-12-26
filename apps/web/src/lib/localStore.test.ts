@@ -637,7 +637,7 @@ it('keeps writes in memory where there is no IndexedDB', async () => {
   }
 });
 
-it('tells a connection from a shape that is answered again', () => {
+it('tells a connection from a server that is back', () => {
   const detector = createOnlineDetector();
   const connection = vi.fn();
   const stop = detector.onConnection(connection);
