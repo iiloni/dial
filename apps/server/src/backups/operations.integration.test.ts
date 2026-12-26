@@ -382,6 +382,17 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await everything()).toEqual(original);
   });
 
+  it('makes no safety backup for a backup whose tables do not match', async () => {
+    const safetyBackups = await kinds('pre-restore');
+    await sql`CREATE TABLE operators_own (a int)`;
+    try {
+      await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/tables do not match/);
+    } finally {
+      await sql`DROP TABLE operators_own`;
+    }
+    expect(await kinds('pre-restore')).toEqual(safetyBackups);
+  });
+
   it('is seen to be under way by the name of its scratch copy, whatever the URL says', async () => {
     const url = new URL(config.databaseUrl);
     url.searchParams.set('application_name', 'dial');

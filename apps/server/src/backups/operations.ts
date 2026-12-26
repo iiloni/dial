@@ -89,6 +89,7 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
   }
 
   let hasAccounts = false;
+  let migrated = false;
   let liveSize = 0;
   if (await hasDialData(config.databaseUrl)) {
     // A restore fills the tables that are there. Under a database a newer Dial has
@@ -103,6 +104,7 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
       );
     }
     hasAccounts = users > 0;
+    migrated = latestMigration === known;
     liveSize = size;
   }
 
@@ -128,6 +130,7 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
     await restoreDatabase(config.databaseUrl, dumpFile, {
       workDir: work,
       migrationsFolder: config.migrationsFolder,
+      migrated,
       // Only once the backup has proved good: one that fails must not push out the copies from
       // before the restores that worked.
       beforeReplace: async () => {

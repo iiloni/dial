@@ -255,10 +255,13 @@ export async function restoreDatabase(
   {
     workDir,
     migrationsFolder,
+    migrated,
     beforeReplace,
   }: {
     workDir: string;
     migrationsFolder: string;
+    /** Whether the live database has this build's schema already. */
+    migrated: boolean;
     /** Runs once the dump has proved good, just before the live rows are replaced. */
     beforeReplace?: () => Promise<unknown>;
   },
@@ -338,14 +341,19 @@ export async function restoreDatabase(
       scratchUrl,
     );
 
+    const matchingTables = async () => {
+      const tables = await publicTables(live);
+      if (tables.join() !== restored.join()) {
+        throw new BackupError('The backup’s tables do not match this version of Dial.');
+      }
+      return tables;
+    };
+    if (migrated) await matchingTables();
     await beforeReplace?.();
-    // A running server's database is migrated already. A new server's (the CLI on a fresh
-    // host) has no tables to restore into yet.
+    // A running server's database is migrated already. A new server's (the CLI on a fresh host)
+    // has no tables to restore into yet, and one that is behind is backed up as it is first.
     await migrate(drizzle(live), { migrationsFolder });
-    const tables = await publicTables(live);
-    if (tables.join() !== restored.join()) {
-      throw new BackupError('The backup’s tables do not match this version of Dial.');
-    }
+    const tables = await matchingTables();
     const clearFile = join(workDir, 'clear.sql');
     // A forgotten session that holds a table must fail the restore, not hang the server.
     await writeFile(
