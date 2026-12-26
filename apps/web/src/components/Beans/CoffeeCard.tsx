@@ -54,13 +54,17 @@ export function CoffeeCard({
   return (
     <article
       aria-label={coffee.name}
-      className="grid min-w-0 overflow-hidden rounded-2xl border bg-card text-card-foreground @xl:grid-cols-[2fr_3fr]"
+      className="grid min-w-0 overflow-hidden rounded-2xl border bg-card text-card-foreground @min-[24rlh]:grid-cols-[2fr_3fr]"
     >
       <button
         type="button"
         aria-current={isOpen || undefined}
         onClick={() => openDetail({ kind: 'coffee', id: coffee.id })}
-        className={cn(row, 'min-h-14 py-3 @xl:items-start', isOpen && 'bg-foreground/[0.05]')}
+        className={cn(
+          row,
+          'min-h-14 py-3 @min-[24rlh]:items-start',
+          isOpen && 'bg-foreground/[0.05]',
+        )}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex flex-col">
@@ -71,9 +75,12 @@ export function CoffeeCard({
           </span>
           <TastingNotes coffee={coffee} />
         </span>
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground @xl:mt-1.5" aria-hidden />
+        <ChevronRight
+          className="size-4 shrink-0 text-muted-foreground @min-[24rlh]:mt-1.5"
+          aria-hidden
+        />
       </button>
-      <div className="flex min-w-0 flex-col divide-y border-t @xl:border-t-0 @xl:border-l">
+      <div className="flex min-w-0 flex-col divide-y border-t @min-[24rlh]:border-t-0 @min-[24rlh]:border-l">
         {bags.map((facts) => (
           <BagRow
             key={facts.bag.id}
@@ -88,7 +95,7 @@ export function CoffeeCard({
             type="button"
             aria-label={`New bag of ${coffee.name}`}
             onClick={() => openCellarSheet({ kind: 'newBag', coffeeId: coffee.id })}
-            className={cn(row, 'min-h-12 font-medium text-brand text-sm')}
+            className={cn(row, 'min-h-11 font-medium text-brand text-sm')}
           >
             <Plus className="size-4" aria-hidden />
             New bag
@@ -102,7 +109,7 @@ export function CoffeeCard({
               haptics.selection();
               setUnfolded(!unfolded);
             }}
-            className={cn(row, 'min-h-12 text-muted-foreground text-sm tabular-nums')}
+            className={cn(row, 'min-h-11 text-muted-foreground text-sm tabular-nums')}
           >
             {plural(finished.length, 'finished', 'finished')}
             <ChevronDown

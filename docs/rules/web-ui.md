@@ -11,6 +11,12 @@ paths:
 - Design for touch first: no hover-only controls on mobile widths, and targets at least 44 px tall. The
   app draws edge to edge, so pad fixed UI with the `--safe-*` tokens, and what is in a page's column with
   `--page-safe-left` and `--page-safe-right`.
+- **Dial's sizes are the siblings'.** A button, a field, a stepper or a single line that can be pressed is 44 px (`h-11`,
+  `min-h-11`) with `text-sm`, a row with two lines `min-h-14`. Only what is used with damp hands is larger: the logger's steppers
+  (`large`), the timer's buttons, Save and the tastes, at least 56 px.
+- **Android's font size enlarges text alone**, and a browser's enlarges every `rem`. Give what holds text a `min-h`, not an `h`,
+  unless it has room to spare. Where text must fit a width, divide by `--text-zoom`, as the timer's digits do; where a container's
+  width decides how words are laid out, ask in `rlh`, which grows with both, and not in `rem`.
 - **Lay out by the size of the page**, never by the device, its posture or `screen`. Take `split`, `side` and
   `short` from `useLayoutMode()` (`lib/layout.ts`), and `side:` and `short:` in classes, before reaching for `md:`.
   See "Sizes" below.
@@ -31,8 +37,8 @@ paths:
 
 ## Sizes
 
-Look at every page you change in each of these, in light and dark, and once with a large system font and with reduced
-motion. `e2e/devices.ts` has the list for tests. The Duo's are from WebKit's notes on Safari 27.1; the Fold's are its whole
+Look at every page you change in each of these, in light and dark, and once with a large font and with reduced
+motion: Android's at 1.3 and 2 times (`zoomText`, `e2e/textZoom.ts`). `e2e/devices.ts` has the list for tests. The Duo's are from WebKit's notes on Safari 27.1; the Fold's are its whole
 screen, and approximate.
 
 | Pose | iPhone Duo, in Safari | Galaxy Z Fold 7 |

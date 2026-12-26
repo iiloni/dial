@@ -24,7 +24,7 @@ export function SearchField({
   return (
     <div
       className={cn(
-        'flex h-12 min-w-0 items-center gap-2 rounded-2xl border bg-card pl-3.5 focus-within:ring-[3px] focus-within:ring-ring/60',
+        'flex h-11 min-w-0 items-center gap-2 rounded-2xl border bg-card pl-3.5 focus-within:ring-[3px] focus-within:ring-ring/60',
         className,
       )}
     >
@@ -83,7 +83,7 @@ export function FilterButton({ filters, onPress }: { filters: number; onPress: (
         onPress();
       }}
       className={cn(
-        'relative size-12 rounded-2xl border bg-card [&_svg]:size-5',
+        'relative rounded-2xl border bg-card [&_svg]:size-5',
         filters > 0 && 'text-brand',
       )}
     >
@@ -91,7 +91,7 @@ export function FilterButton({ filters, onPress }: { filters: number; onPress: (
       {filters > 0 && (
         <span
           aria-hidden
-          className="absolute top-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 font-semibold text-[0.625rem] text-brand-foreground tabular-nums"
+          className="absolute top-1.5 right-1.5 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 font-semibold text-[0.625rem] text-brand-foreground tabular-nums leading-none"
         >
           {filters}
         </span>

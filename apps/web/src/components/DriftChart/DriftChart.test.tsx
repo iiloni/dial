@@ -54,7 +54,7 @@ const viewOf = (marks: Mark[], events: DriftView['events'] = []): DriftView => (
   bags: [],
   bagId: null,
 });
-const size = { width: 320, height: 272, rem: 16 };
+const size = { width: 320, height: 272, text: 16 };
 
 describe('the layout', () => {
   it('has finer at the top, whichever way the scale goes', () => {

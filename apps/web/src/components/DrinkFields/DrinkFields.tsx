@@ -115,7 +115,7 @@ export function ServingsAndTime({
             value={when.time}
             // Empty while it is half typed, which is not kept.
             onChange={({ target }) => target.value && onWhen({ ...when, time: target.value })}
-            className="h-12 rounded-2xl text-center font-semibold text-lg tabular-nums md:text-lg"
+            className="rounded-2xl text-center font-semibold tabular-nums md:text-base"
           />
         )}
       </Field>

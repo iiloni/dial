@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { remInPixels } from './rem';
+import { remInPixels, textZoom } from './rem';
 import { createStore } from './store';
 
 /**
@@ -35,11 +35,12 @@ const SIDE_WIDTH = 560;
 
 /**
  * `insets` is how much of the height the system's bars cover. A larger font needs more room for
- * two panes and for a large title, so those limits grow with `rem`.
+ * two panes and for a large title, so those limits grow with `rem`. Text that Android enlarges
+ * alone (`zoom`) asks for half as much more, since what is around it stays as it is.
  */
-export function layoutFor({ width, height }: Viewport, insets = 0, rem = 16): LayoutMode {
+export function layoutFor({ width, height }: Viewport, insets = 0, rem = 16, zoom = 1): LayoutMode {
   const flat = height < FLAT_HEIGHT;
-  const scale = rem / 16;
+  const scale = ((rem / 16) * (1 + zoom)) / 2;
   return {
     split: width >= SPLIT_WIDTH * scale && !flat,
     side: width >= DESKTOP_REM * rem || (flat && width >= SIDE_WIDTH),
@@ -90,12 +91,17 @@ export const dockInlineSpace = () => lengthOf('--dock-inline-space');
 const SETTLE_MS = 120;
 
 const read = (size: Viewport) =>
-  layoutFor(size, lengthOf('--safe-top') + lengthOf('--safe-bottom'), remInPixels(1));
+  layoutFor(size, lengthOf('--safe-top') + lengthOf('--safe-bottom'), remInPixels(1), textZoom());
 let last = { page: pageSize(), full: pageSize() };
 export const layoutMode = createStore<LayoutMode>(read(last.full));
 
-/** What sizes in script are worked out from, in CSS pixels. It changes with the layout, not before. */
-export const pageMeasure = createStore({ width: last.full.width, rem: remInPixels(1) });
+const measure = (width: number) => ({ width, rem: remInPixels(1), zoom: textZoom() });
+
+/**
+ * What sizes in script are worked out from: the page's width and one `rem` in CSS pixels, and how
+ * much Android enlarges text (`textZoom`). It changes with the layout, not before.
+ */
+export const pageMeasure = createStore(measure(last.full.width));
 
 /** What to do before the layout changes, such as noting what has the focus. */
 const beforeChange = new Set<() => void>();
@@ -110,6 +116,14 @@ function publish({ side, short }: LayoutMode) {
   else delete dataset.dockSide;
   if (short) dataset.short = '';
   else delete dataset.short;
+}
+
+const publishZoom = () =>
+  document.documentElement.style.setProperty('--text-zoom', String(pageMeasure.get().zoom));
+
+function fontChanged() {
+  const { rem, zoom } = pageMeasure.get();
+  return remInPixels(1) !== rem || textZoom() !== zoom;
 }
 
 let settling = false;
@@ -129,9 +143,10 @@ export function updateLayout() {
     publish(next);
     layoutMode.set(next);
   }
-  const { width, rem } = pageMeasure.get();
-  if (page.width !== width || remInPixels(1) !== rem)
-    pageMeasure.set({ width: page.width, rem: remInPixels(1) });
+  if (page.width !== pageMeasure.get().width || fontChanged()) {
+    pageMeasure.set(measure(page.width));
+    publishZoom();
+  }
 }
 
 /** The layout in use. In CSS it is the `short:` and `side:` variants (styles.css). */
@@ -150,13 +165,13 @@ export function useLayoutWatcher() {
     window.addEventListener('resize', settle);
     // Another font size resizes no window, but it does this.
     const ruler = document.createElement('div');
-    ruler.style.cssText = 'position:absolute;visibility:hidden;width:1rem;height:0';
+    ruler.style.cssText = 'position:absolute;visibility:hidden;width:1rem;height:1lh';
     document.body.append(ruler);
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver(() => {
-            if (remInPixels(1) !== pageMeasure.get().rem) settle();
+            if (fontChanged()) settle();
           });
     observer?.observe(ruler);
     return () => {
@@ -170,3 +185,4 @@ export function useLayoutWatcher() {
 }
 
 publish(layoutMode.get());
+publishZoom();

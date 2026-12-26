@@ -31,7 +31,7 @@ export function KeyboardShortcuts() {
               key={label}
               className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
             >
-              <dt className="min-w-0 flex-1 basis-32">{label}</dt>
+              <dt className="min-w-0 flex-1 basis-[5.3rlh]">{label}</dt>
               <dd className="flex shrink-0 gap-1">
                 {keys.map((key) => (
                   <kbd

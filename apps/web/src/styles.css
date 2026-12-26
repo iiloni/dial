@@ -82,6 +82,10 @@
    */
   --keyboard: 0px;
 
+  /* One `rem` for script to read in pixels, and how much Android enlarges text (`lib/rem.ts`). */
+  --rem: 1rem;
+  --text-zoom: 1;
+
   /* Gentle start, long soft finish, no overshoot. */
   --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
 
@@ -99,7 +103,7 @@
   --header-height: 3.25rem;
   /*
    * The width of the toolbar at its right end, Settings and the account, and then where the header
-   * is at least 40rem wide. The sync indicator widens it, there by its words (`[data-page-header]`).
+   * is at least 26.7rlh wide. The sync indicator widens it, there by its words (`[data-page-header]`).
    */
   --header-tools: 6.25rem;
   --header-tools-worded: 6.25rem;
@@ -123,7 +127,16 @@
   /* The room of a running timer's button under Back, and its height. */
   --side-dock-more: 0px;
   --side-dock-timer: 2.75rem;
-  --side-dock-label: min(0.6875rem, var(--side-dock-width) * 0.18);
+  /* The dock's texts grow with the phone's font as far as their buttons have room. */
+  --dock-label: calc(min(1rem * var(--text-zoom), 1.25rem) / var(--text-zoom));
+  --side-dock-label: calc(
+    min(0.6875rem * var(--text-zoom), var(--side-dock-width) * 0.18) /
+    var(--text-zoom)
+  );
+  --side-dock-time: calc(
+    min(0.8125rem * var(--text-zoom), var(--side-dock-width) * 0.22) /
+    var(--text-zoom)
+  );
   --side-dock-left: calc(var(--safe-left) + var(--side-dock-margin));
   --side-dock-margin: 1rem;
   /* Where the page column starts: beside a dock at the side, and at the edge otherwise. */
@@ -141,11 +154,16 @@
   --page-safe-right: var(--safe-right);
 }
 
-/* Registered so script reads it in pixels (`lib/layout.ts`). */
+/* Registered so script reads them in pixels (`lib/layout.ts`, `lib/rem.ts`). */
 @property --dock-inline-space {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
+}
+@property --rem {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 16px;
 }
 
 /*
@@ -177,7 +195,7 @@
 }
 [data-page-header]:has([data-sync-indicator] button) {
   --header-tools: 9.25rem;
-  --header-tools-worded: 25.75rem;
+  --header-tools-worded: calc(9.25rem + 16.5rem * var(--text-zoom));
 }
 @custom-variant side (&:where([data-dock-side] *));
 @custom-variant short (&:where([data-short] *));
@@ -252,6 +270,11 @@
     background-color: var(--popover);
     backdrop-filter: none;
   }
+}
+
+/* A label in a chart. Android enlarges no text inside an SVG, so it grows here (docs/android.md, "Font size"). */
+@utility chart-label {
+  font-size: calc(0.6875rem * var(--text-zoom));
 }
 
 /*

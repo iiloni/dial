@@ -7,7 +7,7 @@ import { openedDetail } from '@/lib/detailView';
 import { dayText } from '@/lib/historyText';
 import type { BrewDay } from '@/lib/historyView';
 import { usePageSurface } from '@/lib/pageSurface';
-import { remInPixels } from '@/lib/rem';
+import { remInPixels, textZoom } from '@/lib/rem';
 
 /** What a day takes until it has been drawn: its heading and the space under it, and each row. */
 const HEADING_REM = 3.25;
@@ -17,9 +17,10 @@ const RESTED_MS = 200;
 
 /**
  * The heights of the days that were drawn, for the next time the page is: it comes back scrolled to
- * where it was left, which has to be the same brew. They hold at one width of the list alone.
+ * where it was left, which has to be the same brew. They hold at one width and one font size alone.
  */
-let kept: { width: number; days: VirtualItem[] } = { width: 0, days: [] };
+let kept: { page: string; days: VirtualItem[] } = { page: '', days: [] };
+const pageNow = () => [window.innerWidth, remInPixels(1), textZoom()].join(' ');
 
 /**
  * Brews under their days, of which only those near the screen are in the page: a list of years stays
@@ -53,10 +54,11 @@ export const HistoryList = memo(function HistoryList({
   const virtualizer = useWindowVirtualizer({
     count: days.length,
     getItemKey: (index) => days[index]?.date ?? index,
-    estimateSize: (index) => remInPixels(HEADING_REM + ROW_REM * (days[index]?.brews.length ?? 1)),
+    estimateSize: (index) =>
+      remInPixels(HEADING_REM + ROW_REM * (days[index]?.brews.length ?? 1)) * textZoom(),
     overscan: 3,
     scrollMargin: top,
-    initialMeasurementsCache: kept.width === window.innerWidth ? kept.days : [],
+    initialMeasurementsCache: kept.page === pageNow() ? kept.days : [],
     scrollToFn: (offset, options, instance) => {
       if (scrolls.current) windowScroll(offset, options, instance);
     },
@@ -142,7 +144,7 @@ export const HistoryList = memo(function HistoryList({
 
   useLayoutEffect(
     () => () => {
-      kept = { width: window.innerWidth, days: virtualizer.measurementsCache };
+      kept = { page: pageNow(), days: virtualizer.measurementsCache };
     },
     [virtualizer],
   );

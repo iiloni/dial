@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
+import { ButtonRow } from '@/components/FormParts/FormParts';
 import { Button } from '@/components/ui/button';
 import { haptics } from '@/lib/haptics';
 
@@ -28,10 +29,10 @@ export function FilterSheet({
       onOpenChange={onOpenChange}
       title="Filter"
       footer={
-        <div className="grid auto-cols-fr grid-flow-col gap-2">
+        <ButtonRow>
           <Button
             variant="secondary"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             disabled={!onClear}
             onClick={() => {
               haptics.selection();
@@ -40,10 +41,10 @@ export function FilterSheet({
           >
             Clear
           </Button>
-          <Button className="h-12 rounded-xl" onClick={() => onOpenChange(false)}>
+          <Button className="rounded-xl" onClick={() => onOpenChange(false)}>
             {showing}
           </Button>
-        </div>
+        </ButtonRow>
       }
     >
       <div className="flex flex-col gap-5 pb-1">{children}</div>

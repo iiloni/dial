@@ -18,7 +18,7 @@ export function RestingBags({ bags }: { bags: readonly BagFacts[] }) {
             <button
               type="button"
               onClick={() => openDetail({ kind: 'bag', id: bag.id })}
-              className="-ml-2 flex min-h-12 min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-2 py-1 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60"
+              className="-ml-2 flex min-h-11 min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-2 py-1 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60"
             >
               <span className="wrap-anywhere line-clamp-2 font-medium leading-snug">
                 {coffee.name}
@@ -30,7 +30,7 @@ export function RestingBags({ bags }: { bags: readonly BagFacts[] }) {
             </button>
             <Button
               variant={index === 0 ? 'default' : 'secondary'}
-              className="h-12 min-w-20 rounded-xl text-base"
+              className="min-w-20 rounded-xl"
               aria-label={`Open ${coffee.name}`}
               onClick={() => openBag(bag.id)}
             >

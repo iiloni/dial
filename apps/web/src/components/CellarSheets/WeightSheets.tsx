@@ -60,7 +60,7 @@ function GramsSheet({
             )}
           </p>
           <Button
-            className="h-14 w-full rounded-2xl text-base tabular-nums"
+            className="w-full rounded-xl tabular-nums"
             disabled={after === null}
             onClick={() => {
               onClose();

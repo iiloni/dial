@@ -32,15 +32,20 @@ import { cn } from '@/lib/utils';
  */
 const TITLE_COLLAPSE_AT = 20;
 
-/** The title's measures in CSS pixels, at the browser's font size. */
-function titleMeasures({ width, rem }: { width: number; rem: number }) {
+/** The title's measures in CSS pixels, at the browser's font size and the phone's. */
+function titleMeasures({ width, rem, zoom }: { width: number; rem: number; zoom: number }) {
+  const text = rem * zoom;
   return {
     /** How far below the header's row the large title rests. */
     restY: 4.125 * rem,
-    /** The large title's size. A very large font stops where the longest title still fits. */
-    size: Math.min(2.625 * rem, width * 0.14),
-    /** In the header's row from the start, where the page is short. */
-    shortSize: Math.max(1.0625 * rem, Math.min(1.625 * rem, width * 0.07)),
+    /**
+     * The large title's size. A very large font stops where the longest title still fits, and
+     * where it would reach what is below. Text sizes are before the zoom, which comes on top.
+     */
+    size: Math.min(2.625 * text, 3.5 * rem, width * 0.14) / zoom,
+    /** In the header's row from the start, where the page is short. It stays clear of what is under the row. */
+    shortSize:
+      Math.min(2.25 * rem, Math.max(1.0625 * text, Math.min(1.625 * text, width * 0.07))) / zoom,
     /** The title pill's text size, side padding and place. */
     pillSize: 1.0625 * rem,
     pillPadding: 0.875 * rem,
@@ -168,7 +173,7 @@ export function PageHeader({ title }: { title: string }) {
                   'absolute flex h-full items-center rounded-[var(--dock-radius)]',
                   // In the row it leaves the toolbar its place, at any font size.
                   collapsed
-                    ? 'max-w-[calc(100%-var(--header-tools)-1.75rem)] @min-[40rem]:max-w-[calc(100%-var(--header-tools-worded)-1.75rem)]'
+                    ? 'max-w-[calc(100%-var(--header-tools)-1.75rem)] @min-[26.7rlh]:max-w-[calc(100%-var(--header-tools-worded)-1.75rem)]'
                     : 'max-w-[calc(100%-1.5rem)]',
                 )}
                 initial={false}

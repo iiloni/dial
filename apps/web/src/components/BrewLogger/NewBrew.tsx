@@ -261,7 +261,7 @@ export function NewBrew({ search }: { search: BrewSearch }) {
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-12 self-center rounded-xl px-5 text-muted-foreground"
+                  className="self-center rounded-xl px-5 text-muted-foreground"
                   onClick={discard}
                 >
                   Discard

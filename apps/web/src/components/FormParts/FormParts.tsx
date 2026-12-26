@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /** Why a form was not sent, or what the server had against it. */
 export function FormError({ error }: { error: string | null }) {
@@ -7,6 +9,15 @@ export function FormError({ error }: { error: string | null }) {
       {error}
     </p>
   ) : null;
+}
+
+/** One button, or two as wide as each other, under each other where a large font asks for it. */
+export function ButtonRow({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={cn('flex flex-wrap gap-2 *:min-w-max *:flex-[1_1_40%]', className)}>
+      {children}
+    </div>
+  );
 }
 
 /** The two buttons of a form in a sheet, for the sheet's `footer`, where they stay in reach. */

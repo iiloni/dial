@@ -277,7 +277,7 @@ export function BrewFields({
             placeholder="9 bar, declining"
             value={values.pressureNote ?? ''}
             onChange={(event) => onChange({ pressureNote: event.target.value })}
-            className="h-14 rounded-2xl px-4"
+            className="rounded-xl"
           />
         )}
       </Field>
@@ -328,16 +328,21 @@ export function NumberRow({
   children: ReactNode;
 }) {
   return (
-    // In a narrow step card the stepper takes more of it, so that its buttons stay wide enough.
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,min(68%,17rem))] items-center gap-3 @max-[17rem]/step:grid-cols-[minmax(0,1fr)_75%]">
-      <div className="min-w-0 pl-1">
-        {/* The stepper names itself. */}
-        <p aria-hidden className="font-medium leading-tight">
-          {label}
-        </p>
-        {hint && <p className="text-muted-foreground text-sm tabular-nums leading-tight">{hint}</p>}
+    <div className="@container">
+      {/* In a narrow step card the stepper takes more of it, so that its buttons stay wide enough.
+          A long word keeps its width, and very large text goes over its stepper. */}
+      <div className="grid grid-cols-[minmax(min-content,1fr)_minmax(0,min(65%,17rem))] items-center gap-x-3 gap-y-1.5 @max-[17rem]/step:grid-cols-[minmax(0,1fr)_75%] @max-[10.5rlh]:grid-cols-1!">
+        <div className="min-w-0 pl-1">
+          {/* The stepper names itself. */}
+          <p aria-hidden className="font-medium leading-tight">
+            {label}
+          </p>
+          {hint && (
+            <p className="text-muted-foreground text-sm tabular-nums leading-tight">{hint}</p>
+          )}
+        </div>
+        {children}
       </div>
-      {children}
     </div>
   );
 }
@@ -354,7 +359,7 @@ function NamedValues({
 }) {
   const change = (index: number, changes: Partial<Param>) =>
     onChange(params.map((param, at) => (at === index ? { ...param, ...changes } : param)));
-  const text = 'h-12 rounded-xl';
+  const text = 'rounded-xl';
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-2 pl-1 font-medium">Your own values</legend>
@@ -392,7 +397,7 @@ function NamedValues({
         <Button
           type="button"
           variant="secondary"
-          className="h-12 self-start rounded-xl"
+          className="self-start rounded-xl"
           onClick={() => onChange([...params, { name: '', value: '' }])}
         >
           <Plus aria-hidden />

@@ -93,7 +93,7 @@ export function BrewOptions({
                 typeInto(now, { drinkStyle: 'custom', drinkStyleCustom: event.target.value }),
               )
             }
-            className="h-12 rounded-xl"
+            className="rounded-xl"
           />
         )}
       </div>

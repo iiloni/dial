@@ -124,7 +124,7 @@ export function Stepper({
       aria-label={label}
       className={cn(
         'flex items-stretch rounded-2xl border bg-card',
-        large ? 'h-[3.75rem]' : 'h-12',
+        large ? 'h-[3.75rem]' : 'h-11',
         className,
       )}
     >
@@ -166,7 +166,7 @@ export function Stepper({
           }}
           className={cn(
             'min-w-0 max-w-full rounded-md bg-transparent text-center font-semibold tabular-nums outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/60',
-            large ? 'text-2xl' : 'text-lg',
+            large ? 'text-2xl' : 'text-base',
           )}
         />
         {unit && <span className="shrink-0 text-muted-foreground text-sm">{unit}</span>}
@@ -231,9 +231,10 @@ function StepButton({
         onStep(direction);
       }}
       className={cn(
-        'flex shrink-0 touch-manipulation select-none items-center justify-center rounded-[0.9375rem] text-brand outline-none transition-colors [-webkit-touch-callout:none] hover:bg-foreground/[0.04] focus-visible:ring-[3px] focus-visible:ring-ring/60 active:bg-foreground/[0.08] aria-disabled:text-muted-foreground aria-disabled:opacity-50',
+        // Over the border too, so that the target is as tall as the stepper.
+        '-my-px flex shrink-0 touch-manipulation select-none items-center justify-center rounded-[0.9375rem] text-brand outline-none transition-colors [-webkit-touch-callout:none] hover:bg-foreground/[0.04] focus-visible:ring-[3px] focus-visible:ring-ring/60 active:bg-foreground/[0.08] aria-disabled:text-muted-foreground aria-disabled:opacity-50',
         // Never more than a quarter, so the number fits at a large system font.
-        large ? 'w-[min(4rem,25%)]' : 'w-[min(3rem,25%)]',
+        large ? 'w-[min(4rem,25%)]' : 'w-[min(2.75rem,25%)]',
       )}
     >
       <Icon className={large ? 'size-7' : 'size-5'} strokeWidth={2.25} aria-hidden />
