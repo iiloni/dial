@@ -30,10 +30,10 @@ import {
   takeRestoreTurn,
   testPostgres,
 } from '../testing/server';
-import { DATABASE, writeArchive } from './archive';
+import { DATABASE, extractFile, openArchive, writeArchive } from './archive';
 import { backUpBeforeUpdate, finishUpdate } from './beforeUpdate';
 import { createBackup, restoreBackup } from './operations';
-import { databaseInfo, dropLeftScratch, dumpDatabase } from './postgres';
+import { databaseInfo, dropLeftScratch, dumpDatabase, restoreDatabase } from './postgres';
 import { type BackupConfig, listBackups, readUpdateState, writeUpdateState } from './store';
 
 // Long enough for the tests that let go of a table once something waits for it.
@@ -546,6 +546,38 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       .finally(() => reader.end());
     expect(await everything()).toEqual(before);
   });
+
+  it('gives up on a held table also when its connection was cut off on the way', async () => {
+    const before = await everything();
+    const workDir = await mkdtemp(join(dir, 'work-'));
+    const dumpFile = join(workDir, DATABASE);
+    await extractFile(await openArchive(pathOf(backup)), DATABASE, dumpFile);
+    const holders: postgres.Sql[] = [];
+    try {
+      const restoring = restoreDatabase(config.databaseUrl, dumpFile, {
+        workDir,
+        migrationsFolder,
+        migrated: true,
+        // The restore's own connection has had nothing to do since before the dump was loaded.
+        beforeReplace: async () => {
+          const ended = await admin`
+            SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+            WHERE application_name LIKE 'dial_restore_%'`;
+          expect(ended).toHaveLength(1);
+          holders.push(await hold('LOCK TABLE drizzle.__drizzle_migrations'));
+        },
+      });
+      const error: unknown = await restoring.then(
+        () => null,
+        (reason: unknown) => reason,
+      );
+      expect(`${error} ${error instanceof Error ? error.cause : ''}`).toMatch(/lock timeout/);
+    } finally {
+      for (const holder of holders) await holder.end();
+    }
+    expect(await everything()).toEqual(before);
+    expect(await scratch()).toEqual([]);
+  }, 30_000);
 
   it('is seen to be under way by the name of its scratch copy, whatever the URL says', async () => {
     const url = new URL(config.databaseUrl);

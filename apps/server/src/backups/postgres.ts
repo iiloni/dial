@@ -29,10 +29,14 @@ const settings = (values: Record<string, number>, set = 'SET') =>
     .map(([name, value]) => `${set} ${name} = ${value};\n`)
     .join('');
 
+const applySettings = (sql: postgres.Sql) =>
+  sql.unsafe(settings({ lock_timeout: LOCK_TIMEOUT_MS, ...LOST_CLIENT }));
+
 // Each step opens its own connection instead of the server's pool: the CLI runs these with
 // no server, and a restore points one at a scratch database. It stays open until it is ended:
 // a restore's own says that its scratch database is in use (`dropLeftScratch`). The settings
 // follow in a statement: a pooler such as PgBouncer refuses a connection that starts with them.
+// One that was cut off starts anew without them, so they are applied again after a long pause.
 async function connect(url: string, name = 'dial-backup') {
   const target = new URL(url);
   // One in the URL would win over the name given here.
@@ -44,7 +48,7 @@ async function connect(url: string, name = 'dial-backup') {
     connection: { application_name: name },
   });
   try {
-    await sql.unsafe(settings({ lock_timeout: LOCK_TIMEOUT_MS, ...LOST_CLIENT }));
+    await applySettings(sql);
   } catch (error) {
     await sql.end();
     throw error;
@@ -370,6 +374,8 @@ export async function restoreDatabase(
       scratchUrl,
     );
 
+    // It had nothing to do while the dump loaded, and may have been cut off meanwhile.
+    await applySettings(live);
     const matchingTables = async () => {
       const tables = await publicTables(live);
       if (tables.join() !== restored.join()) {
@@ -379,6 +385,7 @@ export async function restoreDatabase(
     };
     if (migrated) await matchingTables();
     await beforeReplace?.();
+    await applySettings(live);
     // A running server's database is migrated already. A new server's (the CLI on a fresh host)
     // has no tables to restore into yet, and one that is behind is backed up as it is first.
     await migrate(drizzle(live), { migrationsFolder });
@@ -411,6 +418,8 @@ export async function restoreDatabase(
         : error;
     });
   } finally {
+    // What went wrong with it shows in the next statement, which says what it leaves behind.
+    await applySettings(live).catch(() => {});
     await live
       .unsafe(`DROP DATABASE IF EXISTS "${scratchName}" WITH (FORCE)`)
       .catch((error: unknown) => console.error(`Could not drop ${scratchName}`, error));
