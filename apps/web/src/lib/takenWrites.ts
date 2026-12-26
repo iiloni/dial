@@ -31,7 +31,8 @@ export type TakenMutation = {
   sentAt: LogPosition | null;
   /**
    * Set when nothing says which transaction brings it, as `txid` need not be in the collection's
-   * log. Then the next one that streams may be it, or be newer, so it shows only until that.
+   * log. Then the next one that streams may be it, or be newer, so it shows only until that. A
+   * deletion shows for as long as its row is there, which says that it has yet to stream.
    */
   untilNext?: boolean;
 };
@@ -308,8 +309,11 @@ export class TakenWrites {
       const look = () => {
         const { position } = stream;
         // In another log its place is not known, and this one's rows may already have it.
+        const { type, collection, key } = held.mutation;
+        const isToCome = type === 'delete' && streamedRow(collection, key) !== undefined;
         const elsewhere =
-          position?.handle !== held.sentAt?.handle || (held.untilNext && isBeyond(position));
+          position?.handle !== held.sentAt?.handle ||
+          (held.untilNext && !isToCome && isBeyond(position));
         if (elsewhere) this.end(held);
         const givenUp = caughtUpAt !== null && performance.now() - caughtUpAt >= GIVE_UP_MS;
         // It may be among what has just streamed, of which `arrived` hears within this task.

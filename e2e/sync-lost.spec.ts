@@ -119,6 +119,18 @@ async function loseAnswers(
   return answers;
 }
 
+/** A row as the server last sent it to the page, also while the page waits to show it. */
+const streamedRow = (page: Page, collection: CollectionId, id: string) =>
+  page.evaluate(
+    async ([collection, id]) => {
+      const { syncedCollections } = await import(/* @vite-ignore */ '/src/lib/syncedCollection.ts');
+      const { streamedRow } = await import(/* @vite-ignore */ '/src/lib/takenWrites.ts');
+      const row = streamedRow(syncedCollections.get(collection).collection, id);
+      return row ? { ...row } : null;
+    },
+    [collection, id] as const,
+  );
+
 const waitForSent = (page: Page, account: TestAccount) =>
   expect.poll(() => queuedCount(page, account), { timeout: SYNC_TIMEOUT }).toBe(0);
 
@@ -327,8 +339,16 @@ test('one that had streamed never covers what another device did since', async (
   await expect.poll(isThere, { timeout: SYNC_TIMEOUT }).toBe(true);
   await elsewhere(page, account, 'PATCH', `brews/${id}`, { deleted: true });
   await elsewhere(page, account, 'PATCH', `bags/${at.bagId}`, { remainingWeightGrams: 50 });
-  // Long enough for them to have streamed: they are not on screen while the brew waits.
-  await page.waitForTimeout(3000);
+  // They stream, though they are not on screen while the brew waits.
+  await expect
+    .poll(() => streamedRow(page, 'bags', at.bagId), { timeout: SYNC_TIMEOUT })
+    .toMatchObject({ remainingWeightGrams: 50 });
+  await expect
+    .poll(() => streamedRow(page, 'brewLogs', id), { timeout: SYNC_TIMEOUT })
+    .toMatchObject({ notes: 'Theirs', deletedAt: expect.any(String) });
+  await expect
+    .poll(() => streamedRow(page, 'caffeineEntries', id), { timeout: SYNC_TIMEOUT })
+    .toMatchObject({ deletedAt: expect.any(String) });
   isAnswered();
   await waitForSent(page, account);
 
@@ -351,30 +371,58 @@ test('what was deleted stays away after a restart offline though the answer was 
 }) => {
   test.skip(isMobile, NOT_LAYOUT);
   const { account, at, lib } = await openBar(page);
-  const jar = await lib.evaluate((lib, { bagId, grinderId }): string => {
+  const { jar, spare, swapped } = await lib.evaluate((lib, { bagId, grinderId }) => {
     const occurredAt = new Date().toISOString();
-    lib.addBurrZeroEvent({ grinderId, eventType: 'swap_burrs', occurredAt });
-    return lib.freezeBag(bagId, { weightGrams: 100 });
+    const swap = { eventType: 'swap_burrs', occurredAt };
+    const scale = { scaleMin: 0, scaleMax: 40, scaleStep: 1 };
+    const coffeeId = lib.addCoffee({ name: 'Brazil' });
+    const spare = {
+      bagId: lib.addBag({ coffeeId, initialWeightGrams: 500, currency: 'EUR' }),
+      brewerId: lib.addBrewer({ name: 'V60', archetype: 'pour_over' }),
+      grinderId: lib.addGrinder({ name: 'Encore', ...scale }),
+    };
+    lib.freezeBag(spare.bagId, { weightGrams: 200 });
+    lib.addBurrZeroEvent({ ...swap, grinderId: spare.grinderId });
+    // Deleted for good with its bag and brewer, and its caffeine too.
+    lib.deleteBrew(lib.logBrew({ ...spare, brewedAt: occurredAt, doseGrams: 18 }));
+    return {
+      jar: lib.freezeBag(bagId, { weightGrams: 100 }) as string,
+      spare: { ...spare, coffeeId } as Place & { coffeeId: string },
+      swapped: lib.addBurrZeroEvent({ ...swap, grinderId }) as string,
+    };
   }, at);
   await expectSettled(page, account);
   const stream = await holdStreams(context);
   const answers = await loseAnswers(context);
   await lib.evaluate(
-    (lib, [jar, grinderId]) => {
+    (lib, { jar, spare, swapped }) => {
       lib.deletePortion(jar);
-      lib.deleteGrinder(grinderId);
+      lib.deleteBurrZeroEvent(swapped);
+      lib.deleteBag(spare.bagId);
+      lib.deleteCoffee(spare.coffeeId);
+      lib.deleteBrewer(spare.brewerId);
+      lib.deleteGrinder(spare.grinderId);
     },
-    [jar, at.grinderId] as const,
+    { jar, spare, swapped },
   );
   await waitForSent(page, account);
-  expect([...answers.values()]).toEqual(Array(2).fill([expect.any(Number), null]));
+  expect([...answers.values()]).toEqual(Array(6).fill([expect.any(Number), null]));
   const before = await shown(page);
   expect(before.bags).toEqual([expect.objectContaining({ remainingWeightGrams: 250 })]);
 
   const { page: reopened, reconnect } = await reopenOffline(page, account);
   await expectOnlyShown(reopened, before);
-  for (const gone of ['freezeIntervals', 'grinders', 'burrZeroEvents'] as const)
-    expect(before[gone]).toEqual([]);
+  const left = Object.fromEntries(COLLECTIONS.map((each) => [each, before[each].length]));
+  expect(left).toEqual({
+    grinders: 1,
+    burrZeroEvents: 0,
+    brewers: 1,
+    coffees: 1,
+    bags: 1,
+    freezeIntervals: 0,
+    brewLogs: 0,
+    caffeineEntries: 0,
+  });
   await stream();
   await reconnect();
   await expectAgreement(reopened, account, COLLECTIONS);

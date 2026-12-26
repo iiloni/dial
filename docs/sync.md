@@ -117,7 +117,8 @@ A create or delete can reach the server while its answer is lost. Sent again, it
 then, and newer ones after it:
 
 - **Each queued write holds how far the logs had been read before its first try** (`places` in its metadata). It is noted
-  as the write is made, and once more as that page first sends it.
+  as the write is made, and once more as that page sends it. A delete keeps the first, since another device can have
+  made it before this one sent it. The write also holds which of its requests got no answer (`unanswered`).
 - The change has not streamed yet if the log is still there. Nor has it while the row it made is missing, or the one it
   deleted is there (`placesWithout` in `lib/collections.ts`). Then the place it is shown over is that of the page's
   stream. Otherwise it is the one from before the first try, so it is not shown, and only waits until the rows that took
@@ -126,10 +127,10 @@ then, and newer ones after it:
   one of another device. Either is in the log of that row's collection, so **the new row is shown until it streams**. Once
   the row itself is there, it shows instead.
 - **It may not be in the log of a collection with predicted rows**: someone who edits the brew's grinder away changes no
-  bag. So those rows, and what a delete took away, are shown only until the next transaction of any kind streams in their
-  collection (`untilNext`). The one that changed them is most often that one. If it is not, the server's rows from before
-  it show for a moment.
-- An edit that is sent again is made again, and is the newest. What it predicted is not: the server did that the first
+  bag. So those rows are shown only until the next transaction of any kind streams in their collection (`untilNext`). The
+  one that changed them is most often that one. If it is not, the server's rows from before it show for a moment. A row
+  that a delete took away stays away for as long as it has not streamed that it is gone.
+- An edit that may have arrived is made again, and is the newest. What it predicted is not: the server did that the first
   time. So its predicted rows follow the same rule.
 - The next change does not wait for a repeated create or delete to stream.
 

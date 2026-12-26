@@ -2088,7 +2088,8 @@ describe('a change whose answer was lost, once the server says that it has it', 
   const attic = sampleShelf('3', 'Attic');
   const lost = () => new TypeError('Failed to fetch');
   const saved = () => ({ shelves: [kitchen], jars: [jar] });
-  const open = async (rows: Record<string, { id: string }[]> = saved()) => {
+  type Rows = Record<string, ({ id: string } & Record<string, unknown>)[]>;
+  const open = async (rows: Rows = saved()) => {
     mocks.rows = rows;
     await load();
   };
@@ -2252,6 +2253,47 @@ describe('a change whose answer was lost, once the server says that it has it', 
     expect(shown()).toEqual({ shelves: [], grams: undefined });
   });
 
+  /** Deletes a shelf, which on the server empties the jar. */
+  const deleteKitchen = () =>
+    ignore(
+      collections.write((predict) => {
+        made.shelves.delete(kitchen.id);
+        predict(() => setGrams(0));
+      }),
+    );
+
+  it('stays deleted while other changes stream first', async () => {
+    await open();
+    await sendTwice(had(9), deleteKitchen);
+    await retry();
+    await stream('shelves', [{ ...attic, name: 'Loft' }], { txid: 5, operation: 'insert' });
+    await vi.waitFor(() => expect(names()).toEqual(['Loft']));
+    await stream('shelves', [{ id: kitchen.id }], { txid: 7, operation: 'delete' });
+    await stream('jars', [{ id: beans, grams: 0 }], { txid: 7 });
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
+    expect(shown()).toEqual({ shelves: ['Loft'], grams: 0 });
+  });
+
+  it('covers nothing newer when another device had deleted it before the first try', async () => {
+    await open();
+    // It waits behind another change meanwhile.
+    let answer = (_: TxidResponse) => {};
+    mocks.send.mockReset().mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    mocks.send.mockResolvedValue(had(12));
+    ignore(create('4', 'Cellar'));
+    deleteKitchen();
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+    await stream('jars', [{ id: beans, grams: 0 }], { txid: 5 });
+    await stream('jars', [{ id: beans, grams: 20 }], { txid: 6 });
+    answer(done);
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+    await vi.waitFor(() => expect(shown().grams).toBe(20));
+  });
+
   describe('when it is an edit, which the server makes once more', () => {
     const rename = () =>
       ignore(
@@ -2268,6 +2310,22 @@ describe('a change whose answer was lost, once the server says that it has it', 
       await sendTwice({ txid: 9 }, rename);
       await retry();
       await open();
+      expect(shown()).toEqual({ shelves: ['Pantry'], grams: 100 });
+    });
+
+    it.each([
+      ['never arrived', () => new errors.ApiError(429, '{"error":"x"}', true)],
+      ['waited for an update', () => new compatibility.CompatibilityError('client-too-old')],
+    ])('shows all of it when the first try %s, whatever streamed since', async (_, error) => {
+      await open();
+      mocks.send.mockReset().mockRejectedValueOnce(error()).mockResolvedValue({ txid: 9 });
+      rename();
+      await vi.waitFor(() => expect(sent()).toHaveLength(1));
+      await stream('shelves', [{ id: kitchen.id, label: 'ash' }], { txid: 5 });
+      await stream('jars', [{ id: beans, grams: 240 }], { txid: 5 });
+      await retry();
+      mocks.at = '15_0';
+      await open({ shelves: [kitchen], jars: [{ ...jar, grams: 240 }] });
       expect(shown()).toEqual({ shelves: ['Pantry'], grams: 100 });
     });
 
