@@ -4,7 +4,15 @@ import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bags, coffees } from '../db/schema';
 import { type BarEnv, requireBar } from '../lib/requireBar';
-import { answerRefusal, archivedAt, createStatus, idParam, refuse, runWrite } from '../lib/writes';
+import {
+  alreadyMade,
+  answerRefusal,
+  archivedAt,
+  createStatus,
+  idParam,
+  refuse,
+  runWrite,
+} from '../lib/writes';
 
 const coffeeIn = (barId: string, id: string) => and(eq(coffees.barId, barId), eq(coffees.id, id));
 
@@ -12,14 +20,15 @@ export const coffeeRoutes = new Hono<BarEnv>()
   .use(requireBar)
   .onError(answerRefusal)
   .post('/', zValidator('json', createCoffeeSchema), async (c) => {
+    const barId = c.get('barId');
     const values = c.req.valid('json');
     const answer = await runWrite(async (tx) => {
       const added = await tx
         .insert(coffees)
-        .values({ ...values, barId: c.get('barId') })
+        .values({ ...values, barId })
         .onConflictDoNothing()
         .returning({ id: coffees.id });
-      return added.length ? 'written' : 'nothing';
+      return added.length ? 'written' : alreadyMade(tx, coffees, coffeeIn(barId, values.id));
     });
     return c.json(answer, createStatus(answer));
   })
@@ -47,7 +56,7 @@ export const coffeeRoutes = new Hono<BarEnv>()
         .from(coffees)
         .where(coffeeIn(barId, id))
         .for('update');
-      if (!coffee) return 'nothing';
+      if (!coffee) return 'gone';
       const [bag] = await tx
         .select({ id: bags.id })
         .from(bags)

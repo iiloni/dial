@@ -7,7 +7,15 @@ import { grinders } from '../db/schema';
 import { lockBar } from '../lib/bars';
 import { forgetInBrews, refuseWhileBrewed } from '../lib/brewRefs';
 import { type BarEnv, requireBar } from '../lib/requireBar';
-import { answerRefusal, archivedAt, createStatus, idParam, refuse, runWrite } from '../lib/writes';
+import {
+  alreadyMade,
+  answerRefusal,
+  archivedAt,
+  createStatus,
+  idParam,
+  refuse,
+  runWrite,
+} from '../lib/writes';
 
 const grinderIn = (barId: string, id: string) =>
   and(eq(grinders.barId, barId), eq(grinders.id, id));
@@ -33,7 +41,7 @@ export const grinderRoutes = new Hono<BarEnv>()
         .values({ ...values, barId })
         .onConflictDoNothing()
         .returning({ id: grinders.id });
-      if (!added.length) return 'nothing';
+      if (!added.length) return alreadyMade(tx, grinders, grinderIn(barId, values.id));
       if (values.isDefault) await clearOtherDefaults(tx, barId, values.id);
       return 'written';
     });
@@ -68,7 +76,7 @@ export const grinderRoutes = new Hono<BarEnv>()
         .delete(grinders)
         .where(grinderIn(barId, id))
         .returning({ id: grinders.id });
-      return removed.length ? 'written' : 'nothing';
+      return removed.length ? 'written' : 'gone';
     });
     return c.json(answer);
   });

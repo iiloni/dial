@@ -6,6 +6,7 @@ import { caffeineEntries } from '../db/schema';
 import { lockBar } from '../lib/bars';
 import { type BarEnv, requireBar } from '../lib/requireBar';
 import {
+  alreadyMade,
   answerRefusal,
   archivedAt,
   createStatus,
@@ -14,6 +15,13 @@ import {
   refuse,
   runWrite,
 } from '../lib/writes';
+
+const ownEntry = (barId: string, userId: string, id: string) =>
+  and(
+    eq(caffeineEntries.barId, barId),
+    eq(caffeineEntries.id, id),
+    eq(caffeineEntries.userId, userId),
+  );
 
 /**
  * What the user drank. Another member's entry answers as one that does not exist: who drank what is
@@ -24,6 +32,7 @@ export const caffeineEntryRoutes = new Hono<BarEnv>()
   .onError(answerRefusal)
   .post('/', zValidator('json', createCaffeineEntrySchema), async (c) => {
     const barId = c.get('barId');
+    const userId = c.get('user')!.id;
     const values = c.req.valid('json');
     const answer = await runWrite(async (tx) => {
       // Before the user, whom the row refers to: an account that is deleted holds both this way.
@@ -33,12 +42,14 @@ export const caffeineEntryRoutes = new Hono<BarEnv>()
         .values({
           ...values,
           barId,
-          userId: c.get('user')!.id,
+          userId,
           consumedAt: notAfter(new Date(), values.consumedAt),
         })
         .onConflictDoNothing()
         .returning({ id: caffeineEntries.id });
-      return added.length ? 'written' : 'nothing';
+      return added.length
+        ? 'written'
+        : alreadyMade(tx, caffeineEntries, ownEntry(barId, userId, values.id));
     });
     return c.json(answer, createStatus(answer));
   })
@@ -46,11 +57,7 @@ export const caffeineEntryRoutes = new Hono<BarEnv>()
     const { id } = c.req.valid('param');
     const changes = c.req.valid('json');
     const { deleted, consumedAt, ...rest } = changes;
-    const own = and(
-      eq(caffeineEntries.barId, c.get('barId')),
-      eq(caffeineEntries.id, id),
-      eq(caffeineEntries.userId, c.get('user')!.id),
-    );
+    const own = ownEntry(c.get('barId'), c.get('user')!.id, id);
     const answer = await runWrite(async (tx) => {
       const [entry] = await tx
         .select({ source: caffeineEntries.source })

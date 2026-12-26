@@ -16,12 +16,13 @@ import {
   isWriteUnderWay,
   noteWriteRefused,
   onServerBack,
+  wasNeverSent,
 } from './compatibility';
 import { StayError } from './leavePage';
 import { registerLocalData } from './localData';
 import { createOnlineDetector, outboxName } from './localStore';
 import { OutboxLeader } from './outboxLeader';
-import type { LogPosition } from './shapeLog';
+import { type LogPosition, logPositionSchema } from './shapeLog';
 import { tryAgainSoon } from './shapeRetry';
 import {
   database,
@@ -73,8 +74,25 @@ const correctedUnstored = new Set<string>();
 interface WriteMetadata {
   /** The rows, by `globalKey`, that the server changes by itself as part of the write. */
   predicted: string[];
+  /**
+   * How far the log of each collection had been read before the write was first sent. Until the page
+   * that made it sends it, that is where it was as the write was made: one that closes during the
+   * first try leaves that.
+   */
+  places: Record<string, LogPosition>;
+  /** The rows whose request got no answer, so that the server may have it. */
+  unanswered: string[];
 }
-const metadataSchema = z.object({ predicted: z.array(z.string()) });
+const metadataSchema = z.object({
+  predicted: z.array(z.string()),
+  // An older build left neither.
+  places: z.record(z.string(), logPositionSchema).default({}),
+  unanswered: z.array(z.string()).default([]),
+});
+const metadataOf = ({ metadata }: Pick<QueuedWrite, 'metadata'>): WriteMetadata =>
+  metadataSchema.safeParse(metadata).data ?? { predicted: [], places: {}, unanswered: [] };
+/** The unsent writes that this page made. No other can have tried to send them. */
+const madeHere = new Set<string>();
 
 type QueuedWrite = Pick<OfflineTransaction, 'id' | 'mutations' | 'metadata'>;
 
@@ -89,8 +107,7 @@ interface WriteRequest {
  * goes with the change made before it, or with the first one.
  */
 function requestsOf({ mutations, metadata }: QueuedWrite): WriteRequest[] {
-  const parsed = metadataSchema.safeParse(metadata);
-  const predicted = new Set(parsed.success ? parsed.data.predicted : []);
+  const predicted = new Set(metadataOf({ metadata }).predicted);
   const requests: WriteRequest[] = [];
   const early: PendingMutation[] = [];
   for (const mutation of mutations) {
@@ -129,29 +146,85 @@ async function placesOf(mutations: readonly PendingMutation[]) {
 }
 
 /**
+ * How far each collection's log had been read without what a request asks for, when the server may
+ * have that by an earlier try: `first` says how far before that. It can have streamed since, and
+ * newer changes after it. That it has not is known while the log is where it was, or while a row it
+ * made is still missing, or one it deleted still there. Ask right before the request is sent again,
+ * since the server then still has what was made.
+ */
+function placesWithout(mutations: readonly PendingMutation[], first: WriteMetadata['places']) {
+  const places = new Map<string, { sentAt: LogPosition | null; isToCome: boolean }>();
+  for (const { collection } of mutations) {
+    const { position, isHydrated } = shapeLogs.of(collection.id);
+    const from = first[collection.id] ?? null;
+    const isToCome =
+      (position !== null && from !== null && isSame(position, from)) ||
+      (isHydrated &&
+        mutations.some(
+          (each) =>
+            each.collection === collection &&
+            each.type !== 'update' &&
+            (each.type === 'delete') === Boolean(streamedRow(collection, each.key)),
+        ));
+    places.set(collection.id, { sentAt: isToCome ? position : from, isToCome });
+  }
+  return places;
+}
+
+/**
  * Sends one queued transaction to the API, then waits until Electric streams it back so the
  * optimistic state hands over to synced rows without flicker. The outbox retries whatever
  * this throws, except `NonRetriableError`, which drops the write and rolls it back.
  */
 async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
   const taken: TakenMutation[] = [];
+  /** Those of them that this try brought, whose rows are on their way. */
+  const brought: Pick<TakenMutation, 'mutation' | 'txid'>[] = [];
+  const { places: first, unanswered } = metadataOf(transaction);
+  /** The outbox stores it with the write when a try fails. */
+  const note = () => Object.assign(transaction.metadata ?? {}, { places: first, unanswered });
   /** What the server has, also when it refuses a later change of the same write. */
   const accepted = new Set<PendingMutation>();
   if (!executor.isOfflineEnabled) sentDirectly.add(transaction.id);
   try {
     // In the order they were made, also when a retry follows one that got halfway.
     for (const request of requestsOf(transaction)) {
+      const [own] = request.mutations;
+      if (!own) continue;
       const places = await placesOf(request.mutations);
-      const answer = await request.send();
-      if (answer === null) continue;
+      const without = placesWithout(request.mutations, first);
+      const mayBeThere = unanswered.includes(own.globalKey);
+      // The writes before it may have streamed while it waited for them. Not for a delete: another
+      // device can have made that before this one sent it.
+      if (madeHere.has(transaction.id) && !mayBeThere && own.type !== 'delete')
+        for (const [id, place] of places) if (place) first[id] = place;
+      note();
+      const answer = await request.send()?.catch((error: unknown) => {
+        if (mayHaveArrived(error) && !mayBeThere) unanswered.push(own.globalKey);
+        note();
+        throw error;
+      });
+      if (!answer) continue;
+      const txid = answer.txid ?? answer.appliedTxid;
+      // The server makes an edit once more. What that did to the other rows it did the first time.
+      const isNew = answer.txid !== null && !(mayBeThere && own.type === 'update');
       for (const mutation of request.mutations) {
         accepted.add(mutation);
-        if (answer.txid === null) continue;
-        taken.push({
+        if (txid === undefined) continue;
+        const { id } = mutation.collection;
+        const change = {
           mutation: { ...mutation, changes: appliedChanges(syncedOf(mutation), mutation) },
-          txid: answer.txid,
-          sentAt: places.get(mutation.collection.id) ?? null,
-        });
+          txid,
+        };
+        if (answer.txid !== null) brought.push(change);
+        if (isNew || (mutation === own && answer.txid !== null)) {
+          taken.push({ ...change, sentAt: places.get(id) ?? null });
+          continue;
+        }
+        const { sentAt = null, isToCome = false } = without.get(id) ?? {};
+        // Only the row that was made is known to have `txid` in its collection's log.
+        const isNamed = mutation === own && mutation.type === 'insert' && isToCome;
+        taken.push({ ...change, sentAt, untilNext: !isNamed });
       }
     }
   } catch (error) {
@@ -175,7 +248,7 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
     await executor.removeFromOutbox(transaction.id).catch(() => {});
   settlePendingWrite(transaction.id);
   await Promise.all(
-    taken.map(({ mutation, txid }) =>
+    brought.map(({ mutation, txid }) =>
       // The server has the write; a slow stream only delays the hand-over.
       syncedOf(mutation)
         .collection.utils.awaitTxId(txid, SYNC_WAIT_MS)
@@ -193,7 +266,8 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
 async function splitTaken(transaction: QueuedWrite, taken: readonly TakenMutation[]) {
   const [first] = taken;
   if (!first || isSigningOut()) return;
-  const part = `${transaction.id}:${first.txid}`;
+  // By a row, which is in one part only: two parts can name the same transaction.
+  const part = `${transaction.id}:${first.mutation.globalKey}`;
   const rest = () => {
     // biome-ignore lint/complexity/useLiteralKeys: private, as is what it stores a write with.
     const { serializer } = executor['outbox'];
@@ -261,6 +335,12 @@ function classifyWriteError(error: unknown): Error {
   updateSyncStatus({ offline: true });
   return new Error('Server unreachable');
 }
+
+/** Whether the server may have done what a request asked for though this is how it ended. */
+const mayHaveArrived = (error: unknown) =>
+  !wasNeverSent(error) &&
+  !(error instanceof CompatibilityError) &&
+  !(error instanceof ApiError && error.status < 500 && error.status !== 408);
 
 /** Whether something in front of the server kept a write, rather than being unable to pass it on. */
 const isProxyRefusal = (error: unknown) =>
@@ -670,7 +750,7 @@ export function write(mutate: (predict: Predict) => void): Transaction {
     reportUnsaved(reason);
     throw new Error(reason);
   }
-  const metadata: WriteMetadata = { predicted: [] };
+  const metadata: WriteMetadata = { predicted: [], places: {}, unanswered: [] };
   const offline = createWrite(metadata);
   const { predict, finish } = trackPredicted(metadata.predicted);
   const transaction = offline.mutate(() => {
@@ -685,9 +765,15 @@ export function write(mutate: (predict: Predict) => void): Transaction {
       throw error;
     }
   });
+  madeHere.add(transaction.id);
+  for (const { collection } of transaction.mutations) {
+    const { position } = shapeLogs.of(collection.id);
+    if (position) metadata.places[collection.id] = position;
+  }
   addPendingWrite(transaction.id);
   unstoredWrites.add(transaction.id);
   const settle = () => {
+    madeHere.delete(transaction.id);
     unstoredWrites.delete(transaction.id);
     settlePendingWrite(transaction.id);
   };
