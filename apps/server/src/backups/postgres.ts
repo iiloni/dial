@@ -11,13 +11,19 @@ import { BackupError } from './errors';
 
 // Each step opens its own connection instead of the server's pool: the CLI runs these with
 // no server, and a restore points one at a scratch database. A session that holds a table for
-// good must fail a step, not hang it: one runs as the server starts.
-const connect = (url: string, name = 'dial-backup') =>
-  postgres(url, {
+// good must fail a step, not hang it: one runs as the server starts. It stays open until it is
+// ended: a restore's own says that its scratch database is in use (`dropLeftScratch`).
+function connect(url: string, name = 'dial-backup') {
+  const target = new URL(url);
+  // One in the URL would win over the name given here.
+  target.searchParams.delete('application_name');
+  return postgres(target.href, {
     max: 1,
+    max_lifetime: null,
     onnotice: () => {},
     connection: { application_name: name, lock_timeout: 60_000 },
   });
+}
 
 /** The connection as libpq's environment, which keeps the password out of process arguments. */
 function connectionEnv(url: string): NodeJS.ProcessEnv {

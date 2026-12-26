@@ -102,6 +102,23 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
         UNION ALL SELECT datname FROM pg_database WHERE datname LIKE 'dial_restore_%'`
     ).map((row) => row.name as string);
 
+  /** A session that keeps what it read or locked until it is ended. */
+  async function hold(statement: string) {
+    const held = connect(config.databaseUrl);
+    await held.unsafe('BEGIN');
+    await held.unsafe(statement);
+    return held;
+  }
+  /** The sessions on the server's database that wait for a lock, as a restore does behind `hold`. */
+  const waiting = async () =>
+    (
+      await admin`
+        SELECT pid FROM pg_stat_activity
+        WHERE datname = ${new URL(config.databaseUrl).pathname.slice(1)}
+          AND wait_event_type = 'Lock'`
+    ).map(({ pid }) => pid as number);
+  const untilWaiting = () =>
+    expect.poll(waiting, { timeout: 60_000, interval: 100 }).toHaveLength(1);
   const demo = (db: Db, account: Pick<TestAccount, 'id' | 'barId'>, zone: string) =>
     db.transaction((tx) =>
       addDemoCellar(tx, { barId: account.barId, userId: account.id, zone, now: new Date() }),
@@ -363,6 +380,22 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await readdir(join(config.backupsDir, '.tmp'))).toEqual([]);
     await restoreBackup(config, pathOf(backup));
     expect(await everything()).toEqual(original);
+  });
+
+  it('is seen to be under way by the name of its scratch copy, whatever the URL says', async () => {
+    const url = new URL(config.databaseUrl);
+    url.searchParams.set('application_name', 'dial');
+    const reader = await hold('SELECT 1 FROM bags');
+    const restore = restoreBackup({ ...config, databaseUrl: url.href }, pathOf(backup));
+    try {
+      await untilWaiting();
+      // As another server on the same Postgres does when it starts.
+      await dropLeftScratch(config.databaseUrl);
+      expect(await scratch()).toHaveLength(2);
+    } finally {
+      await reader.end();
+      await restore;
+    }
   });
 
   it('clears away the copy that a killed restore left, and not one in use', async () => {
