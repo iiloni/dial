@@ -21,7 +21,7 @@ import { DATABASE, writeArchive } from './archive';
 import { backUpBeforeUpdate, finishUpdate } from './beforeUpdate';
 import { createBackup, restoreBackup } from './operations';
 import { databaseInfo, dropLeftScratch, dumpDatabase } from './postgres';
-import { type BackupConfig, listBackups, readUpdateState } from './store';
+import { type BackupConfig, listBackups, readUpdateState, writeUpdateState } from './store';
 
 vi.mock('node:fs/promises', async (actual) => {
   const fs = await actual<typeof import('node:fs/promises')>();
@@ -119,6 +119,26 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     ).map(({ pid }) => pid as number);
   const untilWaiting = () =>
     expect.poll(waiting, { timeout: 60_000, interval: 100 }).toHaveLength(1);
+
+  /** A server from before all but the first migration, with an admin. */
+  async function olderServer(name: string): Promise<BackupConfig> {
+    const older = join(dir, `first-migrations-${name}`);
+    await cp(migrationsFolder, older, { recursive: true });
+    const journal = JSON.parse(await readFile(join(older, 'meta', '_journal.json'), 'utf8'));
+    expect(journal.entries.length).toBeGreaterThan(1);
+    journal.entries = journal.entries.slice(0, 1);
+    await writeFile(join(older, 'meta', '_journal.json'), JSON.stringify(journal));
+    const then = { ...config, databaseUrl: await database(name), migrationsFolder: older };
+    const old = connect(then.databaseUrl);
+    try {
+      await migrate(drizzle(old), { migrationsFolder: older });
+      await old`INSERT INTO "user" (id, name, email, role) VALUES ('old', 'Old', 'o@x.org', 'admin')`;
+    } finally {
+      await old.end();
+    }
+    return then;
+  }
+
   const demo = (db: Db, account: Pick<TestAccount, 'id' | 'barId'>, zone: string) =>
     db.transaction((tx) =>
       addDemoCellar(tx, { barId: account.barId, userId: account.id, zone, now: new Date() }),
@@ -274,20 +294,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
   });
 
   it('brings a backup from before the newest migrations up to date', async () => {
-    const older = join(dir, 'first-migrations');
-    await cp(migrationsFolder, older, { recursive: true });
-    const journal = JSON.parse(await readFile(join(older, 'meta', '_journal.json'), 'utf8'));
-    expect(journal.entries.length).toBeGreaterThan(1);
-    journal.entries = journal.entries.slice(0, 1);
-    await writeFile(join(older, 'meta', '_journal.json'), JSON.stringify(journal));
-    const then = { ...config, databaseUrl: await database('older'), migrationsFolder: older };
-    const old = connect(then.databaseUrl);
-    try {
-      await migrate(drizzle(old), { migrationsFolder: older });
-      await old`INSERT INTO "user" (id, name, email, role) VALUES ('old', 'Old', 'o@x.org', 'admin')`;
-    } finally {
-      await old.end();
-    }
+    const then = await olderServer('older');
     const name = await createBackup(then, { kind: 'manual' });
 
     const url = await database('newer');
@@ -370,9 +377,15 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await kinds('pre-restore')).toEqual(safetyBackups);
 
     // Halfway through replacing the rows.
+    const failure = { at: new Date().toISOString(), reason: 'A full disk.' };
+    const state = await readUpdateState(config.backupsDir);
+    await writeUpdateState(config.backupsDir, { ...state, failure });
     await sql`ALTER TABLE caffeine_entries ADD CONSTRAINT broken CHECK (false) NOT VALID`;
     await expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/psql failed/);
     await sql`ALTER TABLE caffeine_entries DROP CONSTRAINT broken`;
+    // The old rows are back, so the copy of them is not kept, nor taken for the update's backup.
+    expect(await kinds('pre-restore')).toEqual(safetyBackups);
+    expect((await readUpdateState(config.backupsDir)).failure).toEqual(failure);
     expect(await everything()).toEqual(changed);
     expect(await count('session')).toBe(sessions);
 
@@ -380,6 +393,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await readdir(join(config.backupsDir, '.tmp'))).toEqual([]);
     await restoreBackup(config, pathOf(backup));
     expect(await everything()).toEqual(original);
+    expect((await readUpdateState(config.backupsDir)).failure).toBeNull();
   });
 
   it('makes no safety backup for a backup whose tables do not match', async () => {
@@ -391,6 +405,38 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       await sql`DROP TABLE operators_own`;
     }
     expect(await kinds('pre-restore')).toEqual(safetyBackups);
+  });
+
+  it('keeps the safety backup when nobody can say whether the old rows are back', async () => {
+    const newest = async () => (await kinds('pre-restore'))[0];
+    const before = await newest();
+    const reader = await hold('SELECT 1 FROM bags');
+    try {
+      const restore = expect(restoreBackup(config, pathOf(backup))).rejects.toThrow(/psql failed/);
+      await untilWaiting();
+      const [pid] = await waiting();
+      await admin`SELECT pg_terminate_backend(${pid!})`;
+      await restore;
+    } finally {
+      await reader.end();
+    }
+    expect(await newest()).not.toBe(before);
+    expect(await everything()).toEqual(original);
+  });
+
+  it('keeps the safety backup of a database that it had to migrate first', async () => {
+    const behind = { ...(await olderServer('behind')), migrationsFolder };
+    const db = connect(behind.databaseUrl);
+    const before = await kinds('pre-restore');
+    try {
+      await db`ALTER TABLE "user" ADD CONSTRAINT broken CHECK (false) NOT VALID`;
+      await expect(restoreBackup(behind, pathOf(backup))).rejects.toThrow(/psql failed/);
+      expect(await db`SELECT id FROM "user"`).toEqual([{ id: 'old' }]);
+    } finally {
+      await db.end();
+    }
+    // It alone has the data as it was before the migrations.
+    expect(await kinds('pre-restore')).toHaveLength(before.length + 1);
   });
 
   it('is seen to be under way by the name of its scratch copy, whatever the URL says', async () => {

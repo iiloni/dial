@@ -7,7 +7,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { z } from 'zod';
 import type { DatabaseInfo } from './archive';
-import { BackupError } from './errors';
+import { BackupError, CommandError, RolledBackError } from './errors';
 
 // Each step opens its own connection instead of the server's pool: the CLI runs these with
 // no server, and a restore points one at a scratch database. A session that holds a table for
@@ -87,7 +87,9 @@ function run(command: string, args: string[], url: string) {
     child.on('close', (code) =>
       code === 0
         ? resolve()
-        : reject(new BackupError(`${command} failed: ${stderr.trim() || `exit code ${code}`}`)),
+        : reject(
+            new CommandError(`${command} failed: ${stderr.trim() || `exit code ${code}`}`, code),
+          ),
     );
   });
 }
@@ -374,7 +376,13 @@ export async function restoreDatabase(
         dataFile,
       ],
       url,
-    );
+    ).catch((error: unknown) => {
+      // psql's code for giving up on a script, whose one transaction then never commits. After a
+      // lost connection, which has another code, nobody knows.
+      throw error instanceof CommandError && error.code === 3
+        ? new RolledBackError(error.message)
+        : error;
+    });
   } finally {
     await live
       .unsafe(`DROP DATABASE IF EXISTS "${scratchName}" WITH (FORCE)`)

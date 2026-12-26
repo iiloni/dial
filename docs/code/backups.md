@@ -15,6 +15,7 @@ Paths are in `apps/server/src/backups`. Start in `operations.ts`: `createBackup`
 | `service.ts` | One backup or restore at a time in the app, the daily schedule, and what the page is told |
 | `beforeUpdate.ts` | The backup before an update, called by `db/migrate.ts` |
 | `access.ts` | Download tickets |
+| `errors.ts` | What an admin is told, and which failures left the old rows certainly in place |
 | `cli.ts` | The commands, built to `dist/backups/cli.mjs`. `scripts/backup.sh` and `dev.sh backup` run it |
 
 The routes are in `routes/backups.ts`, and `app.ts` answers `503` while a restore runs.

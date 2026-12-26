@@ -2,7 +2,7 @@ import { access, constants, mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BackupKind } from '@dial/shared';
 import { DATABASE, extractFile, type Manifest, verifyArchive, writeArchive } from './archive';
-import { BackupError } from './errors';
+import { BackupError, RolledBackError } from './errors';
 import {
   databaseInfo,
   dropLeftScratch,
@@ -15,6 +15,7 @@ import {
   type BackupConfig,
   clearStaleWork,
   clearUpdateFailure,
+  deleteBackup,
   freeBackupName,
   pruneBackups,
   requireRoom,
@@ -60,7 +61,8 @@ export async function createBackup(config: BackupConfig, options: CreateOptions)
     });
     const name = await freeBackupName(config.backupsDir, options.kind, createdAt);
     await rename(archive, join(config.backupsDir, name));
-    await clearUpdateFailure(config.backupsDir);
+    // A restore's own may not stay.
+    if (options.kind !== 'pre-restore') await clearUpdateFailure(config.backupsDir);
     return name;
   } finally {
     await rm(work, { recursive: true, force: true });
@@ -137,9 +139,17 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
         if (hasAccounts) safetyBackup = await createBackup(config, { kind: 'pre-restore' });
       },
     });
+  } catch (error) {
+    // That copy is of what is still there, and would count against those from earlier restores.
+    // One of a database that was then migrated is the only one from before.
+    if (safetyBackup && migrated && error instanceof RolledBackError) {
+      await deleteBackup(config.backupsDir, safetyBackup).catch(() => {});
+    }
+    throw error;
   } finally {
     await rm(work, { recursive: true, force: true });
   }
+  if (safetyBackup) await clearUpdateFailure(config.backupsDir);
   // The data is in. An old copy that cannot be removed does not make that a failure.
   await pruneBackups(config.backupsDir, 'pre-restore', SAFETY_BACKUPS_KEPT).catch(
     (error: unknown) => console.error('Could not remove older backups', error),
