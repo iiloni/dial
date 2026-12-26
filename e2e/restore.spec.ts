@@ -15,6 +15,7 @@ import {
   openSignedOut,
   origin,
   queuedCount,
+  ShapeDropped,
   SYNC_TIMEOUT,
   serverRows,
   shownRows,
@@ -151,8 +152,9 @@ test('after a restore every device agrees with the server, and queued changes ar
   await addGrinder(queued, 'Made offline');
   await renameGrinder(queued, 'Added since', 'Edited offline');
   queued = await reopen(queued);
+  // A page shows what it has queued a moment before the rows it had stored.
   await expect
-    .poll(() => names(queued))
+    .poll(() => names(queued), { timeout: APP_LOAD_TIMEOUT })
     .toEqual(['Edited offline', 'Made offline', 'Renamed since']);
   // One is closed.
   const closed = asleep.context();
@@ -180,7 +182,14 @@ test('after a restore every device agrees with the server, and queued changes ar
   const { lastRestore } = await overview();
   expect(lastRestore).toMatchObject({ name: backup, error: null });
   account = await newSession(request, account);
-  expect(await onServer(request, account)).toEqual(then);
+  // Electric may not have got to the restored rows yet (docs/code/backups.md). Any other error than
+  // a dropped shape's still fails the test at once.
+  const once = () =>
+    onServer(request, account).catch((error: unknown) => {
+      if (error instanceof ShapeDropped) return error.message;
+      throw error;
+    });
+  await expect.poll(once, { timeout: SYNC_TIMEOUT }).toEqual(then);
 
   // The page that was open all along.
   await signInAgain(online, account);

@@ -27,7 +27,8 @@ keeps nothing on the device. A backup and a restore run on the server after it h
 Opened during a restore, it has no session yet: `routes/_app/settings/admin.tsx` asks for one until the server answers.
 
 Sync has no code for a restore. A device whose shape was emptied is told to start over, and the outbox tries again after `503` and `401`
-([sync.md](sync.md)).
+([sync.md](sync.md)). Electric gets to the restored rows a moment after the restore is reported done. Until then a shape still
+answers with the rows from before it, and just as it is dropped with a `409` or without rows.
 
 ## Testing
 
