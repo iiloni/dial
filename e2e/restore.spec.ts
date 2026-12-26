@@ -151,8 +151,9 @@ test('after a restore every device agrees with the server, and queued changes ar
   await addGrinder(queued, 'Made offline');
   await renameGrinder(queued, 'Added since', 'Edited offline');
   queued = await reopen(queued);
+  // A page shows what it has queued a moment before the rows it had stored.
   await expect
-    .poll(() => names(queued))
+    .poll(() => names(queued), { timeout: APP_LOAD_TIMEOUT })
     .toEqual(['Edited offline', 'Made offline', 'Renamed since']);
   // One is closed.
   const closed = asleep.context();
@@ -180,7 +181,12 @@ test('after a restore every device agrees with the server, and queued changes ar
   const { lastRestore } = await overview();
   expect(lastRestore).toMatchObject({ name: backup, error: null });
   account = await newSession(request, account);
-  expect(await onServer(request, account)).toEqual(then);
+  // The database has the backup's rows, and Electric may not have got to them yet. Until then it
+  // answers from its old shapes, and while it drops them with no rows or a 409. A device then starts
+  // over, as each of them has to below.
+  await expect(async () => {
+    expect(await onServer(request, account)).toEqual(then);
+  }).toPass({ timeout: SYNC_TIMEOUT });
 
   // The page that was open all along.
   await signInAgain(online, account);
