@@ -11,6 +11,7 @@ import {
   rm,
   stat,
   statfs,
+  utimes,
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -43,19 +44,29 @@ const SCHEDULE = 'schedule.json';
 /** What backups and uploads leave free: the disk is often the database's too. */
 const SPACE_MARGIN = 64 * 1024 * 1024;
 const UPDATE_STATE = 'update.json';
-const STALE_WORK_MS = 6 * 60 * 60 * 1000;
+const WORKING_MS = 30_000;
+/** Long enough for a machine that is busy or was asleep, and short enough to give up its room. */
+const STALE_WORK_MS = 5 * 60_000;
 
 /**
  * A private directory for one operation's intermediate files, inside the backups directory
- * so a finished archive moves into place with a rename. The caller removes it.
+ * so a finished archive moves into place with a rename. The caller removes it. Until then its
+ * time says that somebody works there, to other processes too (`clearStaleWork`).
  */
 export async function workDir(backupsDir: string) {
   const dir = join(backupsDir, WORK, randomUUID());
   await mkdir(dir, { recursive: true, mode: 0o700 });
+  const working = setInterval(() => {
+    const now = new Date();
+    utimes(dir, now, now).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') clearInterval(working);
+    });
+  }, WORKING_MS);
+  working.unref();
   return dir;
 }
 
-/** Removes what an interrupted backup or restore left behind. */
+/** Removes what an interrupted backup, restore or upload left behind. */
 export async function clearStaleWork(backupsDir: string, now = Date.now()) {
   const root = join(backupsDir, WORK);
   for (const name of await readdir(root).catch(() => [])) {

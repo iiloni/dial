@@ -1,9 +1,9 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_BACKUP_SCHEDULE } from '@dial/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrationsFolder } from '../db/migrations';
 import { writeArchive } from './archive';
 import {
@@ -146,13 +146,32 @@ describe('the backups directory', () => {
     expect(await listBackups(config)).toHaveLength(1);
   });
 
-  it('clears what an interrupted operation left, once it is old', async () => {
+  it('clears what an interrupted operation left, and not where one still works', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const fresh = await workDir(config.backupsDir);
     const stale = await workDir(config.backupsDir);
-    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    await utimes(stale, yesterday, yesterday);
+    vi.useRealTimers();
+    const then = new Date(Date.now() - 10 * 60_000);
+    await utimes(stale, then, then);
     await clearStaleWork(config.backupsDir);
     expect(await readdir(join(config.backupsDir, '.tmp'))).toEqual([fresh.split('/').at(-1)]);
+  });
+
+  it('shows that an operation still works in its directory, however long it takes', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const dir = await workDir(config.backupsDir);
+      const then = new Date(Date.now() - 10 * 60_000);
+      await utimes(dir, then, then);
+      vi.advanceTimersByTime(60_000);
+      await expect.poll(async () => (await stat(dir)).mtimeMs).toBeGreaterThan(Date.now() - 60_000);
+      await rm(dir, { recursive: true });
+      vi.advanceTimersByTime(30_000);
+      // It ends with the directory.
+      await expect.poll(() => vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the schedule in the directory, off until set', async () => {

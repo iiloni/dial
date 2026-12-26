@@ -176,9 +176,13 @@ export async function runDueBackup(now = new Date()) {
 
 /** Checks the schedule each minute. A missed day is caught up when the server next runs. */
 export function startBackupSchedule() {
-  const tick = () =>
-    runDueBackup().catch((error: unknown) => console.error('Scheduled backup failed', error));
-  clearStaleWork(backupConfig.backupsDir).catch(() => {});
+  const tick = () => {
+    // What a restart cut short is too new to clear away at this start.
+    clearStaleWork(backupConfig.backupsDir).catch(() => {});
+    return runDueBackup().catch((error: unknown) =>
+      console.error('Scheduled backup failed', error),
+    );
+  };
   dropLeftScratch(backupConfig.databaseUrl).catch((error: unknown) =>
     console.error('Could not remove what an interrupted restore left', error),
   );

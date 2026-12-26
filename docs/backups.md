@@ -75,6 +75,10 @@ If any step fails, the server goes on with the data it had. The `pre-restore` ba
 is certain that all of that data is back, so that it does not take the place of an older one. After a lost
 connection to Postgres, or on a database that was migrated for the restore, it stays.
 
+A restore that is killed halfway changes nothing either, but leaves copies of the data: a scratch database, which the
+next start or restore removes, and files in `.tmp/`, which a running server or the next restore removes once nothing
+has worked on them for five minutes.
+
 While it restores, it answers `503` to everything but its health and compatibility checks.
 
 **Devices** fetch everything again and end up with what the server has, whatever they had before. A

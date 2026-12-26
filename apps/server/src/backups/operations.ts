@@ -110,7 +110,10 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
     liveSize = size;
   }
 
-  // A copy of the database that a killed restore left would take the room this one needs.
+  // What a killed restore left, whole copies of the database, would take the room this one needs.
+  await clearStaleWork(config.backupsDir).catch((error: unknown) =>
+    console.error('Could not remove what an interrupted restore left', error),
+  );
   await dropLeftScratch(config.databaseUrl).catch((error: unknown) =>
     console.error('Could not remove what an interrupted restore left', error),
   );

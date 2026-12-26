@@ -1,6 +1,16 @@
-import { spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, statfs, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  statfs,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -119,6 +129,8 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     ).map(({ pid }) => pid as number);
   const untilWaiting = () =>
     expect.poll(waiting, { timeout: 60_000, interval: 100 }).toHaveLength(1);
+  /** What operations are working in, or left. */
+  const work = () => readdir(join(config.backupsDir, '.tmp'));
 
   /** A server from before all but the first migration, with an admin. */
   async function olderServer(name: string): Promise<BackupConfig> {
@@ -437,6 +449,46 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     }
     // It alone has the data as it was before the migrations.
     expect(await kinds('pre-restore')).toHaveLength(before.length + 1);
+  });
+
+  it('loses nothing to a restore that is killed halfway, and clears up after it', async () => {
+    await change();
+    const changed = await everything();
+    // It gets as far as emptying the tables, and waits there.
+    const reader = await hold('SELECT 1 FROM bags');
+    const killed = spawn(
+      'node_modules/.bin/tsx',
+      ['src/backups/cli.ts', 'restore', pathOf(backup), '--yes'],
+      {
+        detached: true,
+        stdio: 'ignore',
+        env: {
+          ...process.env,
+          DATABASE_URL: config.databaseUrl,
+          DIAL_BACKUPS_DIR: config.backupsDir,
+        },
+      },
+    );
+    const ended = new Promise((resolve) => killed.once('exit', resolve));
+    try {
+      await untilWaiting();
+    } finally {
+      process.kill(-killed.pid!, 'SIGKILL');
+      await ended;
+      await reader.end();
+    }
+    expect(await everything()).toEqual(changed);
+    expect(await scratch()).toHaveLength(2);
+    const [left] = await work();
+    expect(left).toBeDefined();
+
+    // Minutes later nobody has said that they still work there.
+    const then = new Date(Date.now() - 10 * 60_000);
+    await utimes(join(config.backupsDir, '.tmp', left!), then, then);
+    await restoreBackup(config, pathOf(backup));
+    expect(await everything()).toEqual(original);
+    expect(await scratch()).toEqual([]);
+    expect(await work()).toEqual([]);
   });
 
   it('is seen to be under way by the name of its scratch copy, whatever the URL says', async () => {

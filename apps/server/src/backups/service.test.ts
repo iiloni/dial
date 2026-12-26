@@ -10,10 +10,18 @@ import {
   runDueBackup,
   runRestore,
   saveSchedule,
+  startBackupSchedule,
 } from './service';
-import { destinationStatus, listBackups, readSchedule, writeSchedule } from './store';
+import {
+  clearStaleWork,
+  destinationStatus,
+  listBackups,
+  readSchedule,
+  writeSchedule,
+} from './store';
 
 vi.mock('../db/client', () => ({ db: { $count: vi.fn(async () => 0) } }));
+vi.mock('./postgres', () => ({ dropLeftScratch: vi.fn(async () => {}) }));
 vi.mock('./operations', () => ({ createBackup: vi.fn(), restoreBackup: vi.fn() }));
 vi.mock('./store', async (actual) => ({
   ...(await actual<typeof import('./store')>()),
@@ -25,6 +33,7 @@ vi.mock('./store', async (actual) => ({
     ran: false,
   })),
   writeSchedule: vi.fn(async () => {}),
+  clearStaleWork: vi.fn(async () => {}),
 }));
 
 function deferred<T>() {
@@ -153,4 +162,16 @@ describe('the daily schedule', () => {
     expect((await backupOverview()).lastBackup?.error).toBe('The server cannot write there.');
     await expect(runDueBackup(new Date('2026-10-05T23:30:00Z'))).rejects.toThrow(/cannot write/);
   });
+});
+
+it('keeps looking for what a killed operation left, which is too new when the server starts', () => {
+  vi.useFakeTimers();
+  try {
+    startBackupSchedule();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(vi.mocked(clearStaleWork).mock.calls.length).toBeGreaterThan(5);
+  } finally {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  }
 });
