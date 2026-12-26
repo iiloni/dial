@@ -21,7 +21,9 @@ export type Audited = {
    * tabs or the dock: they come first, and a page with only those has nothing to check.
    */
   shows: string;
-  /** What to open there, such as a sheet, and what that says. */
+  /** Narrows a long list there, and waits until it has: that adds no words of its own. */
+  narrow?: (page: Page) => Promise<unknown>;
+  /** What to open there, such as a sheet, and what only that says: not the page behind it. */
   open?: [act: (page: Page) => Promise<unknown>, shows: string];
   /** Seen by whom: an account with bags, gear and brews, one without, one that is new, nobody, or an admin. */
   as?: 'guided' | 'empty' | 'new' | 'nobody' | 'admin';
@@ -66,8 +68,8 @@ async function findOne(page: Page) {
 
 const grinderOf = ({ grinderId }: Bar) => `/cellar?view=gear&grinder=${grinderId}`;
 
-/** The shot that was logged, on the Bar, in the history and in its open bag. */
-const SHOT = '18 g → 36 g · 4.3 · 29 s';
+/** The shot that was logged, on the Bar and in the history. Without its time, which `save` changes. */
+const SHOT = '18 g → 36 g · 4.3';
 const BAR = { path: '/', shows: SHOT };
 const EMPTY_BAR = { path: '/', shows: 'Your bar is empty' };
 const BEANS = { path: '/cellar', shows: '250 g' };
@@ -136,7 +138,7 @@ export const PAGES: Audited[] = [
     name: 'Settings, Users',
     path: '/settings/admin/users',
     shows: 'Server accounts',
-    open: [findOne, 'user@example.com'],
+    narrow: findOne,
     as: 'admin',
   },
   {
@@ -175,29 +177,38 @@ export async function signInAs(page: Page, as: Audited['as']) {
   return null;
 }
 
+/** What a page or a sheet says, in sight of the user, and not what the shell around it does. */
+const words = (page: Page, text: string) =>
+  page
+    .locator('main, [role="dialog"], [data-mode-question]')
+    .getByText(text)
+    .filter({ visible: true });
+
 /**
- * Waits for what a page or a sheet says, in sight of the user. Any text would not do: the shell has some
- * of its own, such as the hidden "Skip to content", while the page's code and rows are on their way.
+ * Waits for a page or a sheet to say this. Any text would not do: the shell has some of its own, such as
+ * the hidden "Skip to content", while the page's code and rows are on their way.
  */
-const says = (page: Page, words: string) =>
-  expect(
-    page
-      .locator('main, [role="dialog"], [data-mode-question]')
-      .getByText(words)
-      .filter({ visible: true })
-      .first(),
-    `The page never said "${words}"`,
-  ).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+const says = (page: Page, text: string) =>
+  expect(words(page, text).first(), `The page never said "${text}"`).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
 
 /** Opens a page in a tab that `signInAs` signed in. Fails while it is blank or has only its shell. */
-export async function openPage(page: Page, { path, shows, open }: Audited, bar: Bar | null) {
+export async function openPage(
+  page: Page,
+  { path, shows, narrow, open }: Audited,
+  bar: Bar | null,
+) {
   if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
   await page.goto(typeof path === 'string' ? path : path(bar as Bar));
   await says(page, shows);
   // For what flashes just after, and for rows that nothing above waits for.
   await page.waitForTimeout(1000);
+  await narrow?.(page);
   if (open) {
     const [act, opened] = open;
+    // Or a sheet that never opened would pass for one that did.
+    expect(await words(page, opened).count(), `"${opened}" is there before it is opened`).toBe(0);
     await act(page);
     await says(page, opened);
   }
