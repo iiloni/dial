@@ -1,4 +1,4 @@
-import { PAGE_SIZES } from './devices';
+import { PAGE_SIZES, type PageSize } from './devices';
 import { expect, type Page, test } from './fixtures';
 
 const SIZES = Object.entries(PAGE_SIZES);
@@ -8,6 +8,50 @@ const PARTS = [
   ['a Z Fold', SIZES.filter(([name]) => name.startsWith('fold'))],
   ['the rest', SIZES.filter(([name]) => !/^(duo|fold)/.test(name))],
 ] as const;
+
+/**
+ * Folds or resizes the page, and waits until its layout has followed and stands still. No time is
+ * long enough for that: on a busy machine the page can hear of its new size, and draw the other dock,
+ * a second later. `atRest` alone doesn't see it either, since until then nothing moves.
+ */
+export async function resizeTo(page: Page, size: PageSize) {
+  await page.setViewportSize(size);
+  await page.evaluate(async ({ width, height }) => {
+    const { layoutSettling } = await import(/* @vite-ignore */ '/src/lib/layout.ts');
+    const until = performance.now() + 20_000;
+    const frame = async () => {
+      if (performance.now() > until) throw new Error('The page never came to rest');
+      await new Promise(requestAnimationFrame);
+    };
+    while (!matchMedia(`(width: ${width}px) and (height: ${height}px)`).matches) await frame();
+    // The next frame tells the page of it, and the layout waits for the size to rest from there.
+    await frame();
+    await frame();
+    /** Where everything is, but for what turns for ever, or null while something moves or fades. */
+    const look = () => {
+      const animations = document.getAnimations().map(({ effect }) => effect as KeyframeEffect);
+      const endless = animations.filter(
+        (each) => each.getComputedTiming().endTime === Number.POSITIVE_INFINITY,
+      );
+      if (layoutSettling() || animations.length > endless.length) return null;
+      const turning = endless.map(({ target }) => target);
+      return [...document.body.querySelectorAll('*')]
+        .filter((each) => !each.closest('svg') && !turning.some((one) => one?.contains(each)))
+        .map((each) => {
+          const { x, y, width, height } = each.getBoundingClientRect();
+          return [x, y, width, height, getComputedStyle(each).opacity].join();
+        })
+        .join(' ');
+    };
+    // Motion takes a frame or two to move or fade what was just drawn, so one look is not enough.
+    for (let last = look(), still = 0; still < 4; ) {
+      await frame();
+      const now = look();
+      still = now !== null && now === last ? still + 1 : 0;
+      last = now;
+    }
+  }, size);
+}
 
 /**
  * Tests that something is in reach at every size of `devices.ts`, without a page that scrolls
@@ -27,9 +71,7 @@ export function testEverySize(
         await open(page);
         for (const [name, size] of sizes)
           await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-            await page.setViewportSize(size);
-            // The layout waits for a fold to rest.
-            await page.waitForTimeout(300);
+            await resizeTo(page, size);
             const sideways = await page.evaluate(
               () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
             );

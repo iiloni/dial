@@ -2,6 +2,7 @@ import { openBar } from './barStock';
 import { DUO, DUO_BETWEEN, PAGE_SIZES } from './devices';
 import { expect, type Page, test } from './fixtures';
 import { APP_LOAD_TIMEOUT, disconnect, expectAgreement, settled } from './helpers';
+import { resizeTo } from './sizes';
 
 // The Bar as someone uses it in the morning. What it picks and says for every kind of history is in the
 // tests of its parts, and in `nextBrew.test.ts` of the engine.
@@ -120,8 +121,7 @@ test('one open bag needs no scrolling, and everything is in reach at every size'
   const dock = page.getByRole('navigation', { name: 'Main' });
   for (const [name, size] of Object.entries(PAGE_SIZES))
     await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
+      await resizeTo(page, size);
       const another = await settled(button(page, 'Another brewer for Kenya'));
       for (const target of [
         button(page, 'Add caffeine'),
@@ -150,8 +150,7 @@ test('a fold keeps the freezer unfolded and a sheet open', async ({ page }) => {
   await button(page, 'Another brewer for Kenya').click();
   const picker = page.getByRole('dialog', { name: 'Brew Kenya with' });
   for (const size of [DUO_BETWEEN, DUO.unfolded, DUO.unfoldedSideways, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(300);
+    await resizeTo(page, size);
     await expect(picker.getByRole('button', { name: /V60/ })).toBeInViewport({ ratio: 0.99 });
   }
   await page.keyboard.press('Escape');

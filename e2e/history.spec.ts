@@ -10,7 +10,7 @@ import {
   signUp,
   sql,
 } from './helpers';
-import { testEverySize } from './sizes';
+import { resizeTo, testEverySize } from './sizes';
 
 // History as someone looks back through it. The words of a session and the filters are in the tests of
 // their parts, and what a delete makes of every row in `brews-sync.spec.ts`.
@@ -370,13 +370,13 @@ test('a list of thousands draws what is in view, and folding keeps the place', a
   await expect.poll(inSight).toBeGreaterThan(20);
   const day = await inSight();
   for (const size of [DUO.unfolded, DESKTOP, DUO.folded]) {
-    await page.setViewportSize(size);
+    await resizeTo(page, size);
     await page.waitForTimeout(500);
     expect(Math.abs((await inSight()) - day)).toBeLessThanOrEqual(1);
   }
 
   // Beside a list, the pane narrows it step by step. The brew that opened it stays in sight.
-  await page.setViewportSize(DESKTOP);
+  await resizeTo(page, DESKTOP);
   await page.waitForTimeout(500);
   const beside = await inSight();
   await days(page)
@@ -400,7 +400,7 @@ test('a list of thousands draws what is in view, and folding keeps the place', a
   await expect(open).toHaveCount(0);
   await page.waitForTimeout(1000);
   expect(Math.abs((await inSight()) - beside)).toBeLessThanOrEqual(1);
-  await page.setViewportSize(DUO.folded);
+  await resizeTo(page, DUO.folded);
   await page.waitForTimeout(500);
   expect(Math.abs((await inSight()) - day)).toBeLessThanOrEqual(2);
 

@@ -27,9 +27,9 @@ if (!baseURL) {
 const apiTests = /@api/;
 
 // Tests tagged @alone change the whole server, such as restoring a backup, under every other test
-// that runs on it. CI runs one test at a time on each stack. Elsewhere they run when asked for.
+// that runs on it. They run only when asked for, one at a time. CI gives them a step of their own.
 const alone = process.env.E2E_ALONE === '1';
-const notHere = alone || process.env.CI ? apiTests : /@api|@alone/;
+const notHere = alone ? apiTests : /@api|@alone/;
 
 export function workerCount(env: NodeJS.ProcessEnv, logicalCpus: number, memoryBytes: number) {
   if (env.E2E_ALONE === '1') return 1;

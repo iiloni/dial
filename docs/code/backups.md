@@ -34,6 +34,6 @@ answers with the rows from before it, and just as it is dropped with a `409` or 
 
 - `operations.integration.test.ts` compares every row after a restore, on an empty server and on one with other data, and has every way that
   one can fail, one that is killed too. `./scripts/dev.sh exec pnpm --filter @dial/server exec vitest run src/backups`.
-- `e2e/restore.spec.ts` restores under four devices. It changes the whole server, so it is tagged `@alone`: CI runs it, and locally
-  `E2E_ALONE=1 ./scripts/dev.sh e2e restore.spec.ts` does. `e2e/backups.spec.ts` covers the page.
+- `e2e/restore.spec.ts` restores under four devices. It changes the whole server, so it is tagged `@alone`: CI runs it in a
+  step of its own, and locally `E2E_ALONE=1 ./scripts/dev.sh e2e restore.spec.ts` does. `e2e/backups.spec.ts` covers the page.
 - `./scripts/dev.sh production-smoke` runs `scripts/production-restore.mjs`: the built image, `scripts/backup.sh`, and a phone that was away.

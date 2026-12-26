@@ -17,6 +17,7 @@ import {
   watchWrites,
   zoneShown,
 } from './helpers';
+import { resizeTo } from './sizes';
 
 const DEFAULTS = DEFAULT_CAFFEINE_PRESETS.map(({ label }) => label);
 const presets = (page: Page) => page.getByRole('list', { name: 'Presets' }).getByRole('listitem');
@@ -219,9 +220,7 @@ for (const name of ['bar', 'caffeine', 'appearance', 'account', 'update'])
     });
     for (const [size, viewport] of Object.entries(PAGE_SIZES))
       await test.step(size, async () => {
-        await page.setViewportSize(viewport);
-        // Longer than a fold takes to settle.
-        await page.waitForTimeout(300);
+        await resizeTo(page, viewport);
         const over = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
         );

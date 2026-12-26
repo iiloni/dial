@@ -21,12 +21,14 @@ workflows, E2E helpers, mixed application areas, code deletions and renames, unk
 unreadable diffs all trigger full CI.
 
 Ordinary unit tests run once in `check`. The desktop and mobile projects are split into shards, each
-with a runner and stack of its own and one Playwright worker. Desktop has more of them, since it also
+with a runner and stack of its own and three Playwright workers. Desktop has more of them, since it also
 runs the tests that set their own window sizes. Playwright splits by the number of tests, not by their
 time, so look at the times in the logs before changing a count. Add a shard when one takes much over
-ten minutes, which leaves a slow runner room before the 30-minute limit. Mobile
+ten minutes, which leaves a slow runner room before the 30-minute limit. The tests tagged `@alone`
+change the whole server, so they run in a step of their own on the last desktop shard. Mobile
 E2E emulates Android in Chromium. The first mobile shard also runs the API project, and the server's
-`*.integration.test.ts` files against Postgres, when required. Playwright logs each test's result and
+`*.integration.test.ts` files against Postgres, when required. Those steps, the `@alone` one and the job for
+changed specs alone run one test at a time. Playwright logs each test's result and
 duration.
 
 The required **`validation`** check enforces the selected jobs and verifies that the PR is
