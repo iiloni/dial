@@ -10,6 +10,7 @@ import {
   hasDialData,
   latestKnownMigration,
   restoreDatabase,
+  rowsAsText,
 } from './postgres';
 import {
   type BackupConfig,
@@ -121,20 +122,25 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
   // The disk is often the database's too, and a Postgres without room stops. The backup's data is
   // there three times at most: in the scratch database, as text, and in the tables, whose old rows
   // stay until the end. Postgres's log of it all, which it keeps for Electric until the end, and
-  // what Electric's slot sets aside take as much again. The safety backup comes on top.
-  const needed = manifest.files[DATABASE]!.size + 6 * manifest.database.size + liveSize;
-  await requireRoom(
-    config.backupsDir,
-    needed,
-    (bytes) =>
-      `Restoring needs about ${Math.ceil(bytes / 1024 / 1024)} MB of free space for a while, and the server has less.`,
-  );
+  // what Electric's slot sets aside take as much again. The safety backup comes on top. Text that
+  // repeats itself is compressed in all of these but the one written out as text.
+  const dumpSize = manifest.files[DATABASE]!.size;
+  const { size } = manifest.database;
+  const requireRestoreRoom = (text: number, extracted = 0) =>
+    requireRoom(
+      config.backupsDir,
+      dumpSize + 5 * size + Math.max(size, text) + liveSize - extracted,
+      (bytes) =>
+        `Restoring needs about ${Math.ceil((bytes + extracted) / 1024 / 1024)} MB of free space for a while, and the server has less.`,
+    );
+  await requireRestoreRoom(0);
 
   let safetyBackup: string | null = null;
   const work = await workDir(config.backupsDir);
   try {
     const dumpFile = join(work, DATABASE);
     await extractFile(archive, DATABASE, dumpFile);
+    await requireRestoreRoom(await rowsAsText(config.databaseUrl, dumpFile), dumpSize);
     await restoreDatabase(config.databaseUrl, dumpFile, {
       workDir: work,
       migrationsFolder: config.migrationsFolder,
