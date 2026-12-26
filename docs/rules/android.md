@@ -15,8 +15,18 @@ paths:
 **Read [docs/android.md](../android.md) before changing the Android app.** It has how to build it, how it differs from
 the browser and what to check on a phone, since CI does not run the app.
 
-- `./scripts/dev.sh android [--static] [--usb]` installs Dial Dev on a phone or emulator; use `--static` for bundled code
-  and offline testing.
+- `./scripts/dev.sh android [--static] [--usb] --target <device>` installs Dial Dev on a phone or emulator; use `--static`
+  for bundled code and offline testing.
+- Agents name a device every time, with `--target` or `ANDROID_SERIAL`: the full serial of an emulator they started
+  themselves. The owner's phone is often connected, so never install on it, or run `adb` against it, unless the owner asks.
+- Live reload goes through `cap run`, which restarts the host's `adb` server when a query takes more than 5 seconds, and
+  that disconnects wireless phones. Agents run it against an `adb` server of their own. A second server takes USB and
+  paired wireless phones too, so export `ANDROID_ADB_SERVER_PORT=<port>`, `ADB_MDNS=0` and `ADB_MDNS_AUTO_CONNECT=0`,
+  start it with `adb --one-device none start-server`, and check that `adb devices` lists only the emulator.
+- `--static` doesn't use `cap run`, and doesn't wait for a device that is still starting. Wait until
+  `adb -s <serial> shell getprop sys.boot_completed` prints 1.
+- `scripts/android-device.sh`, which picks the device and installs, is a shared file (`shared-files.md` here).
+  `scripts/dev.sh` is this app's own and calls it.
 - What opens over a page, or beside it, closes on Back through `useBackHandler`. `BottomSheet` and what is in
   `components/ui` do so by themselves; anything new that Escape closes needs it.
 - Nothing may restart the activity: a fold would lose what was typed. Keep `configChanges` complete (`ChannelTest`), and

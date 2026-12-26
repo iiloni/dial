@@ -25,12 +25,22 @@ on your `PATH`, and connect a phone with USB debugging or start an emulator.
 ./scripts/dev.sh android                 # live reload from this worktree's URL
 ./scripts/dev.sh android --usb           # the same, over an adb port forward
 ./scripts/dev.sh android --static        # bundled code, so it also opens offline
-./scripts/dev.sh android --static --usb --target <device-id>
+./scripts/dev.sh android --static --usb --target <device>
 ```
 
-Each starts this checkout's stack and installs Dial Dev, whatever `DIAL_CHANNEL` says. Other arguments go to `cap run
-android`. Without `--usb` the phone must reach the stack's URL itself; when that is `localhost`, the command forwards
-through adb anyway. Ctrl+C, `down` and removing the worktree end a live-reload session.
+Each starts this checkout's stack and installs Dial Dev, whatever `DIAL_CHANNEL` says. Without `--usb` the phone must
+reach the stack's URL itself; when that is `localhost`, the command forwards through adb anyway. Ctrl+C, `down` and
+removing the worktree end a live-reload session.
+
+- **Which device.** `--target`, or else `ANDROID_SERIAL`, takes a serial, the start of one, or part of the model or device
+  name that `adb devices -l` shows, which is a code such as `SM_…` on Samsung phones. It must match one device. With
+  neither, a person at a terminal gets the only physical device, or is asked. An agent, or anything without a terminal,
+  gets the list of devices, and nothing is installed.
+- **What `--static` sends.** Only what changed since the last install, when `adb` can. platform-tools 37.0.1 can't on
+  Android 16 and later: it sends the whole app, and the command says so. It installs over the app that is there and never
+  uninstalls it: when Android refuses the new one, the command fails, and the old one and its unsynced changes stay. Live
+  reload goes through `cap run`, which does uninstall an app it cannot replace, such as one signed on another computer.
+- **Other options** go to `cap run android`, or to Gradle with `--static`.
 
 A bundled dev build sends its requests to the worktree it came from (`DIAL_DEV_SERVER_URL`) and has no server to choose.
 Stable and preview builds ask for a server when they first open, and require HTTPS.
