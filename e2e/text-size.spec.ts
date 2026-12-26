@@ -97,14 +97,14 @@ for (const [as, pages] of Map.groupBy(PAGES, (page) => page.as ?? 'streamlined')
     test.skip(!!info.project.use.isMobile, 'Sets its own sizes, so once is enough');
     test.setTimeout(300_000);
     const problems: string[] = [];
-    const bar = await signInAs(page, pages[0]?.as);
+    const account = await signInAs(page, pages[0]?.as);
 
     async function measure(audited: Audited) {
       const tab = await page.context().newPage();
       await tab.emulateMedia({ reducedMotion: 'reduce' });
       await zoomText(tab, ZOOMS[0]);
       await tab.setViewportSize(FOLD.folded);
-      await openPage(tab, audited, bar);
+      await openPage(tab, audited, account);
       for (const zoom of ZOOMS) {
         await setTextZoom(tab, zoom);
         // The page takes the size in once it rests, as it does a fold. Signing in has no layout to change.
