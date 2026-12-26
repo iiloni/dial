@@ -16,7 +16,7 @@ import type { Transaction } from '../db/client';
 import { bags, coffees, freezeIntervals } from '../db/schema';
 import { lockBar } from './bars';
 import { forgetInBrews, refuseWhileBrewed, removeBrewsOf } from './brewRefs';
-import { notAfter, refuse } from './writes';
+import { alreadyMade, notAfter, refuse, type WriteResult } from './writes';
 
 /**
  * Bags and their frozen portions. Every write here locks the bag first, so that the weights it
@@ -29,7 +29,7 @@ type PortionRow = InferSelectModel<typeof freezeIntervals>;
 /** A bag, locked, with all its portions as they are under that lock. */
 export type LockedBag = { bag: BagRow; portions: PortionRow[] };
 
-type Write = Promise<'written' | 'nothing'>;
+type Write = Promise<WriteResult>;
 
 const bagIn = (barId: string, id: string) => and(eq(bags.barId, barId), eq(bags.id, id));
 const portionIn = (barId: string, id: string) =>
@@ -85,7 +85,7 @@ export async function addBag(tx: Transaction, barId: string, values: CreateBag):
     .values({ ...values, ...weights, barId })
     .onConflictDoNothing()
     .returning({ id: bags.id });
-  return added.length ? 'written' : 'nothing';
+  return added.length ? 'written' : alreadyMade(tx, bags, bagIn(barId, values.id));
 }
 
 /** Adjust Weight is one of these: it says what is on the counter, whatever was there. */
@@ -108,7 +108,7 @@ export async function editBag(
 /** Its portions go with it, and its brews, which can only be deleted ones. */
 export async function removeBag(tx: Transaction, barId: string, id: string): Write {
   await lockBar(tx, barId);
-  if (!(await lockBag(tx, barId, id))) return 'nothing';
+  if (!(await lockBag(tx, barId, id))) return 'gone';
   await refuseWhileBrewed(tx, barId, 'bag', id);
   await removeBrewsOf(tx, barId, 'bag', id);
   await tx.delete(bags).where(bagIn(barId, id));
@@ -120,6 +120,9 @@ export async function freeze(tx: Transaction, barId: string, values: Freeze): Wr
   const locked = await lockBag(tx, barId, bagId);
   if (!locked) refuse(404, 'That bag is gone');
   const { bag, portions } = locked;
+  // Sent again: its beans are in the freezer already, and can have emptied the counter.
+  const sentBefore = () => alreadyMade(tx, freezeIntervals, portionIn(barId, values.id));
+  if (portions.some(({ id }) => id === values.id)) return sentBefore();
   const frozen = freezeFromCounter(bag, portions, weightGrams);
   if (!frozen) return 'nothing';
   const added = await tx
@@ -133,16 +136,17 @@ export async function freeze(tx: Transaction, barId: string, values: Freeze): Wr
     })
     .onConflictDoNothing()
     .returning({ id: freezeIntervals.id });
-  // Sent again: its beans are in the freezer already.
-  if (!added.length) return 'nothing';
+  if (!added.length) return sentBefore();
   await saveBag(tx, bag, frozen.bag);
   return 'written';
 }
 
 export async function thawPart(tx: Transaction, barId: string, values: ThawPart): Write {
   const { id, splitFrom, weightGrams, thawedAt } = values;
+  // Sent again: its beans are on the counter already. What it came from can be gone since.
+  const sentBefore = () => alreadyMade(tx, freezeIntervals, portionIn(barId, id));
   const locked = await lockPortion(tx, barId, splitFrom);
-  if (!locked) return 'nothing';
+  if (!locked || locked.portions.some((one) => one.id === id)) return sentBefore();
   const { bag, portions, portion: from } = locked;
   const thawed = splitPortion(bag, portions, from, weightGrams);
   if (!thawed) return 'nothing';
@@ -160,8 +164,7 @@ export async function thawPart(tx: Transaction, barId: string, values: ThawPart)
     })
     .onConflictDoNothing()
     .returning({ id: freezeIntervals.id });
-  // Sent again: its beans are on the counter already.
-  if (!added.length) return 'nothing';
+  if (!added.length) return sentBefore();
   await tx.update(freezeIntervals).set(thawed.from).where(portionIn(barId, splitFrom));
   await saveBag(tx, bag, thawed.bag);
   return 'written';
@@ -201,7 +204,7 @@ export async function editPortion(
 export async function removePortion(tx: Transaction, barId: string, id: string): Write {
   await lockBar(tx, barId);
   const locked = await lockPortion(tx, barId, id);
-  if (!locked) return 'nothing';
+  if (!locked) return 'gone';
   const { bag, portions, portion } = locked;
   await forgetInBrews(tx, barId, 'portion', id);
   await tx.delete(freezeIntervals).where(portionIn(barId, id));

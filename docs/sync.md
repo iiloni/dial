@@ -59,7 +59,8 @@ the transaction the server named (`txid`), and the next change waits for that, f
 takes longer stays on screen all the same.
 
 **So an edit always changes a synced column and answers the real `txid`**, also when every value is what it was.
-`{ txid: null }` is only for a create that is repeated or adds nothing, and for a delete that finds nothing.
+`{ txid: null }` is only for a create that is repeated or adds nothing, and for a delete that finds nothing. With an
+`appliedTxid` beside it, the server had the change from [an earlier try](#lost-answers).
 Setting or clearing `deletedAt` is an edit. An edit that answers null after a lost answer would keep nothing on
 the device, and one whose `txid` never streams would hold up everything behind it. A device never sends a
 request that would change nothing by design: leave the change out instead.
@@ -108,6 +109,37 @@ device saves its place in the log with the rows, so no clock is needed:
 - Only the fields it set are shown, over the row as it is by then.
 - When it cannot be told, the server's rows stand: in another log, without a saved place, or 30 seconds
   (`GIVE_UP_MS`) after a stream caught up without bringing the transaction.
+
+#### Lost answers
+
+A create or delete can reach the server while its answer is lost. Sent again, it is answered with `{ txid: null }` and an
+`appliedTxid`, and it is kept as taken all the same. This takes more care, since the page may have streamed the change by
+then, and newer ones after it:
+
+- **Each queued write holds how far the logs had been read before its first try** (`places` in its metadata). It is noted
+  as the write is made, and once more as that page first sends it.
+- The change has not streamed yet if the log is still there. Nor has it while the row it made is missing, or the one it
+  deleted is there (`placesWithout` in `lib/collections.ts`). Then the place it is shown over is that of the page's
+  stream. Otherwise it is the one from before the first try, so it is not shown, and only waits until the rows that took
+  its place are saved.
+- `appliedTxid` is the last transaction that wrote the new row, from its `xmin`. It is the one that made it, or a later
+  one of another device. Either is in the log of that row's collection, so **the new row is shown until it streams**. Once
+  the row itself is there, it shows instead.
+- **It may not be in the log of a collection with predicted rows**: someone who edits the brew's grinder away changes no
+  bag. So those rows, and what a delete took away, are shown only until the next transaction of any kind streams in their
+  collection (`untilNext`). The one that changed them is most often that one. If it is not, the server's rows from before
+  it show for a moment.
+- An edit that is sent again is made again, and is the newest. What it predicted is not: the server did that the first
+  time. So its predicted rows follow the same rule.
+- The next change does not wait for a repeated create or delete to stream.
+
+A create that adds nothing, such as a freeze with an empty counter, has no `appliedTxid`, and what it showed goes. The
+server looks for the row before it looks at the counter, which the first try may have emptied.
+
+A server from before `appliedTxid` sends none, and an app from before it ignores it: the change is then off the device until
+it streams, as it was before.
+
+#### Split writes
 
 A write whose first request is taken before a later one fails is split, in one IndexedDB transaction. What was
 taken is kept as above, so a retry sends only the rest, and a refusal of the rest does not undo it.
@@ -204,7 +236,8 @@ lists named here.
    syncedUpdatedAt()`. Run `./scripts/dev.sh generate`. One branch at a time may do this.
 3. **The routes,** in `apps/server/src/routes/<name>.ts` behind `requireBar`, mounted in `app.ts`. Every query
    filters on `c.get('barId')`, and every write answers as [the data model](data-model.md#answers) says, with
-   `currentTxid(tx)` from its own transaction. Test each edit with `expectEditTouchesRow`. **Write to a synced
+   `currentTxid(tx)` from its own transaction. A create that finds its row there returns `alreadyMade`, and a delete that
+   finds nothing `'gone'`. Test each edit with `expectEditTouchesRow`. **Write to a synced
    table only inside `db.transaction`**, a single statement, a background job and a clean-up too: what works
    around [the late wake-up](#known-limits) covers no other write.
 4. **The shape:** an entry in `SHAPES` (`apps/server/src/routes/shapes.ts`) under the collection's id, with
@@ -292,8 +325,9 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - An edit whose answer was lost is sent again and counts as arriving then: it wins over one another device made
   in between.
 - A page that is killed after the server took a change, but before it could note that down, sends it again.
-- A create that is answered with `{ txid: null }` names no transaction to wait for. Its row can be off the
-  screen for a moment, until it streams.
+- What a repeated change [predicted](#lost-answers) goes back to the server's older rows when something else
+  streams in that collection before it. If the app closes at that moment, it opens offline without it: with the bag's
+  weight from before the brew, though the brew is there.
 - A delete that takes rows of another collection along (a grinder's log, a bag's portions) waits for them there
   too. When another device had deleted them all already, they never stream, and the next change is sent up to 30
   seconds later.
@@ -317,6 +351,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   restarts offline, ended sessions and accounts. The stack has no service worker, so `disconnect` cuts off
   `/api` only. **A test there that sometimes fails is a possible fault in sync**, not a flake, until you know
   why.
+- `e2e/sync-lost.spec.ts` loses the answers to creates and deletes of every collection and opens the app offline. A new
+  collection gets a line there, and one in `replays.integration.test.ts` of the server.
 - `e2e/sync-return.spec.ts` covers a server that is away for so long that the outbox waits, and comes back without an
   `online` event.
 - `e2e/shared-database.spec.ts` ends a tab halfway through a save and reads the database in another. It fails without the
