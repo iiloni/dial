@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
@@ -133,7 +134,9 @@ async function main() {
       return;
     }
     case 'import': {
-      const source = target && target !== '-' ? createReadStream(target) : process.stdin;
+      // Opened first, so that a wrong path is an error here and not one of a stream nobody reads.
+      const source =
+        target && target !== '-' ? (await open(target)).createReadStream() : process.stdin;
       console.log(describe(await describeBackup(config, await importBackup(config, source))));
       return;
     }
@@ -152,7 +155,14 @@ async function main() {
   }
 }
 
+/** A wrong path is the usual mistake here. Anything else unexpected keeps its stack. */
+function explain(error: unknown) {
+  if (error instanceof BackupError) return error.message;
+  const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT';
+  return missing && 'path' in error ? `There is no file at ${error.path}.` : error;
+}
+
 main().catch((error: unknown) => {
-  console.error(error instanceof BackupError ? error.message : error);
+  console.error(explain(error));
   process.exitCode = 1;
 });
