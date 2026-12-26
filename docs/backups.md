@@ -41,7 +41,8 @@ accounts and brews it has, and the size and SHA-256 of the dump. Any unzip tool 
 
 Each kind is counted by itself, so the daily schedule never removes one made by hand. A backup is not
 started without free space for it. A scheduled one that fails is shown on the page, and tried again the
-next day.
+next day. Turning the schedule on, or moving its time, starts it the next time that time comes, unless that
+day's has run already.
 
 ## Where they are
 
@@ -70,8 +71,15 @@ it has.
 3. The data as it is now becomes a `pre-restore` backup. Restore that one to undo the restore.
 4. The tables are emptied and filled in one transaction.
 
-If any step fails, the server goes on with the data it had. While it restores, it answers `503` to
-everything but its health and compatibility checks.
+If any step fails, the server goes on with the data it had. The `pre-restore` backup is deleted again when it
+is certain that all of that data is back, so that it does not take the place of an older one. After a lost
+connection to Postgres, or on a database that was migrated for the restore, it stays.
+
+A restore that is killed halfway changes nothing either, but leaves copies of the data: a scratch database, which the
+next start or restore removes, and files in `.tmp/`, which a running server or the next restore removes once nothing
+has worked on them for five minutes.
+
+While it restores, it answers `503` to everything but its health and compatibility checks.
 
 **Devices** fetch everything again and end up with what the server has, whatever they had before. A
 change that was made offline and not sent yet is kept, and sent once its user signs in again. If it
@@ -86,8 +94,9 @@ can reach the database host's files or programs is refused. Any other user, such
 database on a shared Postgres, loads the file with its own rights: one written to do harm could then destroy
 Dial's live database before anything is checked.
 
-A restore needs free space for a while, about four times the size of the database. It does not start without
-it.
+A restore needs free space for a while, about seven times the size of the database: for copies of the data, and
+for what Postgres logs meanwhile. It does not start without it. The server cannot see the database's disk, so it
+looks for all of it where the backups are, also when that is another disk.
 
 ## The script
 

@@ -297,3 +297,7 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - `./scripts/dev.sh production-smoke` runs `scripts/production-offline.mjs` against the production image:
   opening offline, a lost answer, an update, another protocol and the content security policy. It needs
   `openssl` and Playwright's Chromium on the host. `E2E_FIREFOX=1` repeats it in Firefox.
+  Give each new wait a limit with `within` or `until` (`scripts/production-waits.ts`): `page.evaluate` has none, and
+  `navigator.serviceWorker.ready` never settles when the worker fails to install. A step that fails prints the worker's state and
+  the browser's failed requests. When another stack changes the host's network while the app first loads, the page is opened
+  again, at most twice.

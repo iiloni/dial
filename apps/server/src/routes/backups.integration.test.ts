@@ -15,6 +15,8 @@ import {
   startTestServer,
   type TestAccount,
   type TestServer,
+  TURN_TIMEOUT,
+  takeRestoreTurn,
   testPostgres,
 } from '../testing/server';
 
@@ -27,6 +29,7 @@ const available = Boolean(testPostgres) && spawnSync('pg_dump', ['--version']).s
 
 // Run inside the worktree stack, with the real pg_dump, pg_restore and psql.
 describe.skipIf(!available)('server backups through the API', { timeout: 120_000 }, () => {
+  let endTurn: (() => Promise<void>) | undefined;
   let server: TestServer;
   let sql: TestServer['sql'];
   let dir: string;
@@ -62,6 +65,7 @@ describe.skipIf(!available)('server backups through the API', { timeout: 120_000
     );
 
   beforeAll(async () => {
+    endTurn = await takeRestoreTurn();
     dir = await mkdtemp(join(tmpdir(), 'dial-backup-routes-'));
     vi.stubEnv('DIAL_BACKUPS_DIR', dir);
     server = await startTestServer('backup_routes');
@@ -69,13 +73,14 @@ describe.skipIf(!available)('server backups through the API', { timeout: 120_000
     access = await import('../backups/access');
     ada = await server.account('UTC');
     bob = await server.account('UTC');
-  }, 60_000);
+  }, TURN_TIMEOUT);
   afterAll(async () => {
     // A test that failed may leave a restore running, which needs the database a while yet.
     const { isBusy } = await import('../backups/service');
     while (isBusy()) await new Promise((resolve) => setTimeout(resolve, 100));
     await server?.stop();
     if (dir) await rm(dir, { recursive: true, force: true });
+    await endTurn?.();
   });
 
   it('answers only the server’s admin', async () => {
