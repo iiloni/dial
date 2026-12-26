@@ -1,4 +1,5 @@
-import type { Page } from './fixtures';
+import { writeFile } from 'node:fs/promises';
+import { type Page, test } from './fixtures';
 
 // What a page really paints. Styles say what a color should be; glass, blurs and opacity decide what
 // is behind it, so both audits here read pixels (docs/rules/e2e.md).
@@ -247,6 +248,30 @@ export async function lowContrast(page: Page) {
 
 type Scheme = 'light' | 'dark';
 
+type Frame = { data: string; at: number };
+
+/**
+ * Adds to the test's report what a wrong frame looked like, with the frames beside it and when each was
+ * painted, from when the app first drew. As files, since CI keeps those and not the report itself.
+ */
+async function attachFrames(frames: Frame[], wrong: string[], drawnAt: number, scheme: Scheme) {
+  const info = test.info();
+  const attach = async (name: string, contents: string | Buffer, contentType: string) => {
+    const path = info.outputPath(name);
+    await writeFile(path, contents);
+    await info.attach(name, { path, contentType });
+  };
+  const times = frames.map(
+    ({ at }, index) => `frame ${index + 1}: ${Math.round((at - drawnAt) * 1000)} ms`,
+  );
+  const text = [...wrong, '', `drawnAt: ${drawnAt}, which is 0 ms here`, ...times].join('\n');
+  await attach(`frames-${scheme}.txt`, text, 'text/plain');
+  const found = wrong.flatMap((each) => Number(each.match(/^frame (\d+)/)?.[1] ?? []));
+  for (const [index, { data }] of frames.entries())
+    if (found.some((each) => Math.abs(each - index - 1) <= 1))
+      await attach(`frame-${scheme}-${index + 1}.png`, Buffer.from(data, 'base64'), 'image/png');
+}
+
 /**
  * Records every frame that Chromium paints from now on, for a page that is then loaded. What it
  * returns stops that and says which frames were wrong: in the other scheme's color, empty after the
@@ -263,7 +288,7 @@ export async function watchFrames(page: Page, scheme: Scheme) {
     };
     note();
   });
-  const frames: { data: string; at: number }[] = [];
+  const frames: Frame[] = [];
   client.on('Page.screencastFrame', ({ data, sessionId, metadata }) => {
     frames.push({ data, at: metadata.timestamp ?? 0 });
     void client.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
@@ -274,7 +299,7 @@ export async function watchFrames(page: Page, scheme: Scheme) {
   return async () => {
     await client.send('Page.stopScreencast');
     await client.detach();
-    const found = await page.evaluate(
+    const { wrong, drawnAt } = await page.evaluate(
       async ({ frames, dark }) => {
         const wrong: string[] = [];
         let filled = false;
@@ -317,10 +342,11 @@ export async function watchFrames(page: Page, scheme: Scheme) {
           filled ||= frame.at >= drawnAt && !empty;
         }
         if (!filled) wrong.push('Nothing was painted');
-        return wrong;
+        return { wrong, drawnAt };
       },
       { frames, dark: scheme === 'dark' },
     );
-    return { wrong: found, count: frames.length };
+    if (wrong.length > 0) await attachFrames(frames, wrong, drawnAt, scheme);
+    return { wrong, count: frames.length };
   };
 }
