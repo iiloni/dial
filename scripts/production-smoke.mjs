@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
 import { checkOffline } from './production-offline.mjs';
 import { checkRestore } from './production-restore.mjs';
+import { interruption, requestLimit } from './production-waits.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const project = `dial_smoke_${randomBytes(6).toString('hex')}`;
@@ -63,11 +64,11 @@ function run(args, { capture = false, allowFailure = false } = {}) {
 }
 const dc = (args, options) => run([...compose, ...args], options);
 // Ctrl-C also reaches the running Docker command, whose failure leads to the teardown below.
-// Without handlers it would end this process first and leave the project behind.
-let interrupted = false;
+// Without handlers it would end this process first and leave the project behind. Between
+// Docker commands, as in the steps with a browser, the waits end instead.
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
-    interrupted = true;
+    interruption.abort(new Error(`Interrupted by ${signal}`));
   });
 }
 try {
@@ -96,6 +97,7 @@ try {
         ...headers,
       },
       body: body && JSON.stringify(body),
+      signal: requestLimit(),
     });
   const signUp = (name, headers, password = secret()) =>
     api('auth/sign-up/email', {
@@ -143,7 +145,8 @@ try {
     const { token } = await (await api('admin/invites', { token: admin, body: {} })).json();
     let joined = await signUp(name, { 'X-Dial-Invite': token }, password);
     // Sign-ups are limited in production, and this makes several in a row.
-    while (joined.status === 429) {
+    const deadline = Date.now() + 120_000;
+    while (joined.status === 429 && Date.now() < deadline) {
       await new Promise((settled) => setTimeout(settled, 2000));
       joined = await signUp(name, { 'X-Dial-Invite': token }, password);
     }
@@ -241,15 +244,17 @@ try {
   assert.doesNotMatch(start('0.0.3'), /Backed up/);
   // Signals are delivered between Docker commands, which block this process.
   await new Promise((settled) => setImmediate(settled));
-  assert.ok(!interrupted, 'interrupted');
+  interruption.signal.throwIfAborted();
   console.log(
     'PASS: production build, boot, migrations, health, accounts, invites, the protocol gate, sync, web app, offline use, updates, security headers, backup and restore, and shutdown.',
   );
 } catch (error) {
-  dc(['logs', '--tail', '80'], { allowFailure: true });
+  if (!interruption.signal.aborted) dc(['logs', '--tail', '80'], { allowFailure: true });
   throw error;
 } finally {
   dc(['down', '--volumes', '--remove-orphans'], { allowFailure: true });
   run(['image', 'rm', image], { allowFailure: true });
   rmSync(work, { recursive: true, force: true });
 }
+// A browser that did not close would keep this process waiting.
+process.exit();
