@@ -57,7 +57,7 @@ export function Beans() {
         icon={Bean}
         title="No coffee yet"
         action={
-          <Button className="h-12 rounded-xl px-5" onClick={newBag}>
+          <Button className="rounded-xl px-5" onClick={newBag}>
             <Plus aria-hidden />
             New bag
           </Button>
@@ -86,12 +86,12 @@ export function Beans() {
         onFilters={() => setFiltering(true)}
       >
         <Button
-          className="h-12 rounded-2xl px-4 @max-[20rem]:w-12 @max-[20rem]:px-0"
+          className="rounded-2xl px-4 @max-[13.3rlh]:w-11 @max-[13.3rlh]:px-0"
           aria-label="New bag"
           onClick={newBag}
         >
           <Plus className="size-5" aria-hidden />
-          <span className="@max-[20rem]:hidden">New bag</span>
+          <span className="@max-[13.3rlh]:hidden">New bag</span>
         </Button>
       </SearchBar>
       {isNarrowed && (
@@ -107,7 +107,7 @@ export function Beans() {
             icon={SearchX}
             title="No coffee matches"
             action={
-              <Button variant="secondary" className="h-12 rounded-xl px-5" onClick={clear}>
+              <Button variant="secondary" className="rounded-xl px-5" onClick={clear}>
                 {count > 0 ? 'Clear filters' : 'Clear search'}
               </Button>
             }

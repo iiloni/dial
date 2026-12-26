@@ -63,7 +63,7 @@ function FrozenBag({ bag: { facts, rows } }: { bag: BarBag }) {
   const [portion] = open;
   const [row] = rows;
   return (
-    <li className="flex flex-col gap-3 px-4 py-3 @lg:flex-row @lg:items-center">
+    <li className="flex flex-col gap-3 px-4 py-3 @min-[21.3rlh]:flex-row @min-[21.3rlh]:items-center">
       <button
         type="button"
         onClick={() => openDetail({ kind: 'bag', id: bag.id })}
@@ -85,7 +85,7 @@ function FrozenBag({ bag: { facts, rows } }: { bag: BarBag }) {
         {portion && (
           <Button
             variant="secondary"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             aria-label={`Thaw ${coffee.name}`}
             onClick={() => openCellarSheet({ kind: 'thaw', id: portion.id })}
           >
@@ -96,7 +96,7 @@ function FrozenBag({ bag: { facts, rows } }: { bag: BarBag }) {
         {row && (
           <Button
             variant="secondary"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             aria-label={`Brew from frozen: ${coffee.name} with ${row.brewer.name}`}
             onClick={() => {
               haptics.toggle();

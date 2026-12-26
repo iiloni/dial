@@ -23,9 +23,8 @@ import {
   tasteText,
 } from '@/lib/driftText';
 import type { DriftView, Mark } from '@/lib/driftView';
-import { useLayoutMode } from '@/lib/layout';
+import { pageMeasure, useLayoutMode } from '@/lib/layout';
 import { OWN_ESCAPE } from '@/lib/ownEscape';
-import { remInPixels } from '@/lib/rem';
 import { chartLayout } from './chartLayout';
 import { placedMarks, REACH, type Reading, readingsNear, readingsOf } from './readings';
 
@@ -47,8 +46,11 @@ type DriftChartProps = {
  */
 export function DriftChart({ view, grinder, swaps, bagNames, label, dates }: DriftChartProps) {
   const { short, side, split } = useLayoutMode();
-  const rem = remInPixels(1);
-  const height = rem * (short ? (split ? 16 : 12) : side ? 23 : 17);
+  const { rem, zoom } = pageMeasure.use();
+  /** One `rem` of text: a phone's larger font enlarges that alone. */
+  const text = rem * zoom;
+  // Larger labels do not take their room from the marks.
+  const height = rem * (short ? (split ? 16 : 12) : side ? 23 : 17) + (text - rem) * 4;
   const nameOf = (id: string) => bagNames.get(id) ?? '';
   const madeWith = ({ bag, baseline }: Mark) => ({
     bag: nameOf(bag.id),
@@ -103,7 +105,7 @@ export function DriftChart({ view, grinder, swaps, bagNames, label, dates }: Dri
         </>
       }
       overlay={(width) => (
-        <Readout view={view} grinder={grinder} size={{ width, height, rem }} wordsOf={wordsOf} />
+        <Readout view={view} grinder={grinder} size={{ width, height, text }} wordsOf={wordsOf} />
       )}
     >
       {(width) => (
@@ -115,7 +117,7 @@ export function DriftChart({ view, grinder, swaps, bagNames, label, dates }: Dri
           today={dates.today}
           width={width}
           height={height}
-          rem={rem}
+          text={text}
         />
       )}
     </ChartFrame>
@@ -131,7 +133,7 @@ const Drawing = memo(function Drawing({
   today,
   width,
   height,
-  rem,
+  text,
 }: {
   view: DriftView;
   grinder: Grinder;
@@ -140,9 +142,9 @@ const Drawing = memo(function Drawing({
   today: string;
   width: number;
   height: number;
-  rem: number;
+  text: number;
 }) {
-  const layout = chartLayout(view, grinder, { width, height, rem });
+  const layout = chartLayout(view, grinder, { width, height, text });
   const { plot, x, y, xTicks, yTicks } = layout;
   const { bagId, lines, events } = view;
   const named = lines.filter(
@@ -158,7 +160,7 @@ const Drawing = memo(function Drawing({
     <>
       <YAxis plot={plot} ticks={yTicks} />
       <XAxis plot={plot} ticks={xTicks} />
-      <text x={0} y={rem * 0.7} className={`${CHART_TEXT} font-medium`}>
+      <text x={0} y={text * 0.7} className={`${CHART_TEXT} font-medium`}>
         ↑ Finer
       </text>
       <text x={0} y={height - 3} className={`${CHART_TEXT} font-medium`}>
@@ -199,12 +201,12 @@ const Drawing = memo(function Drawing({
         named.map(({ baseline, to }) => (
           <text
             key={baseline}
-            x={Math.max(x(to.age), plot.left + rem * 8)}
-            y={Math.max(y(to.grind) - rem * 0.6, plot.top + rem * 0.7)}
+            x={Math.max(x(to.age), plot.left + text * 8)}
+            y={Math.max(y(to.grind) - text * 0.6, plot.top + text * 0.7)}
             textAnchor="end"
             strokeWidth={4}
             paintOrder="stroke"
-            className="fill-foreground stroke-card font-medium text-[0.6875rem]"
+            className="fill-foreground stroke-card font-medium chart-label"
           >
             {baselineText(baseline, swaps, { zone, today })}
           </text>
@@ -292,12 +294,12 @@ const COVERED = { top: 64, bottom: 96 };
 function Readout({
   view,
   grinder,
-  size: { width, height, rem },
+  size: { width, height, text },
   wordsOf,
 }: {
   view: DriftView;
   grinder: Grinder;
-  size: { width: number; height: number; rem: number };
+  size: { width: number; height: number; text: number };
   wordsOf: (reading: Reading) => { title: string; lines: string[] };
 }) {
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -305,8 +307,8 @@ function Readout({
   const slider = useRef<HTMLDivElement>(null);
   const byTouch = useRef(false);
   const layout = useMemo(
-    () => chartLayout(view, grinder, { width, height, rem }),
-    [view, grinder, width, height, rem],
+    () => chartLayout(view, grinder, { width, height, text }),
+    [view, grinder, width, height, text],
   );
   const readings = useMemo(() => readingsOf(view, layout), [view, layout]);
   const index = readings.findIndex(({ key }) => key === picked?.key);

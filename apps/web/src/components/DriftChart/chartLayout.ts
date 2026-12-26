@@ -18,14 +18,15 @@ export type ChartLayout = {
 /**
  * Where everything goes, in pixels. **Finer is at the top on every grinder** (docs/spec.md,
  * "Drift"), so the scale runs down where a higher number is finer and up where a lower one is.
+ * `text` is one `rem` of text, as large as the phone draws it.
  */
 export function chartLayout(
   { marks, events, lines }: Pick<DriftView, 'marks' | 'events' | 'lines'>,
   { scaleStep, scaleDirection }: Pick<Grinder, 'scaleStep' | 'scaleDirection'>,
-  { width, height, rem }: { width: number; height: number; rem: number },
+  { width, height, text }: { width: number; height: number; text: number },
 ): ChartLayout {
-  const line = rem * 0.95;
-  const charWidth = rem * 0.6875 * 0.58;
+  const line = text * 0.95;
+  const charWidth = text * 0.6875 * 0.58;
 
   const ages = [...marks, ...events].map(({ age }) => age);
   const middle = (Math.min(...ages) + Math.max(...ages)) / 2;
@@ -42,7 +43,7 @@ export function chartLayout(
   // So that one grind, or two a step apart, does not fill the chart from end to end.
   const room = Math.max((high - low) * 0.08, scaleStep * 1.5);
   const range = [low - room, high + room] as const;
-  const values = niceTicks(...range, height < rem * 14 ? 3 : 5).filter(
+  const values = niceTicks(...range, height < text * 14 ? 3 : 5).filter(
     (value) => value >= range[0] && value <= range[1],
   );
   const labels = values.map((value) => settingText(value));

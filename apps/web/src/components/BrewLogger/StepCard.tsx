@@ -69,7 +69,7 @@ export function StepCard({
           <Button
             type="button"
             variant="secondary"
-            className="h-12 rounded-xl"
+            className="rounded-xl"
             onClick={() => {
               haptics.toggle();
               answer(false);
@@ -79,7 +79,7 @@ export function StepCard({
           </Button>
           <Button
             type="button"
-            className="h-12 rounded-xl tabular-nums"
+            className="rounded-xl tabular-nums"
             onClick={() => {
               haptics.selection();
               answer(true);
@@ -102,7 +102,7 @@ function StepStrip({ plan: { step: current, isDialedIn } }: { plan: GuidedPlan }
       {/* Two in a row where a large font leaves too little room for four. */}
       <ol
         aria-label="Steps"
-        className="flex gap-1.5 @max-[17rem]:gap-1 @max-[15rem]:grid @max-[15rem]:grid-cols-2 @max-[15rem]:gap-2"
+        className="flex gap-1.5 @max-[11.3rlh]:gap-1 @max-[10rlh]:grid @max-[10rlh]:grid-cols-2 @max-[10rlh]:gap-2"
       >
         {STEPS.map(({ step, name }) => {
           const isCurrent = !isDialedIn && step === current;
@@ -131,7 +131,7 @@ function StepStrip({ plan: { step: current, isDialedIn } }: { plan: GuidedPlan }
                 {isDone ? (
                   // The bar above says it too, where the names need all the room.
                   <Check
-                    className="size-3 shrink-0 self-center @max-[17rem]:hidden"
+                    className="size-3 shrink-0 self-center @max-[11.3rlh]:hidden"
                     strokeWidth={3}
                     aria-hidden
                   />
@@ -185,7 +185,7 @@ export function LockedRow({
           haptics.selection();
           setOpen(!open);
         }}
-        className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60"
+        className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60"
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="leading-tight">{label}</span>
@@ -204,7 +204,7 @@ export function LockedRow({
           <Button
             type="button"
             variant="secondary"
-            className="h-12 self-start rounded-xl px-5"
+            className="self-start rounded-xl px-5"
             onClick={() => {
               haptics.selection();
               onUnlock();

@@ -62,7 +62,8 @@ export function Drift() {
       <div
         className={cn(
           'grid items-start gap-4',
-          hasSide && '@xl:grid-cols-[minmax(0,1fr)_14rem] @3xl:grid-cols-[minmax(0,1fr)_18rem]',
+          hasSide &&
+            '@min-[24rlh]:grid-cols-[minmax(0,1fr)_14rem] @min-[32rlh]:grid-cols-[minmax(0,1fr)_18rem]',
         )}
       >
         <div className="flex min-w-0 flex-col gap-3">
@@ -108,7 +109,7 @@ export function Drift() {
                   action={
                     <Button
                       variant="secondary"
-                      className="h-12 rounded-xl px-5"
+                      className="rounded-xl px-5"
                       onClick={() => choose(subject, { hidden: [] })}
                     >
                       Show them
@@ -122,7 +123,7 @@ export function Drift() {
                   action={
                     <Button
                       variant="secondary"
-                      className="h-12 rounded-xl px-5"
+                      className="rounded-xl px-5"
                       onClick={() => choose(subject, { frozen: true })}
                     >
                       Show them
@@ -165,7 +166,7 @@ function CoffeePicker({ subject: { coffee, coffees } }: { subject: DriftSubject 
           haptics.toggle();
           setPicking(true);
         }}
-        className="flex h-12 min-w-0 items-center gap-2 rounded-2xl border bg-card px-4 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
+        className="flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border bg-card px-4 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
       >
         {name}
         <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -203,7 +204,7 @@ function NothingToShow({ subject: { undatedBagId } }: { subject: DriftSubject })
       title="Add a roast date to see drift"
       action={
         <Button
-          className="h-12 rounded-xl px-5"
+          className="rounded-xl px-5"
           onClick={() => openCellarSheet({ kind: 'editBag', id: undatedBagId })}
         >
           Edit the bag

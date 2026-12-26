@@ -77,7 +77,7 @@ export function History() {
           icon={SearchX}
           title="No brews match"
           action={
-            <Button variant="secondary" className="h-12 rounded-xl px-5" onClick={clear}>
+            <Button variant="secondary" className="rounded-xl px-5" onClick={clear}>
               Clear filters
             </Button>
           }
@@ -114,7 +114,7 @@ function NoBrews({ canBrew }: { canBrew: boolean }) {
       title="No brews yet"
       action={
         canBrew && (
-          <Button className="h-12 rounded-xl px-5" onClick={startBrew}>
+          <Button className="rounded-xl px-5" onClick={startBrew}>
             Brew
           </Button>
         )

@@ -64,7 +64,7 @@ function LastBrewButton({
       }}
       className={cn(
         className,
-        '-my-2 -ml-2 min-h-12 justify-center rounded-xl py-2 pl-2 outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60',
+        '-my-2 -ml-2 min-h-11 justify-center rounded-xl py-2 pl-2 outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60',
       )}
     >
       <span id={described} className="contents">
@@ -91,14 +91,14 @@ export function BrewerRowItem({
   const { brewer } = row;
   const verb = brewVerb(brewer.archetype);
   return (
-    <li className="flex min-h-16 items-center gap-3 py-2 pr-3 pl-4">
+    <li className="flex min-h-14 items-center gap-3 py-2 pr-3 pl-4">
       <LastBrewButton id={row.last?.id} label={`Last ${coffee} with ${brewer.name}`}>
         <span className="wrap-anywhere line-clamp-2 font-medium leading-snug">{brewer.name}</span>
         <LastBrew row={row} />
       </LastBrewButton>
       <Button
         variant={main ? 'default' : 'secondary'}
-        className="h-12 min-w-20 rounded-xl text-base"
+        className="min-w-20 rounded-xl"
         aria-label={`${verb} ${coffee} with ${brewer.name}`}
         onClick={() => {
           haptics.toggle();

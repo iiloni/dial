@@ -24,7 +24,7 @@ export function DefaultMark({
       {words.is}
     </p>
   ) : (
-    <Button variant="secondary" className="h-12 rounded-xl" onClick={onMake}>
+    <Button variant="secondary" className="rounded-xl" onClick={onMake}>
       <Star aria-hidden />
       {words.make}
     </Button>
@@ -38,7 +38,7 @@ export function ArchivedCard({ kind, id }: { kind: GearKind; id: string }) {
       <p className="text-sm">
         Archived: new brews don't offer it. Its past brews stay as they are.
       </p>
-      <Button className="h-12 rounded-xl" onClick={() => archiveGear(kind, id, false)}>
+      <Button className="rounded-xl" onClick={() => archiveGear(kind, id, false)}>
         <ArchiveRestore aria-hidden />
         Bring it back
       </Button>

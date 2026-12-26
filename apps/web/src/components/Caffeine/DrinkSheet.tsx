@@ -140,7 +140,7 @@ function DrinkForm({
             <Button
               type="button"
               variant="secondary"
-              className="h-12 rounded-xl"
+              className="rounded-xl"
               onClick={() => {
                 haptics.toggle();
                 close();

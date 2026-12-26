@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useRef } from 'react';
+import { pageMeasure } from '@/lib/layout';
 import { useElementWidth } from '@/lib/media';
 import { cn } from '@/lib/utils';
 
@@ -14,8 +15,8 @@ export type Plot = { left: number; right: number; top: number; bottom: number };
 /** Before it is measured, and in tests, which measure nothing. */
 const USUAL_WIDTH = 320;
 
-/** The text of axes and marks, which grows with the system's font: size it in `rem`. */
-export const CHART_TEXT = 'fill-muted-foreground text-[0.6875rem] tabular-nums';
+/** The text of axes and marks, which grows with the system's font: give it room by `pageMeasure` (`lib/layout.ts`). */
+export const CHART_TEXT = 'fill-muted-foreground chart-label tabular-nums';
 
 export function ChartFrame({
   label,
@@ -88,13 +89,19 @@ export function YAxis({ ticks, plot }: { ticks: readonly AxisTick[]; plot: Plot 
   ));
 }
 
+/** How far under the plot its values are, clear of the lowest one at the left. */
+export const axisGap = (text: number) => text * 0.375;
+
 /** Values under the plot, each centered on its place. At an edge it reaches into the card's padding. */
 export function XAxis({ ticks, plot }: { ticks: readonly AxisTick[]; plot: Plot }) {
+  const { rem, zoom } = pageMeasure.use();
+  const text = rem * zoom;
+  const furthest = (label: string) => plot.right + 14 - (label.length * text * 0.6875 * 0.58) / 2;
   return ticks.map(({ at, label }) => (
     <text
       key={at}
-      x={at}
-      y={plot.bottom + 6}
+      x={Math.min(at, furthest(label))}
+      y={plot.bottom + axisGap(text)}
       dominantBaseline="hanging"
       textAnchor="middle"
       className={CHART_TEXT}

@@ -74,7 +74,7 @@ function Question() {
       <Dialog.Title className="wrap-break-word max-w-full text-balance text-center font-bold font-display text-3xl leading-tight tracking-[-0.02em] short:text-2xl">
         How do you want to use Dial?
       </Dialog.Title>
-      <div className="grid w-full max-w-md gap-3 @min-[34rem]:max-w-none @min-[34rem]:grid-cols-2">
+      <div className="grid w-full max-w-md gap-3 @min-[22.7rlh]:max-w-none @min-[22.7rlh]:grid-cols-2">
         {MODES.map(({ value, label, description }) => {
           const Icon = ICONS[value];
           return (
@@ -85,7 +85,7 @@ function Question() {
                 haptics.selection();
                 updateUserSettings({ mode: value });
               }}
-              className="flex min-w-0 items-start gap-4 rounded-3xl border bg-card p-5 text-left text-card-foreground outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 active:bg-foreground/[0.06] @max-[16rem]:flex-col @min-[34rem]:flex-col short:p-4"
+              className="flex min-w-0 items-start gap-4 rounded-3xl border bg-card p-5 text-left text-card-foreground outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 active:bg-foreground/[0.06] @max-[10.7rlh]:flex-col @min-[22.7rlh]:flex-col short:p-4"
             >
               <Icon className="mt-0.5 size-6 shrink-0 text-brand" aria-hidden />
               <span className="flex min-w-0 flex-col gap-1">

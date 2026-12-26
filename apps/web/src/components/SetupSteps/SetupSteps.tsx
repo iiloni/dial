@@ -54,7 +54,7 @@ export function SetupSteps({
       {steps.map((step) => (
         // At a large font Skip goes under its step, which would have no room left for its name.
         <div key={step} data-setup-step className="flex flex-wrap items-center justify-end">
-          <div className="min-w-0 flex-1 basis-56">
+          <div className="min-w-0 flex-1 basis-[9.3rlh]">
             <ListRow
               icon={STEPS[step].icon}
               // Wrapped, not cut: "Add you…" would be all three of them at a large font.

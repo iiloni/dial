@@ -50,7 +50,7 @@ export function SettingsRow({ icon: Icon, label, description, roomy, children }:
     // At a very large font the control goes under a label that would break in the middle of a word.
     <div className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-3">
       {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
-      <div className={cn('min-w-0 flex-1', roomy ? 'basis-28' : 'basis-24')}>
+      <div className={cn('min-w-0 flex-1', roomy ? 'basis-[4.7rlh]' : 'basis-[3.8rlh]')}>
         <p className="wrap-anywhere font-medium">{label}</p>
         {description && (
           <p className={cn('text-muted-foreground text-sm', !roomy && 'truncate')}>{description}</p>

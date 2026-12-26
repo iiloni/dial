@@ -25,7 +25,7 @@ export function BurrLog({ grinder }: { grinder: Grinder }) {
       <h3 id={id} className="px-1 font-display font-semibold text-base">
         Burr & Zero Log
       </h3>
-      <div className="grid gap-2 @md:grid-cols-2">
+      <div className="grid gap-2 @min-[18.7rlh]:grid-cols-2">
         <LogAction
           icon={Disc3}
           label="Swap burrs"

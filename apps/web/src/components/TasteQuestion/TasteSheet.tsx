@@ -2,6 +2,7 @@ import { needsAnswer, withValue } from '@dial/shared/engine/guided';
 import { type ReactNode, useEffect, useState } from 'react';
 import { BottomSheet } from '@/components/BottomSheet/BottomSheet';
 import { EachOpening } from '@/components/EachOpening/EachOpening';
+import { ButtonRow } from '@/components/FormParts/FormParts';
 import { Button } from '@/components/ui/button';
 import { answerAdvice, setTaste } from '@/lib/brewAdvice';
 import { hasJustLeft } from '@/lib/brewPage';
@@ -134,7 +135,11 @@ function Asked({ id, open }: { id: string; open: boolean }) {
       open={open}
       onOpenChange={(next) => !next && close()}
       title={title}
-      footer={<div className={cn('flex gap-2', isGuarded && 'pointer-events-none')}>{footer}</div>}
+      footer={
+        <ButtonRow className={cn('*:flex-auto', isGuarded && 'pointer-events-none')}>
+          {footer}
+        </ButtonRow>
+      }
     >
       <div className={cn(isGuarded && 'pointer-events-none')}>{content}</div>
     </BottomSheet>
@@ -151,11 +156,7 @@ function FooterButton({
   children: ReactNode;
 }) {
   return (
-    <Button
-      variant={variant}
-      className="h-14 min-w-0 flex-auto rounded-2xl px-4 text-base"
-      onClick={onPress}
-    >
+    <Button variant={variant} className="rounded-xl px-4" onClick={onPress}>
       {children}
     </Button>
   );

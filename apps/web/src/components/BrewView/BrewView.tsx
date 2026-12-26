@@ -102,14 +102,14 @@ function Actions({ brew: { id, archetype } }: { brew: BrewLog }) {
     openBrew(search);
   };
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-2">
-      <Button className="h-12 min-w-0 rounded-xl px-3" onClick={() => open({ from: id })}>
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(5.7rlh,100%),1fr))] gap-2">
+      <Button className="min-w-0 rounded-xl px-3" onClick={() => open({ from: id })}>
         <RotateCcw aria-hidden />
         {`${brewVerb(archetype)} again`}
       </Button>
       <Button
         variant="secondary"
-        className="h-12 min-w-0 rounded-xl px-3"
+        className="min-w-0 rounded-xl px-3"
         onClick={() => open({ edit: id })}
       >
         <Pencil aria-hidden />
@@ -199,7 +199,7 @@ function Details({ brew }: { brew: BrewLog }) {
       {bag && (
         <Button
           variant="secondary"
-          className="h-12 rounded-xl"
+          className="rounded-xl"
           onClick={() => {
             haptics.toggle();
             openDetail({ kind: 'bag', id: bagId });

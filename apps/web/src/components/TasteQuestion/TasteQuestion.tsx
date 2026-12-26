@@ -40,7 +40,7 @@ export function TasteQuestion({
                 onAnswer(taste);
               }}
               className={cn(
-                'flex min-h-16 min-w-0 items-center gap-2.5 rounded-2xl border px-3.5 py-2 text-left font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/60',
+                'flex min-h-14 min-w-0 items-center gap-2.5 rounded-2xl border px-3.5 py-2 text-left font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/60',
                 on
                   ? 'border-brand bg-brand/10'
                   : 'border-transparent bg-foreground/[0.06] active:bg-foreground/[0.12]',
