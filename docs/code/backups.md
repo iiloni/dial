@@ -15,6 +15,7 @@ Paths are in `apps/server/src/backups`. Start in `operations.ts`: `createBackup`
 | `service.ts` | One backup or restore at a time in the app, the daily schedule, and what the page is told |
 | `beforeUpdate.ts` | The backup before an update, called by `db/migrate.ts` |
 | `access.ts` | Download tickets |
+| `errors.ts` | What an admin is told, and which failures left the old rows certainly in place |
 | `cli.ts` | The commands, built to `dist/backups/cli.mjs`. `scripts/backup.sh` and `dev.sh backup` run it |
 
 The routes are in `routes/backups.ts`, and `app.ts` answers `503` while a restore runs.
@@ -23,6 +24,7 @@ The routes are in `routes/backups.ts`, and `app.ts` answers `503` while a restor
 
 `components/ServerBackups` on `routes/_app/settings/admin/backups.tsx`, with its requests in `lib/serverBackups.ts`. It asks the server and
 keeps nothing on the device. A backup and a restore run on the server after it has answered, so the page asks how they went.
+Opened during a restore, it has no session yet: `routes/_app/settings/admin.tsx` asks for one until the server answers.
 
 Sync has no code for a restore. A device whose shape was emptied is told to start over, and the outbox tries again after `503` and `401`
 ([sync.md](sync.md)).
@@ -30,7 +32,7 @@ Sync has no code for a restore. A device whose shape was emptied is told to star
 ## Testing
 
 - `operations.integration.test.ts` compares every row after a restore, on an empty server and on one with other data, and has every way that
-  one can fail. `./scripts/dev.sh exec pnpm --filter @dial/server exec vitest run src/backups`.
+  one can fail, one that is killed too. `./scripts/dev.sh exec pnpm --filter @dial/server exec vitest run src/backups`.
 - `e2e/restore.spec.ts` restores under four devices. It changes the whole server, so it is tagged `@alone`: CI runs it, and locally
   `E2E_ALONE=1 ./scripts/dev.sh e2e restore.spec.ts` does. `e2e/backups.spec.ts` covers the page.
 - `./scripts/dev.sh production-smoke` runs `scripts/production-restore.mjs`: the built image, `scripts/backup.sh`, and a phone that was away.

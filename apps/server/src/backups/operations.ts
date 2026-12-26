@@ -1,8 +1,8 @@
-import { access, constants, mkdir, rename, rm } from 'node:fs/promises';
+import { access, constants, mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BackupKind } from '@dial/shared';
 import { DATABASE, extractFile, type Manifest, verifyArchive, writeArchive } from './archive';
-import { BackupError } from './errors';
+import { BackupError, RolledBackError } from './errors';
 import {
   databaseInfo,
   dropLeftScratch,
@@ -15,8 +15,10 @@ import {
   type BackupConfig,
   clearStaleWork,
   clearUpdateFailure,
+  deleteBackup,
   freeBackupName,
   pruneBackups,
+  removeWorkDir,
   requireRoom,
   workDir,
 } from './store';
@@ -60,10 +62,11 @@ export async function createBackup(config: BackupConfig, options: CreateOptions)
     });
     const name = await freeBackupName(config.backupsDir, options.kind, createdAt);
     await rename(archive, join(config.backupsDir, name));
-    await clearUpdateFailure(config.backupsDir);
+    // A restore's own may not stay.
+    if (options.kind !== 'pre-restore') await clearUpdateFailure(config.backupsDir);
     return name;
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await removeWorkDir(work);
   }
 }
 
@@ -89,6 +92,7 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
   }
 
   let hasAccounts = false;
+  let migrated = false;
   let liveSize = 0;
   if (await hasDialData(config.databaseUrl)) {
     // A restore fills the tables that are there. Under a database a newer Dial has
@@ -103,17 +107,22 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
       );
     }
     hasAccounts = users > 0;
+    migrated = latestMigration === known;
     liveSize = size;
   }
 
-  // A copy of the database that a killed restore left would take the room this one needs.
+  // What a killed restore left, whole copies of the database, would take the room this one needs.
+  await clearStaleWork(config.backupsDir).catch((error: unknown) =>
+    console.error('Could not remove what an interrupted restore left', error),
+  );
   await dropLeftScratch(config.databaseUrl).catch((error: unknown) =>
     console.error('Could not remove what an interrupted restore left', error),
   );
   // The disk is often the database's too, and a Postgres without room stops. The backup's data is
   // there three times at most: in the scratch database, as text, and in the tables, whose old rows
-  // stay until the end. The safety backup comes on top.
-  const needed = manifest.files[DATABASE]!.size + 3 * manifest.database.size + liveSize;
+  // stay until the end. Postgres's log of it all, which it keeps for Electric until the end, and
+  // what Electric's slot sets aside take as much again. The safety backup comes on top.
+  const needed = manifest.files[DATABASE]!.size + 6 * manifest.database.size + liveSize;
   await requireRoom(
     config.backupsDir,
     needed,
@@ -128,15 +137,24 @@ export async function restoreBackup(config: BackupConfig, path: string): Promise
     await restoreDatabase(config.databaseUrl, dumpFile, {
       workDir: work,
       migrationsFolder: config.migrationsFolder,
+      migrated,
       // Only once the backup has proved good: one that fails must not push out the copies from
       // before the restores that worked.
       beforeReplace: async () => {
         if (hasAccounts) safetyBackup = await createBackup(config, { kind: 'pre-restore' });
       },
     });
+  } catch (error) {
+    // That copy is of what is still there, and would count against those from earlier restores.
+    // One of a database that was then migrated is the only one from before.
+    if (safetyBackup && migrated && error instanceof RolledBackError) {
+      await deleteBackup(config.backupsDir, safetyBackup).catch(() => {});
+    } else if (safetyBackup) await clearUpdateFailure(config.backupsDir);
+    throw error;
   } finally {
-    await rm(work, { recursive: true, force: true });
+    await removeWorkDir(work);
   }
+  if (safetyBackup) await clearUpdateFailure(config.backupsDir);
   // The data is in. An old copy that cannot be removed does not make that a failure.
   await pruneBackups(config.backupsDir, 'pre-restore', SAFETY_BACKUPS_KEPT).catch(
     (error: unknown) => console.error('Could not remove older backups', error),

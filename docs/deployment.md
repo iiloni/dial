@@ -125,7 +125,7 @@ for the limit on sign-in attempts. `.env.example` says how to find it. Name one 
    **Settings > Users**, unless `REGISTRATION=open`.
 2. **Turn on the daily backup** in **Settings > Backups**, and send backups to another disk ([backups.md](backups.md#where-they-are)).
    The folder must be writable by UID 1000 and belong to one server only.
-3. **Try a restore** before you rely on it: make a backup, change something, restore. It needs free space of about four times the database's
+3. **Try a restore** before you rely on it: make a backup, change something, restore. It needs free space of about seven times the database's
    size.
 4. **Phones:** on an iPhone, open the address in Safari and add it to the Home Screen. On Android, install the APK from the releases page, of
    the channel your server runs.

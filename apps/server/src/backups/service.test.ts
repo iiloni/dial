@@ -10,17 +10,30 @@ import {
   runDueBackup,
   runRestore,
   saveSchedule,
+  startBackupSchedule,
 } from './service';
-import { destinationStatus, listBackups, readSchedule, writeSchedule } from './store';
+import {
+  clearStaleWork,
+  destinationStatus,
+  listBackups,
+  readSchedule,
+  writeSchedule,
+} from './store';
 
 vi.mock('../db/client', () => ({ db: { $count: vi.fn(async () => 0) } }));
+vi.mock('./postgres', () => ({ dropLeftScratch: vi.fn(async () => {}) }));
 vi.mock('./operations', () => ({ createBackup: vi.fn(), restoreBackup: vi.fn() }));
 vi.mock('./store', async (actual) => ({
   ...(await actual<typeof import('./store')>()),
   listBackups: vi.fn(),
   destinationStatus: vi.fn(),
-  readSchedule: vi.fn(async () => ({ schedule: DEFAULT_BACKUP_SCHEDULE, lastRunDate: null })),
+  readSchedule: vi.fn(async () => ({
+    schedule: DEFAULT_BACKUP_SCHEDULE,
+    lastRunDate: null,
+    ran: false,
+  })),
   writeSchedule: vi.fn(async () => {}),
+  clearStaleWork: vi.fn(async () => {}),
 }));
 
 function deferred<T>() {
@@ -112,10 +125,12 @@ describe('the daily schedule', () => {
       before: Partial<typeof schedule>,
       lastRunDate: string | null,
       at: string,
+      ran = true,
     ) => {
       vi.mocked(readSchedule).mockResolvedValueOnce({
         schedule: { ...schedule, ...before },
         lastRunDate,
+        ran,
       });
       await saveSchedule(schedule, new Date(at));
       return vi.mocked(writeSchedule).mock.lastCall![1].lastRunDate;
@@ -127,12 +142,16 @@ describe('the daily schedule', () => {
     );
     // Moved to tonight after today's has run.
     expect(await saved({ time: '03:00' }, '2026-10-05', '2026-10-05T08:00:00Z')).toBe('2026-10-05');
+    // Turned on at 08:00 with a time that had passed, then moved to tonight: none has run today.
+    expect(await saved({ time: '03:00' }, '2026-10-05', '2026-10-05T08:01:00Z', false)).toBe(
+      '2026-10-04',
+    );
     // Another change leaves last night's, which was missed, due.
     expect(await saved({ keep: 3 }, '2026-10-03', '2026-10-05T08:00:00Z')).toBe('2026-10-03');
   });
 
   it('tries a day once, also when it cannot note that', async () => {
-    vi.mocked(readSchedule).mockResolvedValue({ schedule, lastRunDate: '2026-10-03' });
+    vi.mocked(readSchedule).mockResolvedValue({ schedule, lastRunDate: '2026-10-03', ran: true });
     vi.mocked(writeSchedule).mockRejectedValue(new Error('EROFS'));
     vi.mocked(createBackup).mockReset();
     vi.mocked(createBackup).mockRejectedValue(new BackupError('The server cannot write there.'));
@@ -143,4 +162,17 @@ describe('the daily schedule', () => {
     expect((await backupOverview()).lastBackup?.error).toBe('The server cannot write there.');
     await expect(runDueBackup(new Date('2026-10-05T23:30:00Z'))).rejects.toThrow(/cannot write/);
   });
+});
+
+it('keeps looking for what a killed operation left, which is too new when the server starts', () => {
+  vi.useFakeTimers();
+  try {
+    startBackupSchedule();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(vi.mocked(clearStaleWork).mock.calls.length).toBeGreaterThan(5);
+    expect(clearStaleWork).toHaveBeenLastCalledWith(expect.any(String), { twice: true });
+  } finally {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  }
 });
