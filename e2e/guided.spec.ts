@@ -3,7 +3,7 @@ import { openBar } from './barStock';
 import { DUO, DUO_BETWEEN } from './devices';
 import { expect, type Locator, type Page, test } from './fixtures';
 import { APP_LOAD_TIMEOUT, disconnect, expectAgreement, expectReachable, settled } from './helpers';
-import { testEverySize } from './sizes';
+import { resizeTo, testEverySize } from './sizes';
 
 // Guided as someone uses it. What the steps say after each kind of shot is in `guidedPlan.test.ts`.
 
@@ -80,8 +80,7 @@ test('three shots lead from sour to dialed in, the first offline and in a fold',
   // The value that is being moved comes along as the phone unfolds.
   await button(page, 'More next grind').click();
   for (const size of [DUO_BETWEEN, DUO.unfoldedSideways, DUO.foldedSideways, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(200);
+    await resizeTo(page, size);
   }
   await button(page, 'Apply to next shot').click();
   await expect(page.getByText('Next: 4.1')).toBeVisible();

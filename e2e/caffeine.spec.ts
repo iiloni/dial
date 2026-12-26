@@ -8,6 +8,7 @@ import {
   settled,
   signUp,
 } from './helpers';
+import { resizeTo } from './sizes';
 
 // The Caffeine tab with the taps someone makes. What it shows at which time is tested in
 // `Caffeine.test.tsx`, and what each write does to the rows in `brews-sync.spec.ts`.
@@ -96,8 +97,7 @@ test('a drink being filled in survives a fold', async ({ page }) => {
   await own.getByRole('button', { name: 'More servings' }).click();
   await own.getByLabel('Name').focus();
   for (const size of [DUO_BETWEEN, DUO.unfolded, DUO_BETWEEN, DUO.folded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(200);
+    await resizeTo(page, size);
     await expect(own.getByLabel('Name')).toHaveValue('Mate');
     await expect(own.getByLabel('Name')).toBeFocused();
     await expect(own.getByRole('spinbutton', { name: 'Servings' })).toHaveValue('2');
@@ -123,8 +123,7 @@ test('everything is in reach at every size, and stands beside the curve where it
   const today = page.getByRole('region', { name: 'Today' });
   for (const [name, size] of Object.entries(PAGE_SIZES))
     await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
+      await resizeTo(page, size);
       const sideways = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );

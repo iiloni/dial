@@ -2,6 +2,7 @@ import { DESKTOP, DUO, DUO_BETWEEN, FOLD } from './devices';
 import { expect, test } from './fixtures';
 import { PAGES, prepare } from './pages';
 import { lowContrast, watchFrames } from './paint';
+import { resizeTo } from './sizes';
 
 // Every page in light and dark, as painted: whether all of it can be read, and whether nothing
 // flashes as it opens and as the phone folds. The pages are in `pages.ts`.
@@ -27,9 +28,7 @@ test.describe('can be read, as painted', () => {
       const sizes = info.project.use.isMobile ? { phone: own } : SIZES;
       const problems: string[] = [];
       for (const [size, viewport] of Object.entries(sizes)) {
-        await page.setViewportSize(viewport);
-        // Longer than a fold takes to settle.
-        await page.waitForTimeout(250);
+        await resizeTo(page, viewport);
         for (const scheme of SCHEMES) {
           await page.emulateMedia({ colorScheme: scheme });
           await page.evaluate(() => window.scrollTo(0, 0));

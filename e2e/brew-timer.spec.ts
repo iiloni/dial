@@ -9,6 +9,7 @@ import {
   signOutAccount,
   switchAccount,
 } from './helpers';
+import { resizeTo } from './sizes';
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const digits = (page: Page) => page.getByRole('timer');
@@ -81,20 +82,17 @@ test('folding while it runs restarts nothing and loses no tap', async ({ page })
   await digits(page).evaluate((element) => element.setAttribute('data-same', ''));
 
   for (const size of [DUO_BETWEEN, DUO.unfoldedSideways, DUO_BETWEEN, DUO.folded, FOLD.unfolded]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(200);
+    await resizeTo(page, size);
   }
   await expect(page.locator('[data-same]')).toHaveCount(1);
   expect((await stored(page))[0]).toMatchObject({ id: before?.id, run: before?.run });
   await expect(press(page, 'Pause')).toBeVisible();
 
   // The finger is down as the phone folds, and lifts where the button no longer is.
-  await page.setViewportSize(DUO.unfoldedSideways);
-  await page.waitForTimeout(300);
+  await resizeTo(page, DUO.unfoldedSideways);
   await press(page, 'Pause').hover();
   await page.mouse.down();
-  await page.setViewportSize(DUO.folded);
-  await page.waitForTimeout(300);
+  await resizeTo(page, DUO.folded);
   await page.mouse.move(20, 400);
   await page.mouse.up();
   await expect(press(page, 'Resume')).toBeVisible();
@@ -107,8 +105,7 @@ test('the digits, the buttons and Save fit at every size', async ({ page }) => {
   await press(page, 'Start').click();
   for (const [name, size] of Object.entries(PAGE_SIZES))
     await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
+      await resizeTo(page, size);
       for (const target of [press(page, 'First drip'), press(page, 'Pause')]) {
         const box = await settled(target);
         expect(box.height).toBeGreaterThanOrEqual(64);
