@@ -198,8 +198,11 @@ const says = (page: Page, text: string, where: string) =>
     timeout: APP_LOAD_TIMEOUT,
   });
 
-/** Electric holds these open until something changes. */
-const isLive = (request: Request) => new URL(request.url()).searchParams.get('live') === 'true';
+/**
+ * Asks for what changes from now on, which never ends. Not by `live`: on the development server the app
+ * leaves that out and asks each second (`shapeFetch.ts`). The cursor comes once a shape has caught up.
+ */
+const isLive = (request: Request) => new URL(request.url()).searchParams.has('cursor');
 
 /**
  * Follows what a page asks for from now on. What it returns waits until all of it has been answered
