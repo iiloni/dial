@@ -30,7 +30,7 @@ export type Audited = {
   open?: [act: (page: Page) => Promise<unknown>, shows: string];
   /** Seen by whom: an account with bags, gear and brews, one without, one that is new, nobody, or an admin. */
   as?: 'guided' | 'empty' | 'new' | 'nobody' | 'admin';
-  /** Opening it changes what the account has, so it goes after the others that share it. */
+  /** Opening it changes what the account has, so it never comes before others that share the account. */
   changes?: true;
 };
 
