@@ -41,7 +41,8 @@ accounts and brews it has, and the size and SHA-256 of the dump. Any unzip tool 
 
 Each kind is counted by itself, so the daily schedule never removes one made by hand. A backup is not
 started without free space for it. A scheduled one that fails is shown on the page, and tried again the
-next day.
+next day. Turning the schedule on, or moving its time, starts it the next time that time comes, unless that
+day's has run already.
 
 ## Where they are
 

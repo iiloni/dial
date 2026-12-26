@@ -159,13 +159,19 @@ describe('the backups directory', () => {
     expect(await readSchedule(config.backupsDir)).toEqual({
       schedule: DEFAULT_BACKUP_SCHEDULE,
       lastRunDate: null,
+      ran: false,
     });
     const state = {
       schedule: { ...DEFAULT_BACKUP_SCHEDULE, enabled: true, time: '04:30', keep: 14 },
       lastRunDate: '2026-10-01',
+      ran: false,
     };
     await writeSchedule(config.backupsDir, state);
     expect(await readSchedule(config.backupsDir)).toEqual(state);
+    // An earlier release did not say. Its date is taken for a day that had its backup.
+    const { ran: _, ...before } = state;
+    await writeFile(join(config.backupsDir, 'schedule.json'), JSON.stringify(before));
+    expect(await readSchedule(config.backupsDir)).toEqual({ ...state, ran: true });
     expect(await listBackups(config)).toEqual([]);
   });
 });
