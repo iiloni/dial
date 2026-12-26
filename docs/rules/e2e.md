@@ -9,13 +9,15 @@ paths:
 - Run the affected specs or cases with `./scripts/dev.sh e2e <file> [--grep <pattern>]` and the
   host-scaled worker count. Reserve `--workers=1` for low-memory hosts or isolating a flaky test.
   When to run Firefox or the full suite is in `docs/ci.md`.
+- Long runs, above all repeats of a flaky test, go to GitHub: `node scripts/start-e2e.ts` (`docs/ci.md`, "Chosen E2E tests").
 - Import `test`, `expect` and Playwright types from `./fixtures` in E2E specs. Its browser
   fixture restarts app loads that Chromium drops with `net::ERR_NETWORK_CHANGED` when
   another stack changes the host's networks. The app retries its own data requests.
 - An E2E test that only uses `request` is tagged `@api` and runs once in the `api` project
   instead of once per layout. The `android` project is Chromium with a phone viewport.
 - A test that changes the whole server, such as restoring a backup, is tagged `@alone`. It runs only with
-  `E2E_ALONE=1`, which gives one worker. CI has a step for these tests on the last desktop shard, after its others. Leave the seeded admin as it was.
+  `E2E_ALONE=1`, which gives one worker. CI has a step for these tests on the last desktop shard, after its others,
+  and a chosen run on GitHub takes them only by themselves. Leave the seeded admin as it was.
 - Traces slow every E2E test, so only the rerun of a failed test records one
   (`playwright.config.ts`). A test that passes on its rerun is reported as flaky, which fails CI.
 - `shard` in `ci.yml` splits each browser project over runners. Add one when a project takes
