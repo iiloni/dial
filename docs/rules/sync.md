@@ -21,7 +21,8 @@ steps to add or change a collection, the known limits and how to test.
 - Read synced rows from their collection and change them only through `write()` (`apps/web/src/lib/collections.ts`), from an
   operation in `lib/<name>.ts`. The last write wins per field, and every request may arrive twice.
 - **An edit always changes a synced column and answers its real `txid`**, also when every value is what it was.
-  `{ txid: null }` is only for a create that adds nothing and a delete that finds nothing. Setting or clearing `deletedAt` is an
+  `{ txid: null }` is only for a create that adds nothing and a delete that finds nothing, with an `appliedTxid` if the server
+  has what was asked for (`alreadyMade` and `'gone'`, `apps/server/src/lib/writes.ts`). Setting or clearing `deletedAt` is an
   edit. Don't send a request that is meant to change nothing.
 - **Rows the server changes besides the request's own are made inside `predict`**, in every collection they are in. The server
   must change each of them in the same transaction, `updated_at` included, or the device waits for a `txid` that never streams.

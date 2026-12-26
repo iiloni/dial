@@ -47,12 +47,16 @@ the device sends it again. If that were answered with null, the device would kee
 after an offline restart, and could then save over the newer text. A `txid` that never streams is no better: the
 device waits for it, and can show an old value over a newer one.
 
+**A null comes with an `appliedTxid` when the server has what was asked for**, as when the first answer was lost. The device
+then keeps the change until it streams ([sync.md](sync.md#lost-answers)).
+
 | Case | Answer |
 | --- | --- |
 | A write that was applied | `{ txid }`, from inside the transaction |
 | An edit that sets what the row already has | Gives `updatedAt` a value that differs from the stored one, and answers `{ txid }` |
-| A create whose id exists in the bar, or that has nothing to [freeze or split off](#frozen-portion) | `{ txid: null }`, changing nothing |
-| A delete that finds nothing | `{ txid: null }` |
+| A create whose id exists in the bar | `{ txid: null, appliedTxid }`, changing nothing: the last transaction that wrote that row (its `xmin`) |
+| A create that has nothing to [freeze or split off](#frozen-portion), or whose id is another member's drink | `{ txid: null }`, changing nothing |
+| A delete that finds nothing | `{ txid: null, appliedTxid }`: a transaction later than the delete, its own |
 | An edit of a row that is gone | 404 |
 | A create naming a bag, coffee, brewer or grinder it cannot do without, and that is gone | 404 |
 | A delete of a row that is still in use | 409 |

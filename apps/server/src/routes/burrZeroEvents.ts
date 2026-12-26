@@ -4,7 +4,15 @@ import { and, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { burrZeroEvents, grinders } from '../db/schema';
 import { type BarEnv, requireBar } from '../lib/requireBar';
-import { answerRefusal, createStatus, idParam, notAfter, refuse, runWrite } from '../lib/writes';
+import {
+  alreadyMade,
+  answerRefusal,
+  createStatus,
+  idParam,
+  notAfter,
+  refuse,
+  runWrite,
+} from '../lib/writes';
 
 const eventIn = (barId: string, id: string) =>
   and(eq(burrZeroEvents.barId, barId), eq(burrZeroEvents.id, id));
@@ -29,7 +37,7 @@ export const burrZeroEventRoutes = new Hono<BarEnv>()
         .values({ ...values, occurredAt, barId })
         .onConflictDoNothing()
         .returning({ id: burrZeroEvents.id });
-      return added.length ? 'written' : 'nothing';
+      return added.length ? 'written' : alreadyMade(tx, burrZeroEvents, eventIn(barId, values.id));
     });
     return c.json(answer, createStatus(answer));
   })
@@ -65,7 +73,7 @@ export const burrZeroEventRoutes = new Hono<BarEnv>()
         .delete(burrZeroEvents)
         .where(eventIn(c.get('barId'), id))
         .returning({ id: burrZeroEvents.id });
-      return removed.length ? 'written' : 'nothing';
+      return removed.length ? 'written' : 'gone';
     });
     return c.json(answer);
   });

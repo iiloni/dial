@@ -56,6 +56,10 @@ export function onServerBack(listener: () => void) {
   return () => void backListeners.delete(listener);
 }
 
+/** What the check failed with, ahead of a request that was then not sent. */
+const unsent = new WeakSet<Error>();
+export const wasNeverSent = (error: unknown) => error instanceof Error && unsent.has(error);
+
 /** Whether a change may have been sent before the server was back, and so fail. */
 export const isWriteUnderWay = () => writesUnderWay > 0;
 
@@ -174,7 +178,10 @@ function headersOf(input: Parameters<typeof fetch>[0], init?: RequestInit) {
 }
 
 export const compatibleFetch: typeof fetch = async (input, init) => {
-  await ensureCompatible();
+  await ensureCompatible().catch((error: unknown) => {
+    if (error instanceof Error) unsent.add(error);
+    throw error;
+  });
   const headers = headersOf(input, init);
   headers.set(API_PROTOCOL_HEADER, String(API_PROTOCOL_VERSION));
   const method = init?.method ?? (input instanceof Request ? input.method : 'GET');

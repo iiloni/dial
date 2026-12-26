@@ -79,7 +79,8 @@ A restore that is killed halfway changes nothing either, but leaves copies of th
 files in `.tmp/`. Postgres can take a minute to notice the kill, and until then it keeps the tables locked and the
 scratch database counts as in use. So the server looks for one five times, a minute apart, after it starts and after
 each restore of its own, and never while it makes or restores a backup. A time that it cannot reach Postgres does not
-count. Each restore looks as well, before it begins. The files go once nothing has worked on them for five minutes, by a
+count. Each restore looks as well, before it begins. Another Dial server on the same Postgres looks too, and leaves alone
+a copy that any connection of a restore still works for. The files go once nothing has worked on them for five minutes, by a
 running server or the next restore.
 
 While it restores, it answers `503` to everything but its health and compatibility checks.
@@ -97,12 +98,14 @@ can reach the database host's files or programs is refused. Any other user, such
 database on a shared Postgres, loads the file with its own rights: one written to do harm could then destroy
 Dial's live database before anything is checked.
 
-Backups also work when `DATABASE_URL` goes through a pooler such as PgBouncer. As a superuser, a restore makes a
+Backups also work when `DATABASE_URL` goes through a pooler such as PgBouncer in session mode. As a superuser, a restore makes a
 role that the pooler usually does not know, and then stops before it changes anything: restore with a `DATABASE_URL` that
 goes to Postgres itself.
 
 A restore needs free space for a while, about seven times the size of the database: for copies of the data, and
-for what Postgres logs meanwhile. Another 64 MB always stay free. It does not start without that, and the message that
+for what Postgres logs meanwhile. Long notes that repeat themselves take less room in the database than written out as text,
+which a restore does once. So it counts that text first, and asks for more where it is larger than the database. Another
+64 MB always stay free. It does not start without that, and the message that
 refuses it names all that has to be free. The server cannot see the database's disk, so it looks for all of it where the
 backups are, also when that is another disk.
 
@@ -132,7 +135,8 @@ sign in. Use the old `BETTER_AUTH_SECRET` if you can, though nothing in a backup
 
 [deployment.md](deployment.md#updating) has how to update. Before a new version first touches the database,
 the server makes an `update` backup by itself. It
-does so when migrations are waiting, or when the release is not the one that ran last. A server that
+does so when migrations are waiting, or when the release is not the one that ran last. An image without a release, such as
+one built from a checkout, counts as another one than any release. A server that
 restarts over and over makes one, not one each time.
 
 **A failed one does not stop the server.** After three attempts it updates without, and Settings > Backups

@@ -2,7 +2,8 @@ import type { SyncConfig, SyncConfigRes } from '@tanstack/react-db';
 import { z } from 'zod';
 
 /** How far along Electric's log of a shape some rows are. The log is in the order of commits. */
-export type LogPosition = { handle: string; offset: string };
+export const logPositionSchema = z.object({ handle: z.string(), offset: z.string() });
+export type LogPosition = z.infer<typeof logPositionSchema>;
 
 export const RESUME_KEY = 'electric:resume';
 
@@ -54,6 +55,8 @@ class Stream {
   position: LogPosition | null = null;
   /** Settles when the device's rows are in the collection, since it last started. */
   hydrated: Promise<void>;
+  /** Whether they are. */
+  isHydrated = false;
   /** Has the collection start again, for when the device's rows cannot be read. */
   startOver = () => {};
   private readonly started: Promise<void>;
@@ -105,7 +108,13 @@ class Stream {
     const hydrated = Promise.resolve(metadata?.row.whenHydrated?.());
     this.setHydrated(hydrated);
     this.hydrated = hydrated;
-    hydrated.catch(() => {});
+    this.isHydrated = false;
+    hydrated.then(
+      () => {
+        if (this.hydrated === hydrated) this.isHydrated = true;
+      },
+      () => {},
+    );
     let advanced = false;
     return {
       ...params,

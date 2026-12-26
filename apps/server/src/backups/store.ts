@@ -336,7 +336,7 @@ async function writeState(backupsDir: string, file: string, state: unknown) {
 }
 
 const updateStateSchema = z.object({
-  /** The release that last started, or null when that was not a released image. */
+  /** The release that last started, or null when none is known to have (`releaseOf`). */
   version: z.string().nullable(),
   /** Backups begun before the update under way. One that ends, well or not, sets it back. */
   attempts: z.number().int().nonnegative(),

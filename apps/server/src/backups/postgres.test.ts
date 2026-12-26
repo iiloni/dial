@@ -43,3 +43,26 @@ it('asks nothing of a connection that a pooler in front of Postgres refuses', as
   expect((await started).filter((name) => !allowed.includes(name))).toEqual([]);
   server.close();
 });
+
+it('asks nothing by itself as it connects, whose error would stop the server', async () => {
+  const asked: string[] = [];
+  const server = createServer((socket) => {
+    socket.on('error', () => {});
+    socket.once('data', () => {
+      // Welcome, and ready for a query.
+      socket.write(Buffer.from('R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I', 'latin1'));
+      socket.once('data', (data) => {
+        asked.push(data.toString());
+        socket.resetAndDestroy();
+      });
+    });
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  await expect(hasDialData(`postgres://dial:dial@127.0.0.1:${port}/dial`)).rejects.toThrow(
+    /ECONNRESET/,
+  );
+  expect(asked).toEqual([expect.stringContaining('SET lock_timeout')]);
+  server.close();
+  // Ending such a connection takes five seconds.
+}, 15_000);

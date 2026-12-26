@@ -1,7 +1,7 @@
 import { type OfflineTransaction, TransactionSerializer } from '@tanstack/offline-transactions';
 import { createTransaction, type PendingMutation, type Transaction } from '@tanstack/react-db';
 import { z } from 'zod';
-import { isPast, type LogPosition, type ShapeLogs } from './shapeLog';
+import { isPast, type LogPosition, logPositionSchema, type ShapeLogs } from './shapeLog';
 
 /**
  * Writes the server has taken, but whose rows this device has not both streamed back and saved.
@@ -25,10 +25,16 @@ export type TakenMutation = {
    * the ones of a row that is there already.
    */
   mutation: PendingMutation;
-  /** The transaction the server made of it. */
+  /** The transaction the server made of it, or a later one that the server had it by. */
   txid: number;
   /** How far this device had read the collection's log without it: as it was sent, or since. */
   sentAt: LogPosition | null;
+  /**
+   * Set when nothing says which transaction brings it, as `txid` need not be in the collection's
+   * log. Then the next one that streams may be it, or be newer, so it shows only until that. A
+   * deletion shows for as long as its row is there, which says that it has yet to stream.
+   */
+  untilNext?: boolean;
 };
 
 /** Where taken writes are kept: beside the outbox, so that one leaves it as the other gets it. */
@@ -73,7 +79,8 @@ const keptSchema = z.object({
   sent: z.array(
     z.object({
       txid: z.number(),
-      sentAt: z.object({ handle: z.string(), offset: z.string() }).nullable(),
+      sentAt: logPositionSchema.nullable(),
+      untilNext: z.boolean().optional(),
     }),
   ),
 });
@@ -281,6 +288,8 @@ export class TakenWrites {
     let caughtUpAt: number | null = null;
     let streamed = false;
     let unfollow = () => {};
+    const isBeyond = (position: LogPosition | null) =>
+      Boolean(position && held.sentAt && isPast(position.offset, held.sentAt.offset));
     const arrived = new Promise<void>((resolve) => {
       const { utils } = held.mutation.collection as unknown as Streamed;
       const wait = () => {
@@ -300,7 +309,11 @@ export class TakenWrites {
       const look = () => {
         const { position } = stream;
         // In another log its place is not known, and this one's rows may already have it.
-        const elsewhere = position?.handle !== held.sentAt?.handle;
+        const { type, collection, key } = held.mutation;
+        const isToCome = type === 'delete' && streamedRow(collection, key) !== undefined;
+        const elsewhere =
+          position?.handle !== held.sentAt?.handle ||
+          (held.untilNext && !isToCome && isBeyond(position));
         if (elsewhere) this.end(held);
         const givenUp = caughtUpAt !== null && performance.now() - caughtUpAt >= GIVE_UP_MS;
         // It may be among what has just streamed, of which `arrived` hears within this task.
@@ -308,7 +321,7 @@ export class TakenWrites {
           if (elsewhere || givenUp) return resolve();
           if (streamed || held.over) return;
           // All that has streamed is older than it.
-          if (position && held.sentAt && isPast(position.offset, held.sentAt.offset)) {
+          if (isBeyond(position)) {
             held.sentAt = position;
             onAdvanced();
           }
@@ -435,7 +448,7 @@ export class TakenWrites {
       nextAttemptAt: 0,
       version: 1,
     };
-    const sent = mutations.map(({ txid, sentAt }) => ({ txid, sentAt }));
+    const sent = mutations.map(({ txid, sentAt, untilNext }) => ({ txid, sentAt, untilNext }));
     return JSON.stringify({ write: this.serializer.serialize(write), sent });
   }
 
