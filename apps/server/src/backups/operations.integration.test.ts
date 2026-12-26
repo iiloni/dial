@@ -47,6 +47,7 @@ vi.mock('node:fs/promises', async (actual) => {
 
 const available = Boolean(testPostgres) && spawnSync('pg_dump', ['--version']).status === 0;
 const connect = (url: string) => postgres(url, { max: 1, onnotice: () => {} });
+const MB = 1024 * 1024;
 
 /** Backs up and restores real databases with the real pg_dump, pg_restore and psql. */
 describe.skipIf(!available)('backing up and restoring a Dial server', { timeout: 120_000 }, () => {
@@ -437,6 +438,39 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await everything()).toEqual(original);
   });
 
+  it('asks for the room that notes which repeat themselves take once written out', async () => {
+    // As long as the app allows. Postgres compresses them, and the rows as text are not.
+    await sql`
+      INSERT INTO brew_logs
+      SELECT (jsonb_populate_record(brew, jsonb_build_object(
+        'id', gen_random_uuid(), 'notes', repeat('☕', 2000)))).*
+      FROM brew_logs AS brew, generate_series(1, 8000)
+      WHERE brew.id = (SELECT id FROM brew_logs LIMIT 1)`;
+    const written = 8000 * 6000;
+    const name = await createBackup(config, { kind: 'manual' });
+    const { size } = (await openArchive(pathOf(name))).manifest.database;
+    expect(written).toBeGreaterThan(1.5 * size);
+    await restoreBackup(config, pathOf(backup));
+    const free = (bytes: number) =>
+      vi.mocked(statfs).mockResolvedValue({ bavail: Math.floor(bytes), bsize: 1 } as never);
+    try {
+      // Enough for a backup of this size whose text is no longer than that.
+      free(64 * MB + 7.5 * size);
+      const refusal = String(await restoreBackup(config, pathOf(name)).catch((error) => error));
+      const needed = Number(/needs about (\d+) MB of free space/.exec(refusal)?.[1]) * MB;
+      expect(needed).toBeGreaterThan(5 * size + written);
+      expect(await everything()).toEqual(original);
+      expect(await scratch()).toEqual([]);
+      expect(await work()).toEqual([]);
+      free(needed + MB);
+      await restoreBackup(config, pathOf(name));
+    } finally {
+      vi.mocked(statfs).mockReset();
+    }
+    await restoreBackup(config, pathOf(backup));
+    expect(await everything()).toEqual(original);
+  });
+
   it('makes no safety backup for a backup whose tables do not match', async () => {
     const safetyBackups = await kinds('pre-restore');
     await sql`CREATE TABLE operators_own (a int)`;
@@ -686,6 +720,43 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await scratch()).toEqual([]);
   });
 
+  it('keeps the copy that it is loading when the connection beside it is cut', async () => {
+    await change();
+    const database = new URL(config.databaseUrl).pathname.slice(1);
+    // Takes its time again as the backup loads. Views are not among the tables that must match.
+    await sql`CREATE MATERIALIZED VIEW slow AS SELECT pg_sleep(2)::text AS slept`;
+    try {
+      const slow = await createBackup(config, { kind: 'manual' });
+      const restoring = restoreBackup(config, pathOf(slow)).then(() => 'restored', String);
+      const loading = async () =>
+        (
+          await admin`
+            SELECT datname AS name FROM pg_stat_activity
+            WHERE datname LIKE 'dial_restore_%' AND query LIKE '%REFRESH MATERIALIZED VIEW%'`
+        )[0]?.name as string | undefined;
+      await expect.poll(loading, { timeout: 30_000 }).toBeDefined();
+      const copy = (await loading())!;
+      const [set] = await admin`
+        SELECT array_to_string(setconfig, ' ') AS config FROM pg_db_role_setting
+        JOIN pg_database ON pg_database.oid = setdatabase WHERE datname = ${copy}`;
+      expect(
+        await admin`
+          SELECT pg_terminate_backend(pid, 5000) AS cut FROM pg_stat_activity
+          WHERE application_name = ${copy} AND datname = ${database}`,
+      ).toEqual([{ cut: true }]);
+      // As another server on the same Postgres does when it starts.
+      await dropLeftScratch(config.databaseUrl);
+      expect(await restoring).toBe('restored');
+      // Only a lost network shows how soon Postgres lets go of what loads it.
+      expect(set?.config).toMatch(/tcp_keepalives_idle=20.*tcp_user_timeout=50000/);
+    } finally {
+      await sql`DROP MATERIALIZED VIEW slow`;
+    }
+    expect(await scratch()).toEqual([]);
+    await restoreBackup(config, pathOf(backup));
+    expect(await everything()).toEqual(original);
+  });
+
   it('clears away the copy that a killed restore left, and not one in use', async () => {
     const [left, used] = ['a', 'b'].map((id) => `dial_restore_${id}${suffix.slice(1)}`);
     for (const name of [left, used]) {
@@ -779,6 +850,22 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
           VALUES (${latest!.hash}, ${latest!.created_at})`;
       }
     }
+
+    it('counts an image without a release as another one than those that have it', async () => {
+      await fresh();
+      const unreleased = { ...updating, appVersion: null };
+      await finishUpdate(unreleased);
+      expect(await backUpBeforeUpdate(unreleased, 9)).toBeNull();
+      expect(await backUpBeforeUpdate(updating, 9)).toMatch(/-update\.zip$/);
+      await finishUpdate(updating, new Date(Date.now() + 1000));
+      expect(await backUpBeforeUpdate(updating, 9)).toBeNull();
+      // It runs again in between, and the data changes.
+      await finishUpdate(unreleased, new Date(Date.now() + 2000));
+      expect(await backUpBeforeUpdate(updating, 9)).toMatch(/-update/);
+      await finishUpdate(updating, new Date(Date.now() + 3000));
+      expect(await backUpBeforeUpdate(unreleased, 9)).toMatch(/-update/);
+      expect(await updateBackups()).toHaveLength(3);
+    });
 
     it('counts a waiting migration as an update, whatever the release says', async () => {
       await fresh();

@@ -20,15 +20,18 @@ import {
 const FRESH_MS = 15 * 60 * 1000;
 const ATTEMPTS = 3;
 
+/** An image without a release, such as one built from a checkout, is another one than any that has it. */
+const releaseOf = (config: BackupConfig) => config.appVersion ?? 'unreleased';
+
 /** The update this start would make, or null when it makes none or there is nothing to lose. */
 async function pendingUpdate(config: BackupConfig) {
   if (!(await hasDialData(config.databaseUrl))) return null;
   const { latestMigration } = await databaseInfo(config.databaseUrl);
   const known = await latestKnownMigration(config.migrationsFolder);
   const { version } = await readUpdateState(config.backupsDir);
-  const isNewRelease = Boolean(config.appVersion && version && version !== config.appVersion);
+  const isNewRelease = version !== null && version !== releaseOf(config);
   if ((latestMigration ?? 0) >= known && !isNewRelease) return null;
-  return `${latestMigration ?? 0} to ${known}, ${version ?? 'no release'} to ${config.appVersion ?? 'no release'}`;
+  return `${latestMigration ?? 0} to ${known}, ${version ?? 'unknown'} to ${releaseOf(config)}`;
 }
 
 /** Without these notes the next start makes a backup too many, which is no reason not to start. */
@@ -115,7 +118,11 @@ export async function backUpBeforeUpdate(
  */
 export async function finishUpdate(config: BackupConfig, now = new Date()) {
   const state = await readUpdateState(config.backupsDir);
-  const version = config.appVersion ?? state.version;
-  const finished = { version, attempts: 0, made: null, finishedAt: now.toISOString() };
+  const finished = {
+    version: releaseOf(config),
+    attempts: 0,
+    made: null,
+    finishedAt: now.toISOString(),
+  };
   await writeUpdateState(config.backupsDir, { ...state, ...finished }).catch(() => {});
 }

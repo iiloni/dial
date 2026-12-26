@@ -44,6 +44,9 @@ async function connect(url: string, name = 'dial-backup') {
   const sql = postgres(target.href, {
     max: 1,
     max_lifetime: null,
+    // Nothing here reads arrays. The library asks for their types by itself as it connects, and a
+    // connection cut off just then would throw where nobody catches it, and stop the server.
+    fetch_types: false,
     onnotice: () => {},
     connection: { application_name: name },
   });
@@ -102,14 +105,20 @@ const WITHOUT_CREDENTIALS = CREDENTIAL_TABLES.map(
 const UNSAFE_ROLE =
   'The database user can make roles or reach the database host’s files or programs, which a backup could misuse. Restore with a superuser, or with a user that has none of those powers.';
 
-function run(command: string, args: string[], url: string) {
+function run(
+  command: string,
+  args: string[],
+  url: string,
+  { name, onOutput }: { name?: string; onOutput?: (chunk: Buffer) => void } = {},
+) {
   return new Promise<void>((resolve, reject) => {
     const child = spawn(command, args, {
-      env: connectionEnv(url),
-      stdio: ['ignore', 'ignore', 'pipe'],
+      env: { ...connectionEnv(url), ...(name ? { PGAPPNAME: name } : {}) },
+      stdio: ['ignore', onOutput ? 'pipe' : 'ignore', 'pipe'],
     });
+    if (onOutput) child.stdout?.on('data', onOutput);
     let stderr = '';
-    child.stderr.on('data', (chunk: Buffer) => {
+    child.stderr?.on('data', (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-2000);
     });
     child.on('error', (error: NodeJS.ErrnoException) =>
@@ -222,6 +231,20 @@ export async function dumpDatabase(url: string, file: string) {
   if ((await stat(file)).size === 0) throw new BackupError('pg_dump wrote an empty dump.');
 }
 
+/**
+ * The size of a dump's rows as text, which is counted and not written anywhere. The dump is
+ * compressed, and so is long text in the database: either can hold far more than its own size.
+ */
+export async function rowsAsText(url: string, file: string) {
+  let bytes = 0;
+  await run('pg_restore', ['--data-only', '--file', '-', file], url, {
+    onOutput: (chunk) => {
+      bytes += chunk.byteLength;
+    },
+  });
+  return bytes;
+}
+
 async function publicTables(sql: postgres.Sql) {
   const rows = await sql<{ name: string }[]>`
     SELECT format('%I.%I', schemaname, tablename) AS name
@@ -234,7 +257,8 @@ const SCRATCH = /^dial_restore_[0-9a-f]{12}$/;
 /**
  * Drops the scratch databases, and their roles, of restores that were killed before they could:
  * each is a whole copy of somebody's data. A restore under way holds a connection by the name of
- * its own, which other servers on the same Postgres are seen by too.
+ * its own, which other servers on the same Postgres are seen by too. All that work in the scratch
+ * database have that name as well, so that losing one does not make it look left behind.
  */
 export async function dropLeftScratch(url: string) {
   const sql = await connect(url);
@@ -331,6 +355,9 @@ export async function restoreDatabase(
       await live.unsafe(
         `CREATE DATABASE "${scratchName}"${sandboxed ? ` OWNER "${scratchName}"` : ''}`,
       );
+      // For pg_restore and pg_dump, which set none of these. One that is cut off says that the
+      // scratch database is in use, and must not say so for hours.
+      await live.unsafe(settings(LOST_CLIENT, `ALTER DATABASE "${scratchName}" SET`));
     } catch (error) {
       if (error instanceof BackupError) throw error;
       throw new BackupError(
@@ -353,9 +380,10 @@ export async function restoreDatabase(
         dumpFile,
       ],
       scratchUrl,
+      { name: scratchName },
     );
 
-    const scratch = await connect(scratchUrl);
+    const scratch = await connect(scratchUrl, scratchName);
     let restored: string[];
     try {
       await migrate(drizzle(scratch), { migrationsFolder });
@@ -378,6 +406,7 @@ export async function restoreDatabase(
         dataFile,
       ],
       scratchUrl,
+      { name: scratchName },
     );
 
     // It had nothing to do while the dump loaded, and may have been cut off meanwhile.

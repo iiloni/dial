@@ -235,6 +235,8 @@ try {
       ],
       { capture: true },
     );
+  // This image has none, so the first one with a release is new too.
+  assert.match(start('0.0.1'), /Backed up the database before the update/);
   assert.doesNotMatch(start('0.0.1'), /Backed up/);
   // As on a full disk, each attempt fails: here pg_dump is not found.
   const without = start('0.0.2', '-e', 'PATH=/usr/local/bin');
