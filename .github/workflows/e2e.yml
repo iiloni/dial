@@ -74,9 +74,9 @@ jobs:
           key: node-cache-${{ runner.os }}-x64-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
       - &install
         run: pnpm install --frozen-lockfile
-      # Tests tagged @alone get a run of their own. One chosen with others ends here.
+      # Tests tagged @alone get a run of their own. Ends here if a chosen test would be left out.
       - id: alone
-        run: node scripts/alone-e2e.ts
+        run: node scripts/check-e2e.ts
       - id: plan
         env:
           E2E_ALONE: ${{ steps.alone.outputs.alone }}

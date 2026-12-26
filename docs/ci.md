@@ -68,9 +68,12 @@ an hour at most, so agents run it in the background. Without repeats it starts a
   therefore also run beside each other.
 - **Tests tagged `@alone` get a run of their own**, one test at a time and on `desktop` only: choose
   `e2e/restore.spec.ts` by itself, or `@alone` as the name. Chosen together with others they are
-  refused before any stack starts ([`alone-e2e.ts`](../scripts/alone-e2e.ts)), never left out.
+  refused before any stack starts ([`check-e2e.ts`](../scripts/check-e2e.ts)), never left out.
 - [The script](../scripts/chosen-e2e.ts) divides either the repeats or the files over the
   machines, whichever is done sooner. It never starts a machine without work.
+- Some tests are written in a helper, such as those of `testEverySize` in `e2e/sizes.ts`, and the script
+  doesn't know which spec they belong to. A choice that would leave them out is refused before any
+  stack starts. Choose whole specs then, without a `name`, on one machine; repeats can be divided.
 - Tests tagged `@api` need no layout. They run once per repeat with any `layout`, also `both`.
 - The run fails before any stack starts on a bad input, a spec that doesn't exist or has no test
   to run, or a name that matches nothing. It fails afterwards when the layout skipped all

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { areAlone } from './alone-e2e.ts';
+import { areAlone, requireEveryTest } from './check-e2e.ts';
 
 const suite = (file: string, ...tags: string[][]) => ({
   file,
@@ -28,9 +28,24 @@ test('tests that need the server to themselves never run with others', () => {
   );
 });
 
+test('a plan that leaves a test out, or a machine idle, is refused', () => {
+  const suites = [
+    suite('a.spec.ts', []),
+    { ...suite('b.spec.ts'), suites: [suite('sizes.ts', [])] },
+  ];
+  const share = (number: number, repeat: number, ...specs: string[]) => ({ number, repeat, specs });
+  const both = ['a.spec.ts', 'b.spec.ts'];
+  requireEveryTest(suites, [share(1, 2, ...both), share(2, 1, ...both)], 3);
+  requireEveryTest(suites, [share(1, 3, 'a.spec.ts'), share(2, 3, 'b.spec.ts', 'sizes.ts')], 3);
+  const without = [share(1, 1, 'a.spec.ts', 'sizes.ts')];
+  assert.throws(() => requireEveryTest(suites, without, 1), /leaving out tests of b\.spec\.ts/);
+  const idle = [share(1, 1, ...both), share(2, 1, 'sizes.ts')];
+  assert.throws(() => requireEveryTest(suites, idle, 1), /nothing to run/);
+});
+
 /** Runs a step of the workflow's plan against the real specs, as GitHub does. */
 async function step(t: TestContext, script: string, env: Record<string, string>) {
-  const dir = mkdtempSync(join(tmpdir(), 'dial-alone-e2e-'));
+  const dir = mkdtempSync(join(tmpdir(), 'dial-check-e2e-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const output = join(dir, 'output');
   writeFileSync(output, '');
@@ -46,7 +61,7 @@ async function step(t: TestContext, script: string, env: Record<string, string>)
   });
 }
 
-const ask = 'scripts/alone-e2e.ts';
+const ask = 'scripts/check-e2e.ts';
 const plan = 'scripts/chosen-e2e.ts plan';
 const restore = 'e2e/restore.spec.ts';
 
@@ -71,6 +86,20 @@ test('the restore test is refused beside others', { timeout: 60_000 }, async (t)
     assert.equal(output, '');
     assert.match(stderr, /restore\.spec\.ts: after a restore/);
   }
+});
+
+test('tests written in a helper are never left out', { timeout: 60_000 }, async (t) => {
+  const gear = 'e2e/gear.spec.ts';
+  const [byName, idle, whole] = await Promise.all([
+    step(t, ask, { NAME: 'reach' }),
+    step(t, ask, { SPECS: gear, MACHINES: '2' }),
+    step(t, ask, { SPECS: gear, MACHINES: '2', REPEAT: '4' }),
+  ]);
+  assert.ok(byName.failed);
+  assert.match(byName.stderr, /leaving out tests of .*gear\.spec\.ts/);
+  assert.ok(idle.failed);
+  assert.match(idle.stderr, /nothing to run/);
+  assert.ok(!whole.failed, whole.stderr);
 });
 
 test('other tests are planned as usual', { timeout: 60_000 }, async (t) => {
