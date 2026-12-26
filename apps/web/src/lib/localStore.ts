@@ -828,9 +828,12 @@ async function openNativeDatabase(
  * Whether writes can be sent: the device has a connection, and the server and this app speak
  * one protocol. The Android app asks the system rather than the WebView's `navigator.onLine`.
  */
-export function createOnlineDetector(): OnlineDetector & {
+export function createOnlineDetector(
+  /** Whether the user is being signed out here, in this tab or another. */
+  isSigningOut = () => false,
+): OnlineDetector & {
   isConnected: () => boolean;
-  /** As `subscribe`, but not for a shape that is answered again. */
+  /** As `subscribe`, but not when it is only the server that is back. */
   onConnection: (listener: () => void) => () => void;
 } {
   const network = Capacitor.isNativePlatform()
@@ -846,12 +849,15 @@ export function createOnlineDetector(): OnlineDetector & {
     blocked = Boolean(next.incompatibility);
     if (signedIn || blocked !== wasBlocked) network.notifyOnline();
   });
-  let overShape = false;
-  // Without these the outbox waits for its next try, by then up to a minute away.
+  let onlyServer = false;
+  // Without these the outbox waits for its next try, by then up to 78 seconds away.
   const stopListening = onServerBack(() => {
-    overShape = true;
+    // What waits is about to be deleted, as the user was told. If that is cut short, it goes out at
+    // the outbox's own next try.
+    if (isSigningOut()) return;
+    onlyServer = true;
     network.notifyOnline();
-    overShape = false;
+    onlyServer = false;
   });
   return {
     isOnline: () => network.isOnline() && !blocked,
@@ -859,7 +865,7 @@ export function createOnlineDetector(): OnlineDetector & {
     subscribe: (listener) => network.subscribe(listener),
     onConnection: (listener) =>
       network.subscribe(() => {
-        if (!overShape) listener();
+        if (!onlyServer) listener();
       }),
     notifyOnline: () => network.notifyOnline(),
     dispose: () => {

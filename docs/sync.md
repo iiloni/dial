@@ -36,8 +36,7 @@ behind while the others were syncing again. Here a stream waits 10 seconds at mo
 A try brought forward comes no sooner than a second after the stream's last one. A 429, or an error with a
 `Retry-After`, is left to Electric's client, which waits at least as long as the server asks.
 
-`onServerBack` has the outbox send again each time any shape is answered after a failure. **It must not make
-shapes try again**: one that syncs would keep hurrying one that keeps failing.
+The outbox waits by itself: see [when the server is back](#when-the-server-is-back).
 
 ### Up
 
@@ -64,6 +63,30 @@ takes longer stays on screen all the same.
 Setting or clearing `deletedAt` is an edit. An edit that answers null after a lost answer would keep nothing on
 the device, and one whose `txid` never streams would hold up everything behind it. A device never sends a
 request that would change nothing by design: leave the change out instead.
+
+#### When the server is back
+
+After each failed try the outbox waits twice as long, up to 78 seconds. The connection returning or the app coming
+back ends that wait. So does the server, which can be away while the device keeps its connection (`onServerBack` in
+`lib/compatibility.ts`). It is back when:
+
+- it answers the compatibility check after it had not. In production the server can hold a shape request for 20
+  seconds, so waiting for a shape's answer could take that much longer
+- a shape that had itself failed gets through, as after a restore or while the database was away: the check is answered
+  all along then
+
+The outbox is woken once for each return, and adds no request to a server that is still away.
+
+- **A shape that synced all along does not wake it**, or a change that a proxy refuses would be sent over and over while
+  another shape keeps failing. Shapes can also fail now and then, so they wake it at most every 30 seconds (a
+  later return counts once that time is over), and not at all while a proxy refuses the change or answers it itself. The
+  check always does.
+- **It does not make shapes try again**, for the same reason. The check does that itself, once.
+- It does not say that the device is online: a change that gets through does, or a shape once nothing waits.
+- A change on its way as the server comes back may have been sent before that. If it fails, there is one more try at
+  once. A try whose own check found the server back has sent nothing yet, and gets no second one.
+- **While the account is signing out it wakes nothing**: what waits is about to be deleted, as the user was told. If the
+  sign-out is cut short, the changes are still there and go out at the outbox's own next try, or from the next page.
 
 ### Taken changes
 
@@ -277,6 +300,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - A queued change hides what other devices did to the other fields of its row until it is sent.
 - Two tabs that each make a user's first settings change show only their own until both have synced.
 - A second tab's changes are not ordered with those the first has queued.
+- A page in the background streams nothing, so it does not notice that the server is back. What waits in its outbox goes
+  out at the outbox's own next try, or when the page is shown.
 - Without IndexedDB nothing is kept for later: the page warns before it closes with changes it could not send.
 - Browsers give OPFS, Web Locks and service workers only to `https://` and `localhost`. On a stack's other
   addresses rows stay in memory, a lone tab takes about ten seconds to get the outbox, and the app does not open
@@ -292,6 +317,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   restarts offline, ended sessions and accounts. The stack has no service worker, so `disconnect` cuts off
   `/api` only. **A test there that sometimes fails is a possible fault in sync**, not a flake, until you know
   why.
+- `e2e/sync-return.spec.ts` covers a server that is away for so long that the outbox waits, and comes back without an
+  `online` event.
 - `e2e/shared-database.spec.ts` ends a tab halfway through a save and reads the database in another. It fails without the
   patch to the browser's SQLite. When that package changes, run it with `--repeat-each=20`, in Firefox too.
 - `./scripts/dev.sh production-smoke` runs `scripts/production-offline.mjs` against the production image:
