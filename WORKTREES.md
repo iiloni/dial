@@ -7,8 +7,8 @@ other's data. With `flock` installed, each worktree runs one `check`, `test`, `b
 `production-smoke` or `e2e` at a time, and those runs take turns for a host test slot.
 The slots are shared with the companion repos (Catch, Throw and Bounce): every repo's runs
 wait in one queue, in `$DEV_TURN_DIR` (by default `dev-turn-slots-<uid>` under
-`$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). A queue lock admits waiters in the order they arrived, so a run is
-never overtaken by one that started later, whichever repo it belongs to. A run waiting
+`$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). A queue lock admits waiters in the order they arrived, so a run in the
+queue is never overtaken by one that joined later, whichever repo it belongs to. A run waiting
 for a slot lists the occupied slots, and exiting releases them. Without `flock`, these
 commands run immediately in every checkout.
 
@@ -21,13 +21,15 @@ the value the same in every shell that shares the queue.
 
 Before it queues for a slot, a run also waits until enough memory is free: 4 GB for `test` and
 `e2e`, 6 GB for the others, and more while swap is almost full or other runs have just started. It
-says what it waits for and gives up after 30 minutes. `DEV_RUN_MEMORY_MB` overrides the amount, and
+says what it waits for and gives up after 30 minutes. It holds no place in the queue meanwhile, and
+gives its place up if memory has run short by its turn, so other runs can pass it. `DEV_RUN_MEMORY_MB` overrides the amount, and
 0 turns the wait off.
 
 [`scripts/memory-limit.sh`](scripts/memory-limit.sh) holds the memory limits: one for each of the
 stack's containers, where `check`, `test` and `build` run, and one each for the browsers of `e2e`
-and for Capacitor and Gradle in `android`. A run that reaches its limit is ended and says so. A
-stack that was already up gets its limits at the next `up`. On GitHub nothing waits for memory and
+and for Capacitor and Gradle in `android`. A run that reaches its limit is ended and says so,
+except when the limit ended a Gradle daemon left by an earlier build: then only Gradle reports that
+its daemon is gone. A stack that was already up gets its limits at the next `up`. On GitHub nothing waits for memory and
 nothing is limited.
 
 Only the app is published to the host, on one port per worktree, from 12080 to 16000. Bounce
