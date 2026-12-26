@@ -102,10 +102,10 @@ or the container's `pnpm check` directly bypasses it.
 Each run recreates the app container and waits for it to be healthy, clearing Vite's HMR
 module timestamps so test imports share the app's state. The database and Electric stay running.
 
-CI splits the two browser projects over several runners, each with its own stack and one worker. The
+CI splits the two browser projects over several runners, each with its own stack and three workers. The
 `api` project (tests that only call the server) runs on the first `android` runner; that
 project is Chromium with a phone viewport. To reproduce a failure, run the same part, which the
-job's name gives: `./scripts/dev.sh e2e --project=desktop --shard=4/5 --workers=1`.
+job's name gives: `./scripts/dev.sh e2e --project=desktop --shard=4/5 --workers=3`.
 Tests tagged `@alone` have a step of their own: `E2E_ALONE=1 ./scripts/dev.sh e2e --grep @alone`.
 
 ## Shared settings

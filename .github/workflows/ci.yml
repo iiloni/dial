@@ -218,8 +218,9 @@ jobs:
         run: ./scripts/dev.sh exec pnpm --filter @dial/server test .integration.test.ts
       - if: env.PROJECT == 'android' && matrix.shard == 1 && (needs.reuse.outputs.scope != 'web' || needs.reuse.outputs.specs != '')
         run: ./scripts/dev.sh e2e --project=api --workers=1
+      # Three at once: most of a test's time goes to waiting, which leaves the runner's cores idle.
       - if: env.PROJECT != 'selected'
-        run: ./scripts/dev.sh e2e --project=$PROJECT --shard=${{ matrix.shard }}/${{ strategy.job-total }} --workers=1
+        run: ./scripts/dev.sh e2e --project=$PROJECT --shard=${{ matrix.shard }}/${{ strategy.job-total }} --workers=3
       # One stack, all applicable projects (including API), no empty shards. It runs one test at a
       # time, so the @alone tests can be among them.
       - if: env.PROJECT == 'selected'
