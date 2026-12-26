@@ -4,8 +4,17 @@ import { z } from 'zod';
  * What a write endpoint returns: the Postgres transaction id, so the client can wait for
  * Electric to stream the write back. Null when the write was already applied (a replay of a
  * create or delete that reached the server before), so there is nothing new to wait for.
+ *
+ * `appliedTxid` comes with a null when the server has what was asked for, as when the answer to an
+ * earlier try was lost. Whatever is written after that transaction is newer than the change. For a
+ * create it is the last one that wrote the new row, whose stream it reaches; the rows the create
+ * changed besides may not have it. For a delete it is the answer's own, which streams nothing.
+ * Servers and devices from before it do without.
  */
-export const txidResponseSchema = z.object({ txid: z.number().int().nullable() });
+export const txidResponseSchema = z.object({
+  txid: z.number().int().nullable(),
+  appliedTxid: z.number().int().optional(),
+});
 
 export type TxidResponse = z.infer<typeof txidResponseSchema>;
 

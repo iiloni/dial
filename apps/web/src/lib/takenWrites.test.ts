@@ -391,6 +391,56 @@ describe('a page that opens after a write was taken', () => {
   });
 });
 
+describe('a change that nothing says the transaction of', () => {
+  /** A device whose app closed after it kept "mine" so, with its rows at `10_0`. */
+  async function closed() {
+    const kept = device();
+    kept.saved.position = at('10_0');
+    const page = kept.open();
+    const change = { mutation: page.mutation('mine'), txid: 7, sentAt: at('10_0') };
+    expect(await page.writes.take('w', [{ ...change, untilNext: true }])).toBe(true);
+    page.writes.show('w');
+    expect(page.text()).toBe('mine');
+    return kept;
+  }
+
+  it('shows until the next that streams, whichever it is', async () => {
+    const kept = await closed();
+    const page = kept.open();
+    await page.writes.restore();
+    expect(page.text()).toBe('mine');
+    // The stream catches up without anything new.
+    page.stream(at('10_0'), { id: 'a', text: 'old' });
+    await settle();
+    expect(page.text()).toBe('mine');
+    page.stream(at('11_0'), { id: 'a', text: 'theirs' }, 6);
+    // Before anything is painted.
+    await Promise.resolve();
+    expect(page.text()).toBe('theirs');
+    await settle();
+    expect(kept.taken.size).toBe(0);
+  });
+
+  it('is not shown over rows saved further along', async () => {
+    const kept = await closed();
+    Object.assign(kept.saved, { row: { id: 'a', text: 'theirs' }, position: at('11_0') });
+    expect(await textOffline(kept)).toBe('theirs');
+  });
+
+  it('is kept until what streamed is saved', async () => {
+    const kept = await closed();
+    kept.failSaves();
+    const page = kept.open();
+    await page.writes.restore();
+    page.stream(at('11_0'), { id: 'a', text: 'theirs' }, 6);
+    await settle();
+    expect(page.text()).toBe('theirs');
+    expect(kept.taken.size).toBe(1);
+    // The rows from before it are all that the next page has.
+    expect(await textOffline(kept)).toBe('mine');
+  });
+});
+
 it('is still newer than what was saved while it was on its way', async () => {
   const kept = device();
   kept.saved.position = at('10_0');

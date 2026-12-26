@@ -30,7 +30,10 @@ finds nothing. Bounce also allows it for an unchanged edit. Dial does not: if th
 after an offline restart, and could then save over the newer text ([data model](../data-model.md#answers)). The rows a write changes besides its own are part of this: they are touched
 even when their values come out the same, because the device waits for the transaction in each collection it changed.
 
-**Creates and deletes are safe to replay.** Ids come from the device, and a caffeine entry made for a brew has the brew's id.
+**Creates and deletes are safe to replay.** Ids come from the device, and a caffeine entry made for a brew has the brew's id. The answer to a
+repeat names a transaction by which the server had the change (`appliedTxid`), so that the device keeps it until it streams ([sync](../sync.md#lost-answers)).
+The field is optional and older apps ignore it, so the protocol stays 1. Touching the row again and answering a new `txid`, as for an edit, was the alternative:
+a late repeat would then write to rows that others have changed since, and what the device predicted could cover those.
 
 **Every data request carries `X-Dial-Protocol`**, starting at 1. The server states the range it supports at `GET /api/compatibility` and answers 426
 outside it. An incompatible client waits, with its queue and its rows intact, until one side is updated. Health, compatibility, version and sign-in requests are

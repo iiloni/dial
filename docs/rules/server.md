@@ -16,7 +16,9 @@ paths:
   migrations are numbered; see `WORKTREES.md`).
 - Every synced table uses `syncedUpdatedAt` for its `updatedAt`, and every write answers `currentTxid` from its own
   transaction. Test an edit with `expectEditTouchesRow` (`src/testing/server.ts`). Which answers may be null is in
-  `docs/data-model.md`.
+  `docs/data-model.md`. A repeated create names the row's `xmin`, so nest no `tx.transaction` around a write to a synced
+  table: a savepoint has a number that never streams. A create looks for its row before anything the first try may have
+  changed. New create and delete routes go into `routes/replays.integration.test.ts`.
 - Integration tests that need Postgres read `DIAL_TEST_POSTGRES`, which is set only inside a stack.
   Name these files `*.integration.test.ts`: CI runs just those in Docker, on the first Android shard.
   The local `./scripts/dev.sh check` runs all tests against the stack.

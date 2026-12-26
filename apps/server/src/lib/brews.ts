@@ -18,7 +18,7 @@ import {
 } from '../db/schema';
 import { lockBar } from './bars';
 import { type LockedBag, lockBag, saveBag } from './cellar';
-import { refuse } from './writes';
+import { alreadyMade, refuse, type WriteResult } from './writes';
 
 /**
  * Brews. What a write makes of the brew, its bag, its portion and its caffeine entry is worked out
@@ -29,7 +29,7 @@ import { refuse } from './writes';
  * weights the cellar's own writes move too.
  */
 
-type Write = Promise<'written' | 'nothing'>;
+type Write = Promise<WriteResult>;
 type Plan = ReturnType<typeof planBrew> | ReturnType<typeof planBrewEdit>;
 
 const brewIn = (barId: string, id: string) => and(eq(brewLogs.barId, barId), eq(brewLogs.id, id));
@@ -122,7 +122,7 @@ export async function addBrew(
     id !== null &&
     (await tx.select({ id: brewLogs.id }).from(brewLogs).where(brewIn(barId, id))).length > 0;
   // Sent again: it has its weight. Asked before its bag, which it can have left since.
-  if (await isLogged(values.id)) return 'nothing';
+  if (await isLogged(values.id)) return alreadyMade(tx, brewLogs, brewIn(barId, values.id));
   const { bagId, brewerId, grinderId, freezeIntervalId } = values;
   const rows = await rowsOf(tx, barId, { bagIds: [bagId], brewerId, grinderId });
   await checkPortion(tx, barId, freezeIntervalId, rows.cellar(bagId));

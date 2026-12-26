@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   taken: new Map<string, string>(),
   /** The device's saved rows by collection, or null where it has no database. */
   rows: null as Record<string, { id: string }[]> | null,
+  /** How far along the log they are. */
+  at: '10_0',
   asked: vi.fn(),
   storing: Promise.resolve(),
   reading: Promise.resolve(),
@@ -80,7 +82,7 @@ vi.mock('./localStore', async (importOriginal) => {
     openLocalDatabase: async () => {
       const { rows } = mocks;
       if (!rows) return null;
-      const position = { handle: 'log', offset: '10_0' };
+      const position = { handle: 'log', offset: mocks.at };
       return {
         persistence: {
           adapter: {
@@ -338,6 +340,7 @@ beforeEach(async () => {
   mocks.stored.clear();
   mocks.taken.clear();
   mocks.rows = null;
+  mocks.at = '10_0';
   mocks.asked.mockReset();
   mocks.storing = Promise.resolve();
   mocks.reading = Promise.resolve();
@@ -2077,6 +2080,310 @@ describe('rows a write only predicts', () => {
     // Nor does it hold up what streams.
     await stream('jars', [{ id: beans, name: 'Roast' }], { txid: 9 });
     await vi.waitFor(() => expect(made.jars.get(beans)?.name).toBe('Roast'));
+  });
+});
+
+describe('a change whose answer was lost, once the server says that it has it', () => {
+  const kitchen = sampleShelf('1', 'Kitchen');
+  const attic = sampleShelf('3', 'Attic');
+  const lost = () => new TypeError('Failed to fetch');
+  const saved = () => ({ shelves: [kitchen], jars: [jar] });
+  type Rows = Record<string, ({ id: string } & Record<string, unknown>)[]>;
+  const open = async (rows: Rows = saved()) => {
+    mocks.rows = rows;
+    await load();
+  };
+  const setGrams = (grams: number) =>
+    made.jars.update(beans, (draft) => {
+      draft.grams = grams;
+    });
+  /** Makes a shelf, which on the server takes from the jar. */
+  const addAttic = () =>
+    collections.write((predict) => {
+      made.shelves.insert(attic);
+      predict(() => setGrams(100));
+    });
+  const shown = () => ({ shelves: names(), grams: made.jars.get(beans)?.grams });
+  const all = { shelves: ['Kitchen', 'Attic'], grams: 100 };
+  const had = (appliedTxid: number): TxidResponse => ({ txid: null, appliedTxid });
+  const retry = async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+  };
+  /** Makes the change, whose first answer is lost and whose second is this. */
+  async function sendTwice(answer: TxidResponse, change: () => unknown = () => ignore(addAttic())) {
+    mocks.send.mockReset().mockRejectedValueOnce(lost()).mockResolvedValue(answer);
+    change();
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(1));
+  }
+
+  it('stays, with what it predicts, until each has streamed', async () => {
+    await open();
+    await sendTwice(had(7));
+    await retry();
+    expect(shown()).toEqual(all);
+    expect(mocks.taken.size).toBe(1);
+    // A page that opens offline.
+    await open();
+    expect(shown()).toEqual(all);
+    await stream('jars', [{ id: beans, grams: 90 }], { txid: 7 });
+    await vi.waitFor(() => expect(shown()).toEqual({ ...all, grams: 90 }));
+    await stream('shelves', [{ ...attic, name: 'Loft' }], { txid: 7, operation: 'insert' });
+    await vi.waitFor(() => expect(shown()).toEqual({ shelves: ['Kitchen', 'Loft'], grams: 90 }));
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
+    expect(sent()).toEqual(['create Attic', 'create Attic']);
+  });
+
+  it('is kept by a later page that sends it again', async () => {
+    await open();
+    await sendTwice(had(7));
+    await open();
+    await retry();
+    expect(shown()).toEqual(all);
+    await open();
+    expect(shown()).toEqual(all);
+  });
+
+  it('does not hold up the next change', async () => {
+    await open();
+    await sendTwice(had(7));
+    ignore(create('4', 'Cellar'));
+    await retry();
+    expect(sent()).toEqual(['create Attic', 'create Attic', 'create Cellar']);
+  });
+
+  it('never covers what streamed before it was sent again', async () => {
+    await open();
+    await sendTwice(had(7));
+    await stream('shelves', [attic], { txid: 7, operation: 'insert' });
+    await stream('jars', [{ id: beans, grams: 100 }], { txid: 7 });
+    await stream('shelves', [{ id: attic.id, name: 'Loft' }], { txid: 8 });
+    await stream('jars', [{ id: beans, grams: 20 }], { txid: 9 });
+    await retry();
+    const newer = { shelves: ['Kitchen', 'Loft'], grams: 20 };
+    await vi.waitFor(() => expect(shown()).toEqual(newer));
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
+  });
+
+  it('nor what the device had saved before a later page sent it again', async () => {
+    await open();
+    await sendTwice(had(7));
+    // Its rows had streamed to another page, and a newer weight.
+    const newer = { shelves: [kitchen, { ...attic, name: 'Loft' }], jars: [{ ...jar, grams: 20 }] };
+    mocks.at = '19_0';
+    await open(newer);
+    await retry();
+    await vi.waitFor(() => expect(shown()).toEqual({ shelves: ['Kitchen', 'Loft'], grams: 20 }));
+    // Another device deletes the row. Nothing brings it back.
+    await stream('shelves', [{ id: attic.id }], { txid: 12, operation: 'delete' });
+    await vi.waitFor(() => expect(names()).toEqual(['Kitchen']));
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
+  });
+
+  it('is there still when other changes streamed in between, though not what it predicts', async () => {
+    await open();
+    await sendTwice(had(7));
+    await stream('shelves', [{ id: kitchen.id, name: 'Pantry' }], { txid: 5 });
+    await stream('jars', [{ id: beans, grams: 200 }], { txid: 5 });
+    await retry();
+    await vi.waitFor(() => expect(shown()).toEqual({ shelves: ['Pantry', 'Attic'], grams: 200 }));
+    await stream('jars', [{ id: beans, grams: 50 }], { txid: 7 });
+    await stream('shelves', [attic], { txid: 7, operation: 'insert' });
+    await vi.waitFor(() => expect(shown()).toEqual({ shelves: ['Pantry', 'Attic'], grams: 50 }));
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
+  });
+
+  it('makes way for each row when another device changed the new one before that', async () => {
+    await open();
+    // The last to write the shelf left the jar alone, so nothing of it streams there.
+    await sendTwice(had(9));
+    await retry();
+    expect(shown()).toEqual(all);
+    await stream('jars', [{ id: beans, grams: 100 }], { txid: 7 });
+    await stream('jars', [{ id: beans, grams: 20 }], { txid: 8 });
+    await vi.waitFor(() => expect(shown()).toEqual({ ...all, grams: 20 }));
+    await stream('shelves', [attic], { txid: 7, operation: 'insert' });
+    await stream('shelves', [{ id: attic.id, name: 'Loft' }], { txid: 9 });
+    await vi.waitFor(() => expect(shown()).toEqual({ shelves: ['Kitchen', 'Loft'], grams: 20 }));
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
+  });
+
+  it('is under a change queued behind it', async () => {
+    await open();
+    await sendTwice(had(7));
+    ignore(
+      collections.write((predict) => {
+        made.shelves.update(attic.id, (draft) => {
+          draft.label = 'ash';
+        });
+        predict(() => setGrams(60));
+      }),
+    );
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+    mocks.send.mockReset().mockResolvedValueOnce(had(7)).mockResolvedValue({ txid: 8 });
+    await retry();
+    await open();
+    expect(shown()).toEqual({ ...all, grams: 60 });
+    expect(made.shelves.get(attic.id)?.label).toBe('ash');
+    // What streams of the first is not shown over the second.
+    await stream('jars', [{ id: beans, grams: 100 }], { txid: 7 });
+    expect(shown().grams).toBe(60);
+    await stream('jars', [{ id: beans, grams: 55 }], { txid: 8 });
+    await vi.waitFor(() => expect(shown().grams).toBe(55));
+  });
+
+  it('stays deleted, with what that predicts, until something newer streams', async () => {
+    await open();
+    await sendTwice(had(9), () =>
+      ignore(
+        collections.write((predict) => {
+          made.shelves.delete(kitchen.id);
+          predict(() => made.jars.delete(beans));
+        }),
+      ),
+    );
+    await retry();
+    expect(shown()).toEqual({ shelves: [], grams: undefined });
+    await open();
+    expect(shown()).toEqual({ shelves: [], grams: undefined });
+    await stream('shelves', [{ id: kitchen.id }], { txid: 7, operation: 'delete' });
+    await stream('jars', [{ id: beans }], { txid: 7, operation: 'delete' });
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
+    expect(shown()).toEqual({ shelves: [], grams: undefined });
+  });
+
+  /** Deletes a shelf, which on the server empties the jar. */
+  const deleteKitchen = () =>
+    ignore(
+      collections.write((predict) => {
+        made.shelves.delete(kitchen.id);
+        predict(() => setGrams(0));
+      }),
+    );
+
+  it('stays deleted while other changes stream first', async () => {
+    await open();
+    await sendTwice(had(9), deleteKitchen);
+    await retry();
+    await stream('shelves', [{ ...attic, name: 'Loft' }], { txid: 5, operation: 'insert' });
+    await vi.waitFor(() => expect(names()).toEqual(['Loft']));
+    await stream('shelves', [{ id: kitchen.id }], { txid: 7, operation: 'delete' });
+    await stream('jars', [{ id: beans, grams: 0 }], { txid: 7 });
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
+    expect(shown()).toEqual({ shelves: ['Loft'], grams: 0 });
+  });
+
+  it('covers nothing newer when another device had deleted it before the first try', async () => {
+    await open();
+    // It waits behind another change meanwhile.
+    let answer = (_: TxidResponse) => {};
+    mocks.send.mockReset().mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    mocks.send.mockResolvedValue(had(12));
+    ignore(create('4', 'Cellar'));
+    deleteKitchen();
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+    await stream('jars', [{ id: beans, grams: 0 }], { txid: 5 });
+    await stream('jars', [{ id: beans, grams: 20 }], { txid: 6 });
+    answer(done);
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+    await vi.waitFor(() => expect(shown().grams).toBe(20));
+  });
+
+  describe('when it is an edit, which the server makes once more', () => {
+    const rename = () =>
+      ignore(
+        collections.write((predict) => {
+          made.shelves.update(kitchen.id, (draft) => {
+            draft.name = 'Pantry';
+          });
+          predict(() => setGrams(100));
+        }),
+      );
+
+    it('stays, with what it predicts, on a page that opens offline', async () => {
+      await open();
+      await sendTwice({ txid: 9 }, rename);
+      await retry();
+      await open();
+      expect(shown()).toEqual({ shelves: ['Pantry'], grams: 100 });
+    });
+
+    it.each([
+      ['never arrived', () => new errors.ApiError(429, '{"error":"x"}', true)],
+      ['waited for an update', () => new compatibility.CompatibilityError('client-too-old')],
+    ])('shows all of it when the first try %s, whatever streamed since', async (_, error) => {
+      await open();
+      mocks.send.mockReset().mockRejectedValueOnce(error()).mockResolvedValue({ txid: 9 });
+      rename();
+      await vi.waitFor(() => expect(sent()).toHaveLength(1));
+      await stream('shelves', [{ id: kitchen.id, label: 'ash' }], { txid: 5 });
+      await stream('jars', [{ id: beans, grams: 240 }], { txid: 5 });
+      await retry();
+      mocks.at = '15_0';
+      await open({ shelves: [kitchen], jars: [{ ...jar, grams: 240 }] });
+      expect(shown()).toEqual({ shelves: ['Pantry'], grams: 100 });
+    });
+
+    it('wins over a newer edit, but what it predicts does not', async () => {
+      await open();
+      await sendTwice({ txid: 9 }, rename);
+      await stream('shelves', [{ id: kitchen.id, name: 'Loft' }], { txid: 8 });
+      await stream('jars', [{ id: beans, grams: 100 }], { txid: 7 });
+      await stream('jars', [{ id: beans, grams: 20 }], { txid: 8 });
+      await retry();
+      // The rows that streamed are saved, and those of the second try have not come.
+      mocks.at = '18_0';
+      await open({ shelves: [{ ...kitchen, name: 'Loft' }], jars: [{ ...jar, grams: 20 }] });
+      expect(shown()).toEqual({ shelves: ['Pantry'], grams: 20 });
+    });
+  });
+
+  it('is kept where an older build queued it, but for what it predicts', async () => {
+    await open();
+    await sendTwice(had(7));
+    const [[key, value] = ['', '']] = mocks.stored;
+    const { metadata, ...queued } = JSON.parse(value);
+    expect(metadata.places).toEqual({
+      shelves: { handle: 'log', offset: '10_0' },
+      jars: { handle: 'log', offset: '10_0' },
+    });
+    const { predicted } = metadata;
+    mocks.stored.set(key, JSON.stringify({ ...queued, metadata: { predicted } }));
+    await open();
+    await vi.advanceTimersByTimeAsync(0);
+    await retry();
+    // How far the device had read before the first try is not known.
+    await vi.waitFor(() => expect(shown()).toEqual({ ...all, grams: 250 }));
+  });
+
+  it('is not kept without a word of the server, as from an older one', async () => {
+    await open();
+    await sendTwice(done);
+    await retry();
+    expect(mocks.taken.size).toBe(0);
+    await vi.waitFor(() => expect(shown()).toEqual({ shelves: ['Kitchen'], grams: 250 }));
+  });
+
+  it('is kept part by part when one transaction answers for two', async () => {
+    await open();
+    mocks.send.mockReset().mockResolvedValueOnce(had(9)).mockRejectedValueOnce(lost());
+    mocks.send.mockResolvedValueOnce(had(9)).mockRejectedValue(lost());
+    const loft = sampleShelf('4', 'Loft');
+    ignore(
+      collections.write(() => {
+        for (const each of [attic, loft, sampleShelf('5', 'Shed')]) made.shelves.insert(each);
+      }),
+    );
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(1));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(mocks.taken.size).toBe(2));
+    await open();
+    expect(names()).toEqual(['Kitchen', 'Attic', 'Loft', 'Shed']);
   });
 });
 

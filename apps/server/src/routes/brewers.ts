@@ -7,7 +7,15 @@ import { brewers } from '../db/schema';
 import { lockBar } from '../lib/bars';
 import { refuseWhileBrewed, removeBrewsOf } from '../lib/brewRefs';
 import { type BarEnv, requireBar } from '../lib/requireBar';
-import { answerRefusal, archivedAt, createStatus, idParam, refuse, runWrite } from '../lib/writes';
+import {
+  alreadyMade,
+  answerRefusal,
+  archivedAt,
+  createStatus,
+  idParam,
+  refuse,
+  runWrite,
+} from '../lib/writes';
 
 const brewerIn = (barId: string, id: string) => and(eq(brewers.barId, barId), eq(brewers.id, id));
 
@@ -43,7 +51,7 @@ export const brewerRoutes = new Hono<BarEnv>()
         .values({ ...values, barId })
         .onConflictDoNothing()
         .returning({ id: brewers.id });
-      if (!added.length) return 'nothing';
+      if (!added.length) return alreadyMade(tx, brewers, brewerIn(barId, values.id));
       if (values.isDefaultForArchetype) await clearOtherDefaults(tx, barId, values);
       return 'written';
     });
@@ -78,7 +86,7 @@ export const brewerRoutes = new Hono<BarEnv>()
         .delete(brewers)
         .where(brewerIn(barId, id))
         .returning({ id: brewers.id });
-      return removed.length ? 'written' : 'nothing';
+      return removed.length ? 'written' : 'gone';
     });
     return c.json(answer);
   });
