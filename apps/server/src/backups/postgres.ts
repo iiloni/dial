@@ -50,11 +50,17 @@ async function connect(url: string, name = 'dial-backup') {
   try {
     await applySettings(sql);
   } catch (error) {
-    await sql.end();
+    await close(sql);
     throw error;
   }
   return sql;
 }
+
+/**
+ * Ends a connection within seconds. One that was cut off while it waited for an answer, and cannot
+ * connect again, would otherwise never say that it ended, and the restore would never be over.
+ */
+const close = (sql: postgres.Sql) => sql.end({ timeout: 5 });
 
 /** The connection as libpq's environment, which keeps the password out of process arguments. */
 function connectionEnv(url: string): NodeJS.ProcessEnv {
@@ -133,7 +139,7 @@ export async function hasDialData(url: string) {
       SELECT to_regclass('drizzle.__drizzle_migrations') IS NOT NULL AS found`;
     return row?.found === true;
   } finally {
-    await sql.end();
+    await close(sql);
   }
 }
 
@@ -166,7 +172,7 @@ export async function databaseInfo(url: string): Promise<DatabaseInfo> {
       size: await databaseSize(url),
     };
   } finally {
-    await sql.end();
+    await close(sql);
   }
 }
 
@@ -178,7 +184,7 @@ export async function databaseSize(url: string) {
       SELECT pg_database_size(current_database())::text AS size`;
     return Number(row?.size ?? 0);
   } finally {
-    await sql.end();
+    await close(sql);
   }
 }
 
@@ -253,7 +259,7 @@ export async function dropLeftScratch(url: string) {
       );
     }
   } finally {
-    await sql.end();
+    await close(sql);
   }
 }
 
@@ -356,7 +362,7 @@ export async function restoreDatabase(
       restored = await publicTables(scratch);
       await requireAdminAccount(scratch);
     } finally {
-      await scratch.end();
+      await close(scratch);
     }
 
     const dataFile = join(workDir, 'data.sql');
@@ -428,6 +434,6 @@ export async function restoreDatabase(
         .unsafe(`DROP ROLE IF EXISTS "${scratchName}"`)
         .catch((error: unknown) => console.error(`Could not drop role ${scratchName}`, error));
     }
-    await live.end();
+    await close(live);
   }
 }

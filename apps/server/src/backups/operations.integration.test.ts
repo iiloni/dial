@@ -1,5 +1,6 @@
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import {
   cp,
   mkdir,
@@ -11,6 +12,7 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
+import { type AddressInfo, createConnection, createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -591,6 +593,53 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await everything()).toEqual(before);
     expect(await scratch()).toEqual([]);
   }, 30_000);
+
+  it('ends when Postgres goes away in the middle, and leaves a copy that can be cleared', async () => {
+    await change();
+    const changed = await everything();
+    const real = new URL(config.databaseUrl);
+    const sockets: Socket[] = [];
+    const proxy = createServer((client) => {
+      const postgres = createConnection(Number(real.port || 5432), real.hostname);
+      for (const socket of [client, postgres]) sockets.push(socket.on('error', () => {}));
+      client.pipe(postgres).pipe(client);
+    }).listen(0, '127.0.0.1');
+    await once(proxy, 'listening');
+    const url = new URL(real);
+    url.hostname = '127.0.0.1';
+    url.port = String((proxy.address() as AddressInfo).port);
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const holder = await hold('LOCK TABLE drizzle.__drizzle_migrations');
+    try {
+      const restore = restoreDatabaseThrough(url.href);
+      await untilWaiting();
+      proxy.close();
+      for (const socket of sockets) socket.destroy();
+      expect(await restore).toBeInstanceOf(Error);
+    } finally {
+      await holder.end();
+      logged.mockRestore();
+    }
+    expect(await everything()).toEqual(changed);
+    expect(await scratch()).toHaveLength(2);
+    await expect
+      .poll(async () => {
+        await dropLeftScratch(config.databaseUrl);
+        return scratch();
+      })
+      .toEqual([]);
+  }, 30_000);
+
+  /** Up to the step where the restore's own connection asks for the migrations. */
+  async function restoreDatabaseThrough(url: string) {
+    const workDir = await mkdtemp(join(dir, 'work-'));
+    const dumpFile = join(workDir, DATABASE);
+    await extractFile(await openArchive(pathOf(backup)), DATABASE, dumpFile);
+    return restoreDatabase(url, dumpFile, { workDir, migrationsFolder, migrated: true }).catch(
+      (error: unknown) => error,
+    );
+  }
 
   it('is seen to be under way by the name of its scratch copy, whatever the URL says', async () => {
     const url = new URL(config.databaseUrl);
