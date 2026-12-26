@@ -7,7 +7,15 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join as joinPath } from 'node:path';
 import { chromium } from '@playwright/test';
-import { openBrowser, showsZone, startProxy, until, worksOffline } from './production-offline.mjs';
+import {
+  closeBrowser,
+  explain,
+  openBrowser,
+  openUntilOffline,
+  showsZone,
+  startProxy,
+} from './production-offline.mjs';
+import { interruption, requestLimit, until, within } from './production-waits.ts';
 
 /**
  * `address` says where the server is now, `api` calls it, and `composeEnv` points `docker compose`
@@ -57,12 +65,10 @@ export async function checkRestore({ root, origin, address, api, sql, join, comp
   assert.equal(statSync(file).mode & 0o777, 0o600);
 
   const proxy = await startProxy(address(), origin);
-  const { browser, context } = await openBrowser(chromium, proxy, { token, user });
-  let page = await context.newPage();
+  const browsing = await openBrowser(chromium, proxy, { token, user });
+  const { browser, context } = browsing;
   try {
-    await page.goto('/settings/bar');
-    await showsZone(page, 'Asia/Tokyo');
-    await worksOffline(page);
+    let page = await openUntilOffline(browsing, 'Asia/Tokyo');
     await move('Asia/Seoul');
     await showsZone(page, 'Asia/Seoul');
     // Streamed rows are shown before they are stored.
@@ -72,7 +78,7 @@ export async function checkRestore({ root, origin, address, api, sql, join, comp
     await page.reload();
     await page.getByRole('button', { name: 'Use America/New_York' }).click();
     await showsZone(page, 'America/New_York');
-    await page.close();
+    await within('the page closes', page.close());
 
     // One that is damaged changes nothing, and the server runs on.
     const damaged = readFileSync(file);
@@ -85,7 +91,7 @@ export async function checkRestore({ root, origin, address, api, sql, join, comp
     assert.match(asked, /This backup was made .* ago/);
     assert.match(asked, /everyone has to sign in again/);
     assert.equal(fingerprint(), now);
-    assert.equal((await fetch(`${address()}/api/health`)).status, 200);
+    assert.equal((await fetch(`${address()}/api/health`, { signal: requestLimit() })).status, 200);
 
     assert.match(script(['restore', 'copy.zip', '-y']), /Restored the backup made at/);
     assert.equal(fingerprint(), then);
@@ -95,7 +101,7 @@ export async function checkRestore({ root, origin, address, api, sql, join, comp
     assert.match(script(['list']), /-pre-restore\.zip/);
 
     // The phone opens as it was left, and its change waits for it to sign in again.
-    page = await context.newPage();
+    page = await within('the browser opens a page', context.newPage());
     await page.goto('/settings/bar');
     await showsZone(page, 'America/New_York');
     proxy.upstream = address();
@@ -119,10 +125,11 @@ export async function checkRestore({ root, origin, address, api, sql, join, comp
     await showsZone(page, 'America/New_York');
     console.log('PASS: backup and restore with scripts/backup.sh, and a phone that was away.');
   } catch (error) {
-    if (!page.isClosed()) console.error(await page.locator('body').innerText());
+    interruption.signal.throwIfAborted();
+    console.error(await explain(error, browsing));
     throw error;
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
     proxy.stop();
     rmSync(work, { recursive: true, force: true });
   }
