@@ -189,7 +189,9 @@ test('an address names its account, as a bookmark of it does', async ({ page, is
   // A number nobody has on this device asks to sign in, too.
   await page.goto('/u/9/');
   await expect(page).toHaveURL(/\/login$/, { timeout: APP_LOAD_TIMEOUT });
-  await expect(page.getByRole('button', { name: /^Back to / })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Back to / })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
 });
 
 test('putting the accounts in order renumbers their addresses, in every open tab', async ({
