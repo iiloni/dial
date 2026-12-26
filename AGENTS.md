@@ -76,7 +76,7 @@ checkout's stack. Never hard-code container or project names.
 - `./scripts/dev.sh up`: start this worktree's stack and print its URL. Hot reload is on.
 - `./scripts/dev.sh check`: lint, typecheck, unit tests, build. **Must pass before you finish.**
 - `./scripts/dev.sh e2e <file> [--grep <pattern>]`: targeted Playwright tests.
-- `./scripts/dev.sh android [--static] [--usb]` (host): install Dial Dev on a phone or emulator (`docs/android.md`).
+- `./scripts/dev.sh android --target <device>` (host): install Dial Dev (`docs/android.md`). Agents always name an emulator they started, never a phone.
 - `./scripts/dev.sh generate`: create a migration after editing `apps/server/src/db/schema.ts`.
 - `./scripts/dev.sh production-smoke`: a disposable production build: boot, migration, offline use, restore.
 - `./scripts/dev.sh backup <command>`: back up or restore this worktree's database (`docs/backups.md`).
