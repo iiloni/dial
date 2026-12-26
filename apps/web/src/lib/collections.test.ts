@@ -25,8 +25,8 @@ const mocks = vi.hoisted(() => ({
   taken: new Map<string, string>(),
   /** The device's saved rows by collection, or null where it has no database. */
   rows: null as Record<string, { id: string }[]> | null,
-  /** How far along the log they are. */
-  at: '10_0',
+  /** How far along the log they are, or null before the first sync. */
+  at: '10_0' as string | null,
   asked: vi.fn(),
   storing: Promise.resolve(),
   reading: Promise.resolve(),
@@ -82,7 +82,7 @@ vi.mock('./localStore', async (importOriginal) => {
     openLocalDatabase: async () => {
       const { rows } = mocks;
       if (!rows) return null;
-      const position = { handle: 'log', offset: mocks.at };
+      const position = mocks.at === null ? null : { handle: 'log', offset: mocks.at };
       return {
         persistence: {
           adapter: {
@@ -91,21 +91,24 @@ vi.mock('./localStore', async (importOriginal) => {
               return (rows[collection] ?? []).map((value) => ({ key: value.id, value }));
             },
             // All that Electric's collection wants to know to go on from the saved rows.
-            loadCollectionMetadata: async (collection: string) => [
-              {
-                key: 'electric:resume',
-                value: {
-                  kind: 'resume',
-                  ...position,
-                  shapeId: JSON.stringify({
-                    params: null,
-                    url: `https://dial.example/api/shapes/${collection}`,
-                  }),
-                  updatedAt: 0,
-                  requiresTagState: false,
-                },
-              },
-            ],
+            loadCollectionMetadata: async (collection: string) =>
+              position
+                ? [
+                    {
+                      key: 'electric:resume',
+                      value: {
+                        kind: 'resume',
+                        ...position,
+                        shapeId: JSON.stringify({
+                          params: null,
+                          url: `https://dial.example/api/shapes/${collection}`,
+                        }),
+                        updatedAt: 0,
+                        requiresTagState: false,
+                      },
+                    },
+                  ]
+                : [],
             applyCommittedTx: async () => {},
             ensureIndex: async () => {},
           },
@@ -2133,6 +2136,27 @@ describe('a change whose answer was lost, once the server says that it has it', 
     await vi.waitFor(() => expect(shown()).toEqual({ shelves: ['Kitchen', 'Loft'], grams: 90 }));
     await vi.waitFor(() => expect(mocks.taken.size).toBe(0));
     expect(sent()).toEqual(['create Attic', 'create Attic']);
+  });
+
+  it('stays, with what it predicts, when it was made before the first sync', async () => {
+    mocks.at = null;
+    await open({});
+    await sendTwice(had(7), () =>
+      ignore(
+        collections.write((predict) => {
+          made.shelves.insert(attic);
+          predict(() => made.jars.insert({ ...jar, grams: 100 }));
+        }),
+      ),
+    );
+    await retry();
+    const early = { shelves: ['Attic'], grams: 100 };
+    expect(shown()).toEqual(early);
+    for (const _ of ['a page that opens offline', 'the one after it']) {
+      await open({});
+      expect(shown()).toEqual(early);
+      expect(mocks.taken.size).toBe(1);
+    }
   });
 
   it('is kept by a later page that sends it again', async () => {

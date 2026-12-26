@@ -112,8 +112,18 @@ device saves its place in the log with the rows, so no clock is needed:
 - The place moves along with the stream until the change's own transaction arrives, or a snapshot that includes
   it. Then the change goes.
 - Only the fields it set are shown, over the row as it is by then.
-- When it cannot be told, the server's rows stand: in another log, without a saved place, or 30 seconds
-  (`GIVE_UP_MS`) after a stream caught up without bringing the transaction.
+- 30 seconds (`GIVE_UP_MS`) after a stream caught up without bringing the transaction, the change is given up.
+
+**The place may not be known**: a change made right after signing in is sent before the device has read anything. The first
+snapshot settles it. Electric says which transactions a snapshot has, so the change goes if it is in there, and is newer
+otherwise, and gets the snapshot's place once that is saved. A log that starts over is read the same way. Until then a page
+that opens goes by the row:
+
+- A row that is missing shows, so that something new does not vanish before the first sync.
+- A row that is there stands, since it may be newer, and the change is dropped. Another tab can have saved that row, or
+  a page that closed before it noted the place. The change is then off the screen until the device syncs.
+
+When a log is given up on, the reset that is saved still names the place of the rows from it (`savedAt`).
 
 #### Lost answers
 
@@ -134,7 +144,8 @@ then, and newer ones after it:
 - **It may not be in the log of a collection with predicted rows**: someone who edits the brew's grinder away changes no
   bag. So those rows are shown only until the next transaction of any kind streams in their collection (`untilNext`). The
   one that changed them is most often that one. If it is not, the server's rows from before it show for a moment. A row
-  that a delete took away stays away for as long as it has not streamed that it is gone.
+  that a delete took away stays away for as long as it has not streamed that it is gone. Before the first sync, the first
+  snapshot is that next transaction.
 - An edit that may have arrived is made again, and is the newest. What it predicted is not: the server did that the first
   time. So its predicted rows follow the same rule.
 - The next change does not wait for a repeated create or delete to stream.
@@ -336,6 +347,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
     open until the page has heard the answer.
   - The browser had closed the outbox's connection, as under storage pressure: it is opened again first.
 - A page that is killed after the server took a change, but before it could note that down, sends it again.
+- A row that was made before the first sync, and deleted for good on another device before this one read anything, can show
+  until 30 seconds after the stream has caught up without it.
 - What a repeated change [predicted](#lost-answers) goes back to the server's older rows when something else
   streams in that collection before it. If the app closes at that moment, it opens offline without it: with the bag's
   weight from before the brew, though the brew is there.
