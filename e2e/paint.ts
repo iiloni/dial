@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { type Page, test } from './fixtures';
+import { type Frame, wrongFrames } from './frames';
 
 // What a page really paints. Styles say what a color should be; glass, blurs and opacity decide what
 // is behind it, so both audits here read pixels (docs/rules/e2e.md).
@@ -246,49 +247,67 @@ export async function lowContrast(page: Page) {
 
 type Scheme = 'light' | 'dark';
 
-type Frame = { data: string; at: number };
+type Shot = { data: string; at: number };
+
+/** Side of the mark below, in CSS pixels. A frame is never larger than the page, so neither is its mark. */
+const MARK_SIDE = 12;
 
 /**
- * Adds to the test's report what a wrong frame looked like, with the frames beside it and when each was
- * painted, from when the app first drew. As files, since CI keeps those and not the report itself.
+ * Puts a mark in the page's corner in the same frame as the first thing the app draws, so that a frame
+ * itself says whether the app had drawn by then. Its time can't: Chromium can stamp it late.
  */
-async function attachFrames(frames: Frame[], wrong: string[], drawnAt: number, scheme: Scheme) {
+const markFirstDraw = (side: number) => {
+  if (window !== window.top) return;
+  const observer = new MutationObserver(() => {
+    if (!document.getElementById('root')?.firstElementChild) return;
+    observer.disconnect();
+    const mark = document.createElement('div');
+    mark.style.cssText = `position:fixed;inset:0 auto auto 0;width:${side}px;height:${side}px;background:#f0f;z-index:2147483647;pointer-events:none`;
+    document.documentElement.append(mark);
+  });
+  observer.observe(document, { childList: true, subtree: true });
+};
+
+/**
+ * Adds to the test's report what a wrong frame looked like, with the frames beside it, and what was seen
+ * in each and when, in the order they arrived. As files, since CI keeps those and not the report itself.
+ */
+async function attachFrames(shots: Shot[], frames: Frame[], wrong: string[], scheme: Scheme) {
   const info = test.info();
   const attach = async (name: string, contents: string | Buffer, contentType: string) => {
     const path = info.outputPath(name);
     await writeFile(path, contents);
     await info.attach(name, { path, contentType });
   };
-  const times = frames.map(
-    ({ at }, index) => `frame ${index + 1}: ${Math.round((at - drawnAt) * 1000)} ms`,
-  );
-  const text = [...wrong, '', `drawnAt: ${drawnAt}, which is 0 ms here`, ...times].join('\n');
+  const start = (frames.find(({ drawn }) => drawn) ?? frames[0])?.at ?? 0;
+  const lines = frames.map(({ at, drawn, empty }, index) => {
+    const seen = `${drawn ? 'the app' : 'before the app'}${empty ? ', empty' : ''}`;
+    return `frame ${index + 1}: ${Math.round((at - start) * 1000)} ms, ${seen}`;
+  });
+  const text = [...wrong, '', '0 ms is the first frame with the app', ...lines].join('\n');
   await attach(`frames-${scheme}.txt`, text, 'text/plain');
   const found = wrong.flatMap((each) => Number(each.match(/^frame (\d+)/)?.[1] ?? []));
-  for (const [index, { data }] of frames.entries())
+  for (const [index, { data }] of shots.entries())
     if (found.some((each) => Math.abs(each - index - 1) <= 1))
       await attach(`frame-${scheme}-${index + 1}.png`, Buffer.from(data, 'base64'), 'image/png');
 }
 
 /**
  * Records every frame that Chromium paints from now on, for a page that is then loaded. What it
- * returns stops that and says which frames were wrong: in the other scheme's color, empty after the
- * new page had something to see, or hardly painted at all.
+ * returns stops that and says which frames were wrong (`wrongFrames`).
  */
 export async function watchFrames(page: Page, scheme: Scheme) {
   const client = await page.context().newCDPSession(page);
-  // When the app first draws. What is there before is the browser's and, on the dev server, a dark
-  // strip while the styles come in, which a built app does not have.
-  await page.addInitScript(() => {
-    const note = () => {
-      if (!document.getElementById('root')?.firstElementChild) return requestAnimationFrame(note);
-      Object.assign(window, { drawnAt: Date.now() / 1000 });
-    };
-    note();
+  // What is there before the app draws is the page before it, the browser's and, on the dev server, a
+  // dark strip while the styles come in, which a built app does not have. Through this session, so that
+  // the script goes with it: the page that the next recording starts from must not have the mark.
+  await client.send('Page.enable');
+  await client.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(${markFirstDraw})(${MARK_SIDE})`,
   });
-  const frames: Frame[] = [];
+  const shots: Shot[] = [];
   client.on('Page.screencastFrame', ({ data, sessionId, metadata }) => {
-    frames.push({ data, at: metadata.timestamp ?? 0 });
+    shots.push({ data, at: metadata.timestamp ?? 0 });
     void client.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
   });
   // Small, since only color and emptiness are asked about.
@@ -297,14 +316,12 @@ export async function watchFrames(page: Page, scheme: Scheme) {
   return async () => {
     await client.send('Page.stopScreencast');
     await client.detach();
-    const { wrong, drawnAt } = await page.evaluate(
-      async ({ frames, dark }) => {
-        const wrong: string[] = [];
-        let filled = false;
-        const drawnAt = (window as unknown as { drawnAt: number }).drawnAt;
-        for (const [at, frame] of frames.entries()) {
+    const frames = await page.evaluate(
+      async ({ shots, dark, side }) => {
+        const frames: Frame[] = [];
+        for (const shot of shots) {
           const image = new Image();
-          image.src = `data:image/png;base64,${frame.data}`;
+          image.src = `data:image/png;base64,${shot.data}`;
           await image.decode();
           const { width, height } = image;
           const context = new OffscreenCanvas(width, height).getContext('2d')!;
@@ -313,11 +330,18 @@ export async function watchFrames(page: Page, scheme: Scheme) {
           let bright = 0;
           let dim = 0;
           let painted = 0;
+          let marked = 0;
           const tones = new Map<number, number>();
           for (let i = 0; i < data.length; i += 4) {
             // While the window shrinks, Chromium can give a frame larger than the page, with
             // nothing in the rest. That has no color, and would count as black.
             if (data[i + 3] !== 255) continue;
+            // The mark's corner is never judged, or an empty page with the mark would not be empty.
+            const pixel = i / 4;
+            if (pixel % width <= side && pixel < width * (side + 1)) {
+              if (data[i]! > 200 && data[i + 1]! < 60 && data[i + 2]! > 200) marked++;
+              continue;
+            }
             painted++;
             const tone = (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
             if (tone > 200) bright++;
@@ -325,26 +349,21 @@ export async function watchFrames(page: Page, scheme: Scheme) {
             const step = Math.round(tone / 8);
             tones.set(step, (tones.get(step) ?? 0) + 1);
           }
-          const name = `frame ${at + 1} of ${frames.length}`;
-          // The smallest page that a fold leaves in the largest frame fills a third of it. With less
-          // than a quarter there is too little to judge, so it never passes as good.
-          const share = painted / (width * height);
-          if (share < 0.25) {
-            wrong.push(`${name} has only ${Math.round(share * 100)}% of it painted`);
-            continue;
-          }
-          // A page of either scheme has little of the other's: text, a button, a picture.
-          if ((dark ? bright : dim) > painted * 0.3) wrong.push(`${name} is in the other scheme`);
-          const empty = Math.max(...tones.values()) > painted * 0.999;
-          if (empty && filled) wrong.push(`${name} is empty`);
-          filled ||= frame.at >= drawnAt && !empty;
+          frames.push({
+            at: shot.at,
+            drawn: marked > 3,
+            empty: Math.max(...tones.values()) > painted * 0.999,
+            share: painted / (width * height),
+            // A page of either scheme has little of the other's: text, a button, a picture.
+            otherScheme: (dark ? bright : dim) > painted * 0.3,
+          });
         }
-        if (!filled) wrong.push('Nothing was painted');
-        return { wrong, drawnAt };
+        return frames;
       },
-      { frames, dark: scheme === 'dark' },
+      { shots, dark: scheme === 'dark', side: MARK_SIDE },
     );
-    if (wrong.length > 0) await attachFrames(frames, wrong, drawnAt, scheme);
+    const wrong = wrongFrames(frames);
+    if (wrong.length > 0) await attachFrames(shots, frames, wrong, scheme);
     return { wrong, count: frames.length };
   };
 }

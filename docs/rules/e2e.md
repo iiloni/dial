@@ -34,5 +34,7 @@ paths:
   whose opening changes something with `changes`, which gives it an account of its own, and undo what a test itself stores.
 - The recorded opening looks on for a second and the folds take fixed times, since what flashes is found only by looking. Any other wait is for something: a
   page's words, its rows, or that it stands still (`standsStill` in `e2e/sizes.ts`).
+- Which recorded frames count as a flash is decided in `e2e/frames.ts`, without a browser. Chromium can hand frames over in the
+  wrong order and stamp them late, so change that rule only with a sequence of frames in `scripts/frames.test.ts`.
 - `createAccount` gives an account that has chosen Streamlined. Pass `null` for one that is still to be asked, and use
   `chooseMode` after signing up by the form.
