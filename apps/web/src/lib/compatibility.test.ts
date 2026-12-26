@@ -166,33 +166,126 @@ describe('client compatibility transport', () => {
     expect(getSyncStatus().offline).toBe(false);
   });
 
-  it.each([
-    ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
-    ['an answer of a proxy', async () => new Response('Bad gateway', { status: 502 })],
-  ])('says once that the server is back after %s', async (_, failure) => {
-    const { compatibleShapeFetch, onServerBack } = await import('./compatibility');
-    const back = vi.fn();
-    const stop = onServerBack(back);
-    let failing = false;
-    fetcher.mockImplementation(async (url: string) => {
-      if (url.endsWith('/compatibility')) return json(compatible);
-      return failing ? failure() : rows();
+  describe('says that the server is back', () => {
+    const other = 'https://dial.example/api/shapes/userSettings';
+    type Answer = () => Promise<Response>;
+    const noAnswer: Answer = () => Promise.reject(new TypeError('Failed to fetch'));
+
+    /** What answers the check and each shape's requests from now on, and who hears of a return. */
+    async function listen() {
+      const { compatibleShapeFetch, onServerBack } = await import('./compatibility');
+      const answers: Record<'check' | 'bars' | 'settings', Answer> = {
+        check: async () => json(compatible),
+        bars: async () => rows(),
+        settings: async () => rows(),
+      };
+      fetcher.mockImplementation((url: string) => {
+        if (url.endsWith('/compatibility')) return answers.check();
+        return url === other ? answers.settings() : answers.bars();
+      });
+      const back = vi.fn();
+      const stop = onServerBack(back);
+      const ask = (url: string) => compatibleShapeFetch(url).catch(() => {});
+      return { answers, back, stop, ask };
+    }
+
+    it('once it answers the check, though it holds the shapes’ requests', async () => {
+      const { answers, back, stop, ask } = await listen();
+      await ask(shape);
+      expect(back).not.toHaveBeenCalled();
+      Object.assign(answers, { check: noAnswer, bars: noAnswer, settings: noAnswer });
+      for (let tries = 0; tries < 3; tries += 1) await Promise.all([ask(shape), ask(other)]);
+      expect(back).not.toHaveBeenCalled();
+
+      answers.check = async () => json(compatible);
+      let answer = (_: Response) => {};
+      answers.bars = () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        });
+      const held = ask(shape);
+      await vi.waitFor(() => expect(back).toHaveBeenCalledOnce());
+      // Not again for each shape that gets through after that.
+      answer(rows());
+      await held;
+      answers.settings = async () => rows();
+      await ask(other);
+      expect(back).toHaveBeenCalledOnce();
+
+      stop();
+      answers.check = noAnswer;
+      answers.bars = noAnswer;
+      await ask(shape);
+      await ask(shape);
+      answers.check = async () => json(compatible);
+      await ask(shape);
+      expect(back).toHaveBeenCalledOnce();
     });
-    await compatibleShapeFetch(shape);
-    expect(back).not.toHaveBeenCalled();
-    failing = true;
-    await compatibleShapeFetch(shape).catch(() => {});
-    failing = false;
-    expect(back).not.toHaveBeenCalled();
-    await compatibleShapeFetch(shape);
-    await compatibleShapeFetch(shape);
-    expect(back).toHaveBeenCalledOnce();
-    stop();
-    failing = true;
-    await compatibleShapeFetch(shape).catch(() => {});
-    failing = false;
-    await compatibleShapeFetch(shape);
-    expect(back).toHaveBeenCalledOnce();
+
+    it.each([
+      ['no answer', noAnswer],
+      ['an error of the server', async () => json({ error: 'No database' }, 500)],
+      ['an answer of a proxy', async () => new Response('Bad gateway', { status: 502 })],
+      [
+        'a restore, which says when to come back',
+        async () => new Response('{}', { status: 503, headers: { 'retry-after': '3' } }),
+      ],
+    ])('once a shape gets through after %s, though the check worked', async (_, failure) => {
+      const { answers, back, ask } = await listen();
+      Object.assign(answers, { bars: failure, settings: failure });
+      for (let tries = 0; tries < 3; tries += 1) await Promise.all([ask(shape), ask(other)]);
+      expect(back).not.toHaveBeenCalled();
+      answers.bars = async () => rows();
+      answers.settings = async () => rows();
+      await Promise.all([ask(shape), ask(other)]);
+      await ask(shape);
+      expect(back).toHaveBeenCalledOnce();
+    });
+
+    it('at most every half minute over shapes, and then by the next answer', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back, ask } = await listen();
+        const comeBack = async (url: string, name: 'bars' | 'settings') => {
+          answers[name] = noAnswer;
+          await ask(url);
+          answers[name] = async () => rows();
+          await ask(url);
+        };
+        await comeBack(shape, 'bars');
+        expect(back).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(20_000);
+        await comeBack(other, 'settings');
+        expect(back).toHaveBeenCalledOnce();
+        // It gets through all along from now on, but nobody has heard of its return.
+        await vi.advanceTimersByTimeAsync(10_000);
+        await ask(shape);
+        expect(back).toHaveBeenCalledOnce();
+        await ask(other);
+        await ask(other);
+        expect(back).toHaveBeenCalledTimes(2);
+        // The check is answered only by a server that is really back.
+        answers.check = noAnswer;
+        answers.bars = noAnswer;
+        await ask(shape);
+        await ask(shape);
+        answers.check = async () => json(compatible);
+        await ask(shape);
+        expect(back).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('never over a shape that syncs while another keeps failing', async () => {
+      const { answers, back, ask } = await listen();
+      answers.settings = noAnswer;
+      for (let tries = 0; tries < 5; tries += 1) {
+        await ask(other);
+        await ask(shape);
+      }
+      expect(back).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

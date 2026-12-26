@@ -79,6 +79,7 @@ test('dependencies, build, Gradle and test output do not block removing a worktr
       'test-results/.last-run.json',
       '.env.worktree',
       '.backups/schedule.json',
+      '.backups/update.json',
     ]),
     [],
   );
@@ -97,9 +98,15 @@ test('signing keys and local settings still block removing a worktree', () => {
     'apps/web/android/app/build/release.keystore',
     'apps/web/android/.idea/workspace.xml',
     '.backups/dial-backup-2026-12-25_10-00-00-manual.zip',
-    '.backups/update.json',
   ];
   assert.deepEqual(unexpectedIgnored(protectedFiles).sort(), protectedFiles.sort());
+});
+
+test('a real backup blocks removing a worktree, whatever the server noted beside it', () => {
+  const backup = '.backups/dial-backup-2026-12-25_10-00-00-update.zip';
+  assert.deepEqual(unexpectedIgnored(['.backups/schedule.json', '.backups/update.json', backup]), [
+    backup,
+  ]);
 });
 
 test('remove-all passes over a worktree it refuses and removes the others', () => {

@@ -9,9 +9,14 @@ import {
 import { getActiveTransaction, type PendingMutation, type Transaction } from '@tanstack/react-db';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { ApiError } from './api';
+import { ApiError, UnexpectedAnswer } from './api';
 import { isSigningOut } from './auth';
-import { CompatibilityError } from './compatibility';
+import {
+  CompatibilityError,
+  isWriteUnderWay,
+  noteWriteRefused,
+  onServerBack,
+} from './compatibility';
 import { StayError } from './leavePage';
 import { registerLocalData } from './localData';
 import { createOnlineDetector, outboxName } from './localStore';
@@ -150,6 +155,7 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
       }
     }
   } catch (error) {
+    noteWriteRefused(isProxyRefusal(error));
     const classified = classifyWriteError(error);
     const refused = classified instanceof NonRetriableError;
     const left = transaction.mutations.filter((mutation) => !accepted.has(mutation));
@@ -159,6 +165,7 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
     if (refused) settlePendingWrite(transaction.id);
     throw classified;
   }
+  noteWriteRefused(false);
   updateSyncStatus({ offline: false, signedOut: false });
   unstoredWrites.delete(transaction.id);
   // Out of the outbox now rather than once it streams back: a page that closed in between would
@@ -255,6 +262,14 @@ function classifyWriteError(error: unknown): Error {
   return new Error('Server unreachable');
 }
 
+/** Whether something in front of the server kept a write, rather than being unable to pass it on. */
+const isProxyRefusal = (error: unknown) =>
+  error instanceof UnexpectedAnswer ||
+  (error instanceof ApiError &&
+    !error.refused &&
+    error.status < 500 &&
+    ![401, 408, 429].includes(error.status));
+
 function reject(reason: string) {
   reportUnsaved(reason);
   return new NonRetriableError(reason);
@@ -264,7 +279,26 @@ function reportUnsaved(reason: string) {
   toast.error('A change could not be saved', { description: reason });
 }
 
-const onlineDetector = createOnlineDetector();
+/** Sends what waits, after a try that is under way, which can end in another wait. */
+async function sendAgain() {
+  // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to send before the wait is over.
+  const sender = executor['executor'];
+  // One that could not store its next try has set no timer for it either.
+  await sender?.executeAll().catch(() => {});
+  // What waits is about to be deleted. If that is cut short, it goes out at its own next try.
+  if (!isSigningOut()) sender?.resetRetryDelays();
+  await sender?.executeAll();
+}
+
+// A try under way as the server comes back may have begun before that, and fail. One whose own check
+// found the server back has yet to send anything, and needs no second. Nor does the one that the
+// detector starts, so this comes before it.
+onServerBack(() => {
+  // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to learn of it.
+  const isTrying = Boolean(executor['executor']?.getRunningCount());
+  if (isTrying && isWriteUnderWay() && !isSigningOut()) sendAgain().catch(() => {});
+});
+const onlineDetector = createOnlineDetector(isSigningOut);
 const leaderName = outboxName(user?.id ?? '');
 const leader =
   outbox.durable && OutboxLeader.isSupported() ? new OutboxLeader(leaderName) : undefined;
@@ -516,13 +550,14 @@ const updateConnection = () => updateSyncStatus({ offline: !onlineDetector.isCon
 updateConnection();
 window.addEventListener('offline', updateConnection);
 // When the connection returns, and when the app comes back.
-onlineDetector.subscribe(() => {
-  updateConnection();
-  if (unread) readOutbox().catch(() => {});
-});
-// Not when a shape is answered again: one that syncs must not hurry one that keeps failing.
 onlineDetector.onConnection(() => {
+  updateConnection();
   if (onlineDetector.isConnected()) tryAgainSoon();
+});
+// Also when the server is back, which says nothing about the connection: the device is offline until
+// a change gets through, and a shape that does must not hurry one that keeps failing.
+onlineDetector.subscribe(() => {
+  if (unread) readOutbox().catch(() => {});
 });
 
 await executor.waitForInit();

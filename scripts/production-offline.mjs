@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join as joinPath } from 'node:path';
 import { chromium, firefox } from '@playwright/test';
 import { API_PROTOCOL_HEADER, API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
+import { interruption, requestLimit, until, within } from './production-waits.ts';
 
 const PROTOCOL = { [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION) };
 
@@ -149,16 +150,6 @@ export async function startProxy(upstream, origin) {
   });
 }
 
-export async function until(what, check, timeout = 45_000) {
-  const deadline = Date.now() + timeout;
-  for (;;) {
-    const result = await check().catch(() => false);
-    if (result) return result;
-    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-}
-
 /** A collection as the server streams it to this account. */
 async function shapeRows(upstream, shape, token) {
   const rows = new Map();
@@ -166,6 +157,7 @@ async function shapeRows(upstream, shape, token) {
   for (;;) {
     const response = await fetch(`${upstream}/api/shapes/${shape}?${new URLSearchParams(query)}`, {
       headers: { ...PROTOCOL, Authorization: `Bearer ${token}` },
+      signal: requestLimit(),
     });
     assert.equal(response.status, 200);
     for (const { key, value, headers } of await response.json()) {
@@ -192,15 +184,96 @@ function goesPastWorker(page, path) {
   ).then(({ past }) => past);
 }
 
+const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED';
+
+/** The requests that failed in this browser, the service worker's own included (in Chromium). */
+function watchFailures(context) {
+  const seen = new Map();
+  const failures = {
+    /** Files of the app that were lost because this machine's network changed. */
+    lostToNetwork: 0,
+    toString: () =>
+      [...seen]
+        .map(
+          ([what, { times, last }]) => `  ${what}${times > 1 ? ` (${times} times)` : ''}, ${last}`,
+        )
+        .join('\n') || '  none',
+  };
+  const note = (request, problem) => {
+    const by = request.serviceWorker() ? 'service worker' : 'page';
+    const what = `${by}: ${request.method()} ${new URL(request.url()).pathname} ${problem}`;
+    const times = (seen.get(what)?.times ?? 0) + 1;
+    // Moved to the end, so that the latest is last.
+    seen.delete(what);
+    seen.set(what, { times, last: `last at ${new Date().toISOString()}` });
+  };
+  context.on('requestfailed', (request) => {
+    const problem = request.failure()?.errorText ?? 'failed';
+    note(request, problem);
+    // The page asks for its data again by itself, but not for its files.
+    const isFile = request.serviceWorker() || !['fetch', 'xhr'].includes(request.resourceType());
+    if (problem === NETWORK_CHANGED && isFile) failures.lostToNetwork++;
+  });
+  context.on('response', (response) => {
+    if (response.status() >= 400) note(response.request(), response.status());
+  });
+  return failures;
+}
+
+/** The worker of the page, which may itself not answer. */
+const workerState = (page) =>
+  within(
+    'the page tells the state of its service worker',
+    page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) return 'not registered, or its installation failed';
+      const states = ['installing', 'waiting', 'active']
+        .filter((slot) => registration[slot])
+        .map((slot) => `${slot}: ${registration[slot].state}`);
+      const controls = navigator.serviceWorker.controller ? 'controls' : 'does not control';
+      return `${states.join(', ') || 'registered without a worker'}; ${controls} the page`;
+    }),
+    5000,
+  ).catch((error) => `unknown: ${error.message}`);
+
+/** What there is to know about a step that failed. */
+export async function explain(error, { context, failures }) {
+  const lines = [`Failed step: ${error.message}`];
+  for (const page of context.pages()) {
+    const worker = await workerState(page);
+    const shown = await page
+      .locator('body')
+      .innerText({ timeout: 5000 })
+      .catch((unread) => `unknown: ${unread.message}`);
+    lines.push(`Page: ${page.url()}`, `Service worker: ${worker}`, `Shown: ${shown}`);
+  }
+  lines.push('Failed requests:', String(failures));
+  return lines.join('\n');
+}
+
+/** A browser that does not close must neither hold up the run nor hide why it failed. */
+export async function closeBrowser(browser) {
+  await Promise.race([
+    browser.close(),
+    new Promise((resolve) => setTimeout(resolve, 15_000).unref()),
+  ]).catch(() => {});
+}
+
 /** A browser with the account signed in, which reaches the server through the proxy. */
 export async function openBrowser(browserType, proxy, { token, user }) {
   // Chromium lets no service worker in by `ignoreHTTPSErrors` alone; Firefox knows no such option.
-  const browser = await browserType.launch(
-    browserType === chromium
-      ? { args: [`--ignore-certificate-errors-spki-list=${proxy.fingerprint}`] }
-      : {},
-  );
-  const context = await browser.newContext({
+  interruption.signal.throwIfAborted();
+  const browser = await browserType.launch({
+    // Playwright's own handler for Ctrl-C ends this process before the stack is removed.
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    ...(browserType === chromium && {
+      args: [`--ignore-certificate-errors-spki-list=${proxy.fingerprint}`],
+    }),
+  });
+  // Ends the waits that are Playwright's.
+  interruption.signal.addEventListener('abort', () => void closeBrowser(browser), { once: true });
+  const opening = browser.newContext({
     baseURL: proxy.base,
     // Another zone than the bar's UTC, which the page then offers to change.
     timezoneId: 'America/New_York',
@@ -218,7 +291,8 @@ export async function openBrowser(browserType, proxy, { token, user }) {
       ],
     },
   });
-  return { browser, context };
+  const context = await within('the browser opens a context', opening);
+  return { browser, context, failures: watchFailures(context) };
 }
 
 /** The bar's zone on its settings page. The device's own is below it. */
@@ -230,12 +304,46 @@ export const showsZone = (page, zone) =>
     .filter({ hasText: new RegExp(`^${zone}$`) })
     .waitFor();
 
-/** The service worker is in charge of the page only once its cache is complete. */
-export async function worksOffline(page) {
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await until('the service worker controls the page', () =>
-    page.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+/**
+ * The service worker is in charge of the page only once its cache is complete. Asked again and
+ * again: `navigator.serviceWorker.ready` never settles when the installation fails.
+ */
+const worksOffline = (page) =>
+  until('the service worker is installed and controls the page', () =>
+    page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return Boolean(registration?.active && navigator.serviceWorker.controller);
+    }),
   );
+
+const OPENINGS = 3;
+
+/**
+ * Opens the bar's settings and waits until they work offline. When another program changes this
+ * machine's network, as Docker does for each stack, Chromium drops what it is downloading. One lost
+ * file fails the worker's installation, which the page does not try again. So then, and only then,
+ * the page is opened again, as a person would.
+ */
+export async function openUntilOffline(browsing, zone, prepare = () => {}) {
+  const { context, failures } = browsing;
+  for (let opening = 1; ; opening++) {
+    const lostBefore = failures.lostToNetwork;
+    const page = await within('the browser opens a page', context.newPage());
+    prepare(page);
+    try {
+      await page.goto('/settings/bar');
+      await showsZone(page, zone);
+      await worksOffline(page);
+      return page;
+    } catch (error) {
+      const lost = failures.lostToNetwork - lostBefore;
+      if (interruption.signal.aborted || !lost || opening === OPENINGS) throw error;
+      console.log(
+        `The network of this machine changed while the app loaded: ${lost} of its files failed with ${NETWORK_CHANGED}. Opening the page again (${opening + 1} of ${OPENINGS}).\n${await explain(error, browsing)}`,
+      );
+      await within('the page closes', page.close());
+    }
+  }
 }
 
 async function check(browserType, { upstream, origin, join }) {
@@ -257,11 +365,13 @@ async function check(browserType, { upstream, origin, join }) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ timeZone }),
+      signal: requestLimit(),
     });
     assert.equal(response.status, 200);
   };
   const proxy = await startProxy(upstream, origin);
-  const { browser, context } = await openBrowser(browserType, proxy, { token, user });
+  const browsing = await openBrowser(browserType, proxy, { token, user });
+  const { browser, context } = browsing;
   const violations = [];
   const watch = (page) =>
     page.on('console', (message) => {
@@ -271,7 +381,7 @@ async function check(browserType, { upstream, origin, join }) {
         violations.push(text);
     });
   const open = async () => {
-    const page = await context.newPage();
+    const page = await within('the browser opens a page', context.newPage());
     watch(page);
     await page.goto('/settings/bar');
     return page;
@@ -286,10 +396,9 @@ async function check(browserType, { upstream, origin, join }) {
   const synced = (page) =>
     until('nothing is left to send', async () => (await syncStatus(page).count()) === 0);
   let page;
+  const title = () => within('the page tells its title', page.title());
   try {
-    page = await open();
-    await showsZone(page, 'UTC');
-    await worksOffline(page);
+    page = await openUntilOffline(browsing, 'UTC', watch);
     // A request that the worker gets can keep an update from taking over. Firefox has no routes, and
     // did not show that fault. The app's own files must still come from the worker.
     if (browserType === chromium) {
@@ -306,11 +415,14 @@ async function check(browserType, { upstream, origin, join }) {
     await synced(page);
     await moveElsewhere('Asia/Tokyo');
     await showsZone(page, 'Asia/Tokyo');
-    const files = await page.evaluate(async () => {
-      const found = [];
-      for await (const name of (await navigator.storage.getDirectory()).keys()) found.push(name);
-      return found;
-    });
+    const files = await within(
+      'the page lists its stored files',
+      page.evaluate(async () => {
+        const found = [];
+        for await (const name of (await navigator.storage.getDirectory()).keys()) found.push(name);
+        return found;
+      }),
+    );
     assert.ok(files.includes(`dial-${user.id}.sqlite`), `a device database: ${files}`);
     // Streamed rows are shown before they are stored.
     await page.waitForTimeout(3000);
@@ -322,7 +434,7 @@ async function check(browserType, { upstream, origin, join }) {
     await useHere(page);
     await says(page, 'Offline · 1 unsaved');
     // As a closed and reopened app, not only a reloaded page.
-    await page.close();
+    await within('the page closes', page.close());
     page = await open();
     await showsZone(page, HERE);
     await says(page, 'Offline · 1 unsaved');
@@ -344,20 +456,25 @@ async function check(browserType, { upstream, origin, join }) {
     await useHere(page);
     await page.reload();
     await page.getByRole('dialog', { name: 'App update available' }).waitFor();
-    assert.equal(await page.title(), 'Dial');
+    assert.equal(await title(), 'Dial');
     // A page that syncs sends requests at any moment. One must not start the old service worker
     // again while the new one takes over.
-    await page.evaluate(() => {
-      window.oldPage = true;
-      setInterval(() => void fetch('/api/health?check=1').catch(() => {}), 2);
-    });
+    await within(
+      'the old page starts its requests',
+      page.evaluate(() => {
+        window.oldPage = true;
+        setInterval(() => void fetch('/api/health?check=1').catch(() => {}), 2);
+      }),
+    );
     proxy.newBuildId = null;
-    const reloaded = page.waitForEvent('load');
-    await page.getByRole('button', { name: 'Reload to update' }).click();
-    await reloaded;
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Reload to update' }).click(),
+    ]);
     await showsZone(page, HERE);
-    assert.equal(await page.title(), 'New Dial');
-    assert.equal(await page.evaluate(() => window.oldPage), undefined);
+    assert.equal(await title(), 'New Dial');
+    const oldPage = page.evaluate(() => window.oldPage);
+    assert.equal(await within('the page tells whether it is new', oldPage), undefined);
     assert.equal(await onServer(), 'Asia/Seoul');
     proxy.connection = 'up';
     await until('a write made before the update', async () => (await onServer()) === HERE);
@@ -396,11 +513,12 @@ async function check(browserType, { upstream, origin, join }) {
       `PASS: offline start, writes and updates in ${browserType.name()} ${browser.version()}.`,
     );
   } catch (error) {
-    if (page && !page.isClosed()) console.error(await page.locator('body').innerText());
-    console.error(violations);
+    interruption.signal.throwIfAborted();
+    console.error(await explain(error, browsing));
+    console.error('Content security policy violations:', violations);
     throw error;
   } finally {
-    await browser.close();
+    await closeBrowser(browser);
     proxy.stop();
   }
 }

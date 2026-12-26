@@ -41,6 +41,13 @@ export class ApiError extends Error {
   }
 }
 
+/** Something other than the server answered a write, such as a proxy's sign-in page. */
+export class UnexpectedAnswer extends Error {
+  constructor() {
+    super('Unexpected answer to a write');
+  }
+}
+
 const refusal = z.object({ error: z.unknown().refine((error) => error !== undefined) });
 
 /** Whether Dial itself gave this answer, and as a word on the request. */
@@ -75,10 +82,10 @@ async function write(method: string, path: string, body?: object): Promise<TxidR
     const text = await response.text();
     throw new ApiError(response.status, text, isRefusal(response, text));
   }
-  // Something other than the server can answer, such as a proxy's sign-in page. That is no word
-  // on the write, so it is an error to retry rather than a Zod one, which would drop it.
+  // That is no word on the write, so it is an error to retry rather than a Zod one, which would
+  // drop it.
   const answer = txidResponseSchema.safeParse(await response.json().catch(() => null));
-  if (!answer.success) throw new Error('Unexpected answer to a write');
+  if (!answer.success) throw new UnexpectedAnswer();
   return answer.data;
 }
 
