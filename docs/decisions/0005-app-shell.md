@@ -39,7 +39,8 @@ mounted again. The keyboard is not a fold: while a field has the focus, a page t
 **The brew logger is a page**, `/brew`. It holds a timer and many fields, and must survive a reload and a locked phone. On a phone its Save takes the place of the dock's
 Brew button, within reach of a thumb. Its draft and timer are kept on the device for each account.
 
-**Motion is the family's**: `springs` and `curves` from the shared `motion.ts`, view transitions between other pages, and a bounce at the ends of a page. Reduced
+**Motion is the family's**: `springs` and `curves` from the shared `motion.ts`, view transitions between other pages, and a bounce at the ends of a page or a scroller.
+One that changes height, as a sheet does while the keyboard opens, stays still. Reduced
 motion turns movement into short fades.
 
 **Pages are neutral.** No card, page or view takes a color from what it shows ([branding](../branding.md)).

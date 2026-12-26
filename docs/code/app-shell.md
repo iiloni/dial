@@ -17,6 +17,7 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 | `lib/splitView.ts` | The widths of the page and the pane, and `paneReveal`, which everything beside a sliding pane follows |
 | `lib/pageTransition.ts` | The slide between other pages, as view transitions. `styles.css` draws them |
 | `lib/backButton.ts` | Android's Back: what is open closes first, newest first, and a main page leaves the app |
+| `lib/scrollBounce.ts` | The bounce of a page or a sheet that is flung into its top or bottom, and not of one that changes height |
 | `lib/shortcuts.ts`, `components/KeyboardShortcuts` | Keyboard shortcuts, which leave fields and dialogs alone; the ones that work on every page, and the list behind `?` |
 | `components/ModeQuestion` | Guided or Streamlined, asked before anything else |
 
