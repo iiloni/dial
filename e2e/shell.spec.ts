@@ -9,6 +9,7 @@ import {
   signUp,
   signUpAtBar,
 } from './helpers';
+import { resizeTo } from './sizes';
 
 // Of a bag no bar has: its view says so, and is a view like any other.
 const BAG = '0199f2aa-0000-7000-8000-000000000001';
@@ -262,9 +263,7 @@ test('the keyboard is no fold: the pane stays when it makes the page short', asy
     content.append(notes);
   });
   await page.locator('#notes').click();
-  await page.setViewportSize({ ...DUO.unfolded, height: 430 });
-  // Longer than a fold takes to settle.
-  await page.waitForTimeout(400);
+  await resizeTo(page, { ...DUO.unfolded, height: 430 });
   await expect(pane(page)).toBeVisible();
   await expect(sheet(page)).toHaveCount(0);
   await expect(page.locator('#notes')).toBeFocused();
@@ -372,9 +371,7 @@ for (const [path, targets] of [
     await expect(targets(page)[0] as Locator).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
     for (const [name, size] of Object.entries(PAGE_SIZES))
       await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-        await page.setViewportSize(size);
-        // Longer than a fold takes to settle.
-        await page.waitForTimeout(300);
+        await resizeTo(page, size);
         for (const target of targets(page)) await expectReachable(page, target);
         expect(await sidewaysScroll(page)).toBe(0);
       });
@@ -396,8 +393,7 @@ test('the sync indicator is in reach at every size, beside the title', async ({
   const indicator = page.getByRole('button', { name: /^Update the server to sync/ });
   for (const [name, size] of Object.entries(PAGE_SIZES))
     await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
+      await resizeTo(page, size);
       for (const target of [indicator, ...inHeader(page)]) await expectReachable(page, target);
       const { x, y, height } = await settled(indicator);
       const heading = await settled(page.getByRole('heading', { level: 1 }));

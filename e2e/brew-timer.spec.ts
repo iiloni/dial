@@ -9,6 +9,7 @@ import {
   signOutAccount,
   switchAccount,
 } from './helpers';
+import { resizeTo } from './sizes';
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const digits = (page: Page) => page.getByRole('timer');
@@ -107,8 +108,7 @@ test('the digits, the buttons and Save fit at every size', async ({ page }) => {
   await press(page, 'Start').click();
   for (const [name, size] of Object.entries(PAGE_SIZES))
     await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
+      await resizeTo(page, size);
       for (const target of [press(page, 'First drip'), press(page, 'Pause')]) {
         const box = await settled(target);
         expect(box.height).toBeGreaterThanOrEqual(64);

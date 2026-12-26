@@ -1,7 +1,7 @@
 import { FOLD, type PageSize } from './devices';
 import { expect, type Page, test } from './fixtures';
 import { type Audited, openPage, PAGES, signInAs } from './pages';
-import { atRest } from './paint';
+import { resizeTo } from './sizes';
 import { setTextZoom, zoomText } from './textZoom';
 
 // Every page with the text as large as Android's font size makes it, which leaves the room around
@@ -111,10 +111,7 @@ for (const [as, pages] of Map.groupBy(PAGES, (page) => page.as ?? 'streamlined')
         if (as !== 'nobody')
           await expect(tab.locator('html')).toHaveCSS('--text-zoom', String(zoom));
         for (const [name, size] of Object.entries(SIZES)) {
-          await tab.setViewportSize(size);
-          // Longer than a fold takes to settle.
-          await tab.waitForTimeout(400);
-          await atRest(tab);
+          await resizeTo(tab, size);
           const found = await misplacedText(tab);
           problems.push(...found.map((each) => `${audited.name}, ${zoom}×, ${name}: ${each}`));
         }

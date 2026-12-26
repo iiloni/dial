@@ -8,6 +8,7 @@ import {
   settled,
   signUp,
 } from './helpers';
+import { resizeTo } from './sizes';
 
 // The Caffeine tab with the taps someone makes. What it shows at which time is tested in
 // `Caffeine.test.tsx`, and what each write does to the rows in `brews-sync.spec.ts`.
@@ -123,8 +124,7 @@ test('everything is in reach at every size, and stands beside the curve where it
   const today = page.getByRole('region', { name: 'Today' });
   for (const [name, size] of Object.entries(PAGE_SIZES))
     await test.step(`${name}, ${size.width} × ${size.height}`, async () => {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
+      await resizeTo(page, size);
       const sideways = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
