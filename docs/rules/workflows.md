@@ -12,6 +12,7 @@ paths:
   - "scripts/changelog.ts"
   - "scripts/change-scope.ts"
   - "scripts/ci-*.sh"
+  - "scripts/*-e2e.ts"
   - "scripts/pr-ci-reuse.ts"
   - "scripts/wait-for-ci.ts"
 ---
@@ -30,4 +31,6 @@ paths:
 - `release.yml` keeps its name: Android version codes count its runs. No job output may contain "dial", or GitHub drops it as part of a
   secret. Every workflow that tags or publishes checks `RELEASES_ENABLED` first, and none starts from a pull request or `main`.
 - `docker-compose.yml` and `deploy/shared/compose.dial.yaml` run the same app: a new setting or image version goes into both.
+- `e2e.yml` runs chosen tests by hand. It is no part of CI: it writes no cache, and no job of it takes a name from `ci.yml`.
+  Its `WORKERS` is the `--workers` of the shards there. `scripts/e2e-workflow.test.ts` checks all of this.
 - Several of these scripts are shared with the other apps (`shared-files.md` here).

@@ -19,16 +19,17 @@ four CPUs, up to four. Smaller hosts and failed resource detection use one. Set
 `DEV_TEST_SLOTS`, which wins over detection. Each run counts the slots it may use, so keep
 the value the same in every shell that shares the queue.
 
-Before it queues for a slot, a run also waits until enough memory is free: 4 GB for `test` and
-`e2e`, 6 GB for the others, and more while swap is almost full or other runs have just started. It
-says what it waits for and gives up after 30 minutes. It holds no place in the queue meanwhile, and
+Before it queues for a slot, a run also waits until enough memory is free: 4 GB for `test`,
+5 GB for `e2e`, 6 GB for the others, and more while swap is almost full or other runs have just
+started. It says what it waits for and gives up after 30 minutes. It holds no place in the queue meanwhile, and
 gives its place up if memory has run short by its turn, so other runs can pass it. `DEV_RUN_MEMORY_MB` overrides the amount, and
 0 turns the wait off.
 
 [`scripts/memory-limit.sh`](scripts/memory-limit.sh) holds the memory limits: one for each of the
 stack's containers, where `check`, `test` and `build` run, and one each for the browsers of `e2e`
-and for Capacitor and Gradle in `android`. A run that reaches its limit is ended and says so,
-except when the limit ended a Gradle daemon left by an earlier build: then only Gradle reports that
+and for Capacitor and Gradle in `android`. The browsers get 8 GB, Capacitor and Gradle 6 GB,
+the app's container 10 GB, and Postgres and Electric 4 GB each. A run that reaches its limit is
+ended and says so, except when the limit ended a Gradle daemon left by an earlier build: then only Gradle reports that
 its daemon is gone. A stack that was already up gets its limits at the next `up`. On GitHub nothing waits for memory and
 nothing is limited.
 
