@@ -249,8 +249,8 @@ type Scheme = 'light' | 'dark';
 
 /**
  * Records every frame that Chromium paints from now on, for a page that is then loaded. What it
- * returns stops that and says which frames were wrong: in the other scheme's color, or empty after
- * the new page had something to see.
+ * returns stops that and says which frames were wrong: in the other scheme's color, empty after the
+ * new page had something to see, or hardly painted at all.
  */
 export async function watchFrames(page: Page, scheme: Scheme) {
   const client = await page.context().newCDPSession(page);
@@ -289,19 +289,30 @@ export async function watchFrames(page: Page, scheme: Scheme) {
           const { data } = context.getImageData(0, 0, width, height);
           let bright = 0;
           let dim = 0;
+          let painted = 0;
           const tones = new Map<number, number>();
           for (let i = 0; i < data.length; i += 4) {
+            // While the window shrinks, Chromium can give a frame larger than the page, with
+            // nothing in the rest. That has no color, and would count as black.
+            if (data[i + 3] !== 255) continue;
+            painted++;
             const tone = (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
             if (tone > 200) bright++;
             if (tone < 60) dim++;
             const step = Math.round(tone / 8);
             tones.set(step, (tones.get(step) ?? 0) + 1);
           }
-          const all = width * height;
           const name = `frame ${at + 1} of ${frames.length}`;
+          // The smallest page that a fold leaves in the largest frame fills a third of it. With less
+          // than a quarter there is too little to judge, so it never passes as good.
+          const share = painted / (width * height);
+          if (share < 0.25) {
+            wrong.push(`${name} has only ${Math.round(share * 100)}% of it painted`);
+            continue;
+          }
           // A page of either scheme has little of the other's: text, a button, a picture.
-          if ((dark ? bright : dim) > all * 0.3) wrong.push(`${name} is in the other scheme`);
-          const empty = Math.max(...tones.values()) > all * 0.999;
+          if ((dark ? bright : dim) > painted * 0.3) wrong.push(`${name} is in the other scheme`);
+          const empty = Math.max(...tones.values()) > painted * 0.999;
           if (empty && filled) wrong.push(`${name} is empty`);
           filled ||= frame.at >= drawnAt && !empty;
         }
