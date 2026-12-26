@@ -321,6 +321,9 @@ const shapeMessages = z.array(
 );
 const shapeColumns = z.record(z.string(), z.object({ type: z.string() }));
 
+/** Electric dropped the shape halfway through a read (409). A device starts over then. */
+export class ShapeDropped extends Error {}
+
 /** Everything a shape has streamed until now, and where its log goes on. */
 export async function readShape(
   request: APIRequestContext,
@@ -337,6 +340,7 @@ export async function readShape(
     const response = await request.get(`/api/shapes/${shape}?${query}`, {
       headers: account.headers,
     });
+    if (response.status() === 409) throw new ShapeDropped(`GET /api/shapes/${shape} answered 409`);
     expect(response.ok(), `GET /api/shapes/${shape} answered ${response.status()}`).toBeTruthy();
     messages.push(...shapeMessages.parse(await response.json()));
     const headers = response.headers();
