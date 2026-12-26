@@ -46,8 +46,12 @@ steps to add or change a collection, the known limits and how to test.
 ## Shapes and storage
 
 - Every answer of the shape proxy says `Cache-Control: no-store`, errors too, and the device asks with `cache: 'no-store'`.
+- `onServerBack` (`lib/compatibility.ts`) ends the outbox's wait. It fires only for a return: the compatibility check is
+  answered after it had not been, or a shape that had itself failed gets through, unless a proxy refused the last write. Any
+  other answer would have a change that a proxy refuses sent in a loop.
 - Only a connection, the compatibility check or a stream that was away itself may call `tryAgainSoon`, never `onServerBack`:
-  a shape that syncs must not hurry one that keeps failing.
+  a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`. Listen with
+  `onConnection` (`lib/localStore.ts`) for both.
 - Electric names a shape's rows by its key columns, so `bar_id` is synced where it is part of the key. Devices drop it.
 - New columns in a shape need a higher `version` of its collection. A collection's `id` never changes.
 - `patches/` has two fixes to the SQLite persistence. A collection that a higher `version` resets must also forget where it was in

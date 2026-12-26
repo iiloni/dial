@@ -830,7 +830,7 @@ async function openNativeDatabase(
  */
 export function createOnlineDetector(): OnlineDetector & {
   isConnected: () => boolean;
-  /** As `subscribe`, but not for a shape that is answered again. */
+  /** As `subscribe`, but not when it is only the server that is back. */
   onConnection: (listener: () => void) => () => void;
 } {
   const network = Capacitor.isNativePlatform()
@@ -846,12 +846,12 @@ export function createOnlineDetector(): OnlineDetector & {
     blocked = Boolean(next.incompatibility);
     if (signedIn || blocked !== wasBlocked) network.notifyOnline();
   });
-  let overShape = false;
-  // Without these the outbox waits for its next try, by then up to a minute away.
+  let onlyServer = false;
+  // Without these the outbox waits for its next try, by then up to 78 seconds away.
   const stopListening = onServerBack(() => {
-    overShape = true;
+    onlyServer = true;
     network.notifyOnline();
-    overShape = false;
+    onlyServer = false;
   });
   return {
     isOnline: () => network.isOnline() && !blocked,
@@ -859,7 +859,7 @@ export function createOnlineDetector(): OnlineDetector & {
     subscribe: (listener) => network.subscribe(listener),
     onConnection: (listener) =>
       network.subscribe(() => {
-        if (!overShape) listener();
+        if (!onlyServer) listener();
       }),
     notifyOnline: () => network.notifyOnline(),
     dispose: () => {

@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { ApiError } from './api';
 import { isSigningOut } from './auth';
-import { CompatibilityError } from './compatibility';
+import { CompatibilityError, noteWriteRefused, onServerBack } from './compatibility';
 import { StayError } from './leavePage';
 import { registerLocalData } from './localData';
 import { createOnlineDetector, outboxName } from './localStore';
@@ -150,6 +150,7 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
       }
     }
   } catch (error) {
+    noteWriteRefused(isProxyRefusal(error));
     const classified = classifyWriteError(error);
     const refused = classified instanceof NonRetriableError;
     const left = transaction.mutations.filter((mutation) => !accepted.has(mutation));
@@ -159,6 +160,7 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
     if (refused) settlePendingWrite(transaction.id);
     throw classified;
   }
+  noteWriteRefused(false);
   updateSyncStatus({ offline: false, signedOut: false });
   unstoredWrites.delete(transaction.id);
   // Out of the outbox now rather than once it streams back: a page that closed in between would
@@ -255,6 +257,13 @@ function classifyWriteError(error: unknown): Error {
   return new Error('Server unreachable');
 }
 
+/** Whether something in front of the server turned a write down, rather than being unable to pass it on. */
+const isProxyRefusal = (error: unknown) =>
+  error instanceof ApiError &&
+  !error.refused &&
+  error.status < 500 &&
+  ![401, 408, 429].includes(error.status);
+
 function reject(reason: string) {
   reportUnsaved(reason);
   return new NonRetriableError(reason);
@@ -264,6 +273,21 @@ function reportUnsaved(reason: string) {
   toast.error('A change could not be saved', { description: reason });
 }
 
+/** Sends what waits, after a try that is under way, which can end in another wait. */
+async function sendAgain() {
+  // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to send before the wait is over.
+  const sender = executor['executor'];
+  await sender?.executeAll();
+  sender?.resetRetryDelays();
+  await sender?.executeAll();
+}
+
+// A try under way as the server comes back may have begun before that, and fail. Before the
+// detector, which starts one: that try needs no second.
+onServerBack(() => {
+  // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to learn of it.
+  if (executor['executor']?.getRunningCount()) sendAgain().catch(() => {});
+});
 const onlineDetector = createOnlineDetector();
 const leaderName = outboxName(user?.id ?? '');
 const leader =
@@ -516,13 +540,14 @@ const updateConnection = () => updateSyncStatus({ offline: !onlineDetector.isCon
 updateConnection();
 window.addEventListener('offline', updateConnection);
 // When the connection returns, and when the app comes back.
-onlineDetector.subscribe(() => {
-  updateConnection();
-  if (unread) readOutbox().catch(() => {});
-});
-// Not when a shape is answered again: one that syncs must not hurry one that keeps failing.
 onlineDetector.onConnection(() => {
+  updateConnection();
   if (onlineDetector.isConnected()) tryAgainSoon();
+});
+// Also when the server is back, which says nothing about the connection: the device is offline until
+// a change gets through, and a shape that does must not hurry one that keeps failing.
+onlineDetector.subscribe(() => {
+  if (unread) readOutbox().catch(() => {});
 });
 
 await executor.waitForInit();
