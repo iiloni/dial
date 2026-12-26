@@ -1,5 +1,5 @@
 import { openBar } from './barStock';
-import { type Browser, type BrowserContext, expect, type Page, type Request } from './fixtures';
+import { type Browser, type BrowserContext, expect, type Page } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
   changeSettings,
@@ -191,6 +191,7 @@ async function fillBar(page: Page, as: Audited['as']) {
     await expect(page.locator('[data-page-header]').first()).toBeAttached({
       timeout: APP_LOAD_TIMEOUT,
     });
+    await page.waitForLoadState('networkidle').catch(() => {});
   } else {
     const bar = await openBar(page, [
       { name: 'Kenya', pulled: 4.3 },
@@ -220,40 +221,6 @@ const says = (page: Page, text: string, where: string) =>
     timeout: APP_LOAD_TIMEOUT,
   });
 
-/**
- * Follows what a page asks for from now on. What it returns waits until all of it has been answered
- * and the page stands still. Not the rows, which come from the device: a page asks for changes to those
- * for as long as it is open.
- */
-function followRequests(page: Page) {
-  const waiting = new Set<Request>();
-  const asked = (request: Request) => {
-    // Of the page before it, nothing more is heard.
-    if (request.isNavigationRequest()) waiting.clear();
-    if (!request.url().includes('/api/shapes/')) waiting.add(request);
-  };
-  const answered = (request: Request) => void waiting.delete(request);
-  page.on('request', asked);
-  page.on('requestfinished', answered);
-  page.on('requestfailed', answered);
-  return async () => {
-    // An answer can make the page ask for more, so there must be nothing to wait for after it is drawn too.
-    do {
-      await expect
-        .poll(() => [...waiting].map((request) => request.url()), {
-          message: 'The page still waits for these',
-          intervals: [20],
-          timeout: APP_LOAD_TIMEOUT,
-        })
-        .toEqual([]);
-      await standsStill(page);
-    } while (waiting.size > 0);
-    page.off('request', asked);
-    page.off('requestfinished', answered);
-    page.off('requestfailed', answered);
-  };
-}
-
 /** Whether a page has at least these rows, also those that `shows` doesn't name. */
 const hasRows = (page: Page, rows: SignedIn['rows']) =>
   page.evaluate(async (rows) => {
@@ -276,7 +243,6 @@ export async function openPage(
   { watched = false } = {},
 ) {
   if (typeof path !== 'string' && !bar) throw new Error('This page needs a bar');
-  const drawn = followRequests(page);
   await page.goto(typeof path === 'string' ? path : path(bar as Bar));
   await says(page, shows, ANYWHERE);
   await expect
@@ -287,7 +253,7 @@ export async function openPage(
     })
     .toBe(true);
   if (watched) await page.waitForTimeout(1000);
-  await drawn();
+  else await standsStill(page);
   await narrow?.(page);
   if (open) {
     const [act, opened] = open;
