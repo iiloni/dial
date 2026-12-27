@@ -1,4 +1,6 @@
-import { Archive, ArchiveRestore, Star, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Pencil, Star } from 'lucide-react';
+import { DeleteButton } from '@/components/DetailView/DetailView';
+import { IconButton } from '@/components/IconButton/IconButton';
 import { Button } from '@/components/ui/button';
 import { openCellarSheet } from '@/lib/cellarSheets';
 import { archiveGear, type GearKind } from '@/lib/gearActions';
@@ -46,42 +48,47 @@ export function ArchivedCard({ kind, id }: { kind: GearKind; id: string }) {
   );
 }
 
-/** At the end of the view: Archive, and Delete for one that no brew was made with. */
-export function PutAway({
+/** In the top right corner: the bin for one that no brew was made with, and the pencil. */
+export function GearTools({
   kind,
   id,
-  archived,
   canDelete,
 }: {
   kind: GearKind;
   id: string;
-  archived: boolean;
   canDelete: boolean;
 }) {
+  const isGrinder = kind === 'grinder';
   return (
-    <div className="flex flex-wrap justify-center gap-2">
-      {!archived && (
-        <Button
-          variant="ghost"
-          className="text-muted-foreground"
-          onClick={() => archiveGear(kind, id, true)}
-        >
-          <Archive aria-hidden />
-          {`Archive ${kind}`}
-        </Button>
-      )}
+    <>
       {canDelete && (
-        <Button
-          variant="ghost"
-          className="text-muted-foreground"
-          onClick={() =>
-            openCellarSheet({ kind: kind === 'grinder' ? 'deleteGrinder' : 'deleteBrewer', id })
+        <DeleteButton
+          label={`Delete ${kind}`}
+          onDelete={() =>
+            openCellarSheet({ kind: isGrinder ? 'deleteGrinder' : 'deleteBrewer', id })
           }
-        >
-          <Trash2 aria-hidden />
-          {`Delete ${kind}`}
-        </Button>
+        />
       )}
-    </div>
+      <IconButton
+        label={`Edit ${kind}`}
+        onClick={() => openCellarSheet({ kind: isGrinder ? 'editGrinder' : 'editBrewer', id })}
+      >
+        <Pencil />
+      </IconButton>
+    </>
+  );
+}
+
+/** At the end of the view of one in use. */
+export function ArchiveButton({ kind, id }: { kind: GearKind; id: string }) {
+  return (
+    <Button
+      variant="ghost"
+      className="self-center text-muted-foreground"
+      onClick={() => archiveGear(kind, id, true)}
+    >
+      <Archive aria-hidden />
+      {`Archive ${kind}`}
+    </Button>
   );
 }

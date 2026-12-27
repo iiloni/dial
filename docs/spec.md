@@ -241,7 +241,7 @@ finished, by name within each. Finished bags are folded: "3 finished". A coffee 
   `openedDate` to today.
 
 **A bag's view** has its age with the working ("17.7 days: 15.3 on the counter, 30 frozen"), dates, weight, price, portions, notes and brews. Its actions take one tap and
-all have Undo. Delete is offered only for a bag without brews, and asks first:
+all have Undo. Delete, a red bin at the top beside the pencil, is offered only for a bag without brews, and asks first:
 
 | Action | What it does |
 | --- | --- |
@@ -307,8 +307,8 @@ taste. A bag's view shows the same list for that bag.
 
 - **A brew's view** shows everything about it and its **session**: the chain of shots that led to it, with grind, yield, time and taste for each, and what changed from
   one to the next.
-- **Edit** opens the logger's fields, without the timer and with the brew's date and time, rating and notes. Nothing is filled in anew. Changes that are left
-  unsaved are kept apart from the draft of a new brew. **Delete** removes it with Undo, which brings back the weight and the caffeine as well.
+- **Edit**, the pencil at the top, opens the logger's fields, without the timer and with the brew's date and time, rating and notes. Nothing is filled in anew. Changes that are left
+  unsaved are kept apart from the draft of a new brew. **Delete**, the red bin beside it, removes it at once, with Undo, which brings back the weight and the caffeine as well.
 - **Brew again** [clones](algorithms.md#cloning-a-brew) it.
 
 **Empty.** "No brews yet", with Brew if there is a bag. With a filter that matches nothing: "No brews match", with Clear filters.

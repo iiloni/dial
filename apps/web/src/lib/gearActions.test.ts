@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { dismiss: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
-vi.mock('./haptics', () => ({ haptics: new Proxy({}, { get: () => () => {} }) }));
+const felt = vi.hoisted((): string[] => []);
+vi.mock('./haptics', () => ({
+  haptics: new Proxy({}, { get: (_, name) => () => felt.push(String(name)) }),
+}));
 vi.mock('./auth', () => ({ getSignedInUser: () => ({ id: 'me' }) }));
 vi.mock('./syncedCollection', async () =>
   (await import('@/test/memoryCollections')).syncedCollectionMock(),
@@ -174,7 +177,9 @@ describe('the log', () => {
     const grinderId = grinder('Niche');
     const values = { ...entry, grinderId, eventType: 'adjust_zero' as const, zeroOffsetDelta: 1.5 };
     actions.logBurrEvent({ ...values, note: 'Cleaned' });
+    felt.length = 0;
     actions.removeLogEntry([...log.keys()][0] as string);
+    expect(felt).toEqual(['warning']);
     expect(log.size).toBe(0);
     undo();
     expect([...log.values()]).toMatchObject([{ ...values, note: 'Cleaned' }]);

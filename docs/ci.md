@@ -12,15 +12,15 @@ tests run on approval.
 | [Other files that only `check` tests](#documentation-only-changes) | All | No | None |
 | Browser test helpers that at most 8 specs use, also beside specs, scripts and guides | None | No | Those specs in all applicable projects on one runner |
 | Only added or modified `e2e/*.spec.ts` files | None | No | Changed files across applicable projects on one runner |
-| `apps/web/src/` (TS, TSX, CSS or SVG) | Web | Yes | Desktop and mobile, plus API if specs also changed |
+| `apps/web/src/` (TS, TSX, CSS or SVG) | Web | [If it uses the change](#native-android-build) | Desktop and mobile, plus API if specs also changed |
 | `apps/server/src/` (TS) | Server | No | Desktop, mobile, API and Postgres |
 | `apps/web/android/app/src/` alone (Java, Kotlin, XML or PNG) | None | Yes | None |
-| Everything else | All | Yes | Desktop, mobile, API and Postgres |
+| Everything else | All | [If it uses the change](#native-android-build) | Desktop, mobile, API and Postgres |
 
 Web or server changes can include specs. Spec names must use only letters, digits, underscores
 and hyphens before `.spec.ts`. Shared code, dependencies, migrations, `dial-brand/`, other scripts,
 workflows, E2E helpers that more specs use, mixed application areas, code deletions and renames, unknown paths and
-unreadable diffs all trigger full CI.
+unreadable diffs all trigger full CI, though some of these go without the Android build.
 
 Ordinary unit tests run once in `check`. The desktop and mobile projects are split into shards, each
 with a runner and stack of its own and three Playwright workers. Desktop has more of them, since it also
@@ -370,8 +370,26 @@ establishing a Dial baseline.
 
 ## Native Android build
 
-`android build` runs for native, web and full plans, and `validation` requires it to succeed. It
-syncs, compiles and unit tests the dev, stable and preview debug APKs on one runner with JDK 21 and SDK 36.
+`android build` belongs to the native, web and full plans, and `validation` requires it to succeed. Only a PR
+that changes nothing the build uses goes without it, and `validation` accepts a skipped build only then.
+`needsAndroid` in [`change-scope.ts`](../scripts/change-scope.ts) decides:
+
+| A PR changes | Android build |
+| --- | --- |
+| Only documentation, `.claude/`, `foundation.json`, web, server or shared source, server migrations, `e2e/`, the Dockerfile, the root Compose files, `.env.example`, `playwright.config.ts`, or the shell, `.mjs`, test, release and gate scripts | No |
+| One of these that `vite.config.ts`, `capacitor.config.ts`, the web app's `package.json`, a Gradle file, `build-channel.ts` or `dev-server.ts` names by its path, such as `packages/shared/src/releases.ts` | Yes |
+| Anything else, such as `apps/web/android/`, those configs, `index.html`, `public/`, `dial-brand/`, a `package.json`, the lockfile, `patches/`, `ci.yml` or an unknown path | Yes |
+| A deletion or rename, or a change CI can't read | Yes |
+
+One file that needs the build is enough. `run e2e`, the [full runs on `main`](#full-runs-on-main), manual runs and merge
+groups always build. A script that this job starts itself has to be added to those rules; none is now.
+
+`check` still bundles the web app for the dev channel. A fault that only the Android build shows, or one in just the
+stable or preview bundle, can therefore reach `main`, where the next full run finds it. A
+[release](releases.md#the-workflows) never takes such a PR for a full pass, so right after one it may first need a
+full run of its own. Taking `merge on pass` off such a PR and adding it again on the same commit also runs its tests again.
+
+The job syncs, compiles and unit tests the dev, stable and preview debug APKs on one runner with JDK 21 and SDK 36.
 It uses no emulator, signing key or secret, so it never opens the app: [android.md](android.md#validate-it) says
 what to check by hand. The E2E `android` project is Chromium with a phone viewport.
 
@@ -421,13 +439,15 @@ and omits the evidence if that parent is unavailable.
 For a single squash on `main`, CI independently computes the required PR scope from the
 landed diff. The [reuse helper](../scripts/pr-ci-reuse.ts) checks the merged PR, its head
 and its latest run for a successful gate matching the parent and tree. It verifies that
-the jobs for that scope or a full suite passed. If approval reused a draft run, it checks
+the jobs for that scope or a full suite passed. It accepts a PR without the Android build only if
+the landed diff needs none either. If approval reused a draft run, it checks
 the original full test results again. A changed base, tree mismatch, failed latest run or
 missing evidence means that `main` runs `check` itself. An explicit rerun bypasses PR tree reuse.
 
 The [Release workflow](releases.md)'s [CI check](../scripts/wait-for-ci.ts) first looks for a full
 pass on the exact tagged commit. Otherwise it waits for pending CI and independently
-checks the approved PR using the same verifier, and accepts it only if the PR ran the full suite.
+checks the approved PR using the same verifier, and accepts it only if the PR ran the full suite,
+the Android build included.
 A partial pass is not enough, since the commit before it may only have been checked. The tag must
 point to the squash, with the tested tree and single parent. Skipped jobs on `main` alone never
 qualify. Missing or mismatched evidence triggers full CI on the tag.
@@ -450,8 +470,8 @@ stop applying.
 
 | What starts CI | What it runs |
 | --- | --- |
-| A PR without a label | `check`, and the Android build if the change needs it |
-| A PR with `merge on pass` | The tests its change needs, or nothing again if a full run already passed on the same merge commit |
+| A PR without a label | `check`, and the [Android build](#native-android-build) if it uses the change |
+| A PR with `merge on pass` | The tests its change needs, and the Android build if it uses the change, or nothing again if a full run already passed on the same merge commit |
 | A PR with `run e2e` | The full suite |
 | A merge to `main` | Nothing if the PR's result covers it, otherwise `check` |
 | The schedule | The full suite, unless this commit already had a full run |

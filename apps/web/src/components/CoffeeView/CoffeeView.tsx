@@ -1,12 +1,12 @@
 import type { Coffee } from '@dial/shared';
-import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Pencil, Plus } from 'lucide-react';
 import { useMemo } from 'react';
 import { BagRow } from '@/components/BagRow/BagRow';
 import { TastingNotes } from '@/components/Beans/CoffeeCard';
 import type { DetailViewProps } from '@/components/DetailHost/detailViews';
 import { MissingDetail } from '@/components/DetailHost/detailViews';
 import { DetailRows, NotesCard } from '@/components/DetailRows/DetailRows';
-import { DetailView } from '@/components/DetailView/DetailView';
+import { DeleteButton, DetailView } from '@/components/DetailView/DetailView';
 import { DriftLink } from '@/components/Drift/DriftLink';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
@@ -48,9 +48,20 @@ export default function CoffeeView({ id }: DetailViewProps) {
       title={coffee.name}
       subtitle={coffee.roaster}
       actions={
-        <IconButton label="Edit coffee" onClick={() => openCellarSheet({ kind: 'editCoffee', id })}>
-          <Pencil />
-        </IconButton>
+        <>
+          {!isRowAwaited && own.length === 0 && (
+            <DeleteButton
+              label="Delete coffee"
+              onDelete={() => openCellarSheet({ kind: 'deleteCoffee', id })}
+            />
+          )}
+          <IconButton
+            label="Edit coffee"
+            onClick={() => openCellarSheet({ kind: 'editCoffee', id })}
+          >
+            <Pencil />
+          </IconButton>
+        </>
       }
     >
       <TastingNotes coffee={coffee} />
@@ -104,28 +115,16 @@ export default function CoffeeView({ id }: DetailViewProps) {
         ]}
       />
       <NotesCard>{coffee.notes}</NotesCard>
-      <div className="flex flex-wrap justify-center gap-2">
-        {!archived && (
-          <Button
-            variant="ghost"
-            className="text-muted-foreground"
-            onClick={() => archiveCoffee(id, true)}
-          >
-            <Archive aria-hidden />
-            Archive coffee
-          </Button>
-        )}
-        {own.length === 0 && (
-          <Button
-            variant="ghost"
-            className="text-muted-foreground"
-            onClick={() => openCellarSheet({ kind: 'deleteCoffee', id })}
-          >
-            <Trash2 aria-hidden />
-            Delete coffee
-          </Button>
-        )}
-      </div>
+      {!archived && (
+        <Button
+          variant="ghost"
+          className="self-center text-muted-foreground"
+          onClick={() => archiveCoffee(id, true)}
+        >
+          <Archive aria-hidden />
+          Archive coffee
+        </Button>
+      )}
     </DetailView>
   );
 }

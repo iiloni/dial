@@ -7,6 +7,11 @@ import { createApp } from './app';
 import { startBackupSchedule } from './backups/service';
 import { env } from './env';
 import { appContentSecurityPolicy, securityHeaders } from './lib/securityHeaders';
+import { onStopSignal, requestStopper } from './lib/shutdown';
+
+// Until any work starts there is nothing to wait for.
+let stop = async () => {};
+onStopSignal(() => stop());
 
 const webDist = env.WEB_DIST_DIR;
 const indexHtml = webDist ? await readFile(join(webDist, 'index.html'), 'utf8') : null;
@@ -49,12 +54,13 @@ const server = serve(
   },
 );
 
-startBackupSchedule();
+// Nothing waits between the start of the server and the `stop` that ends it, so no signal comes between.
+const backupSchedule = startBackupSchedule();
+// A device asks for its changes again, and such a request stays open for up to 20 seconds.
+const stopRequests = requestStopper(server, { cut: (path) => path.startsWith('/api/shapes/') });
 
-for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.once(signal, () => {
-    server.close(() => process.exit(0));
-    // A request that will not finish must not hold up a restart.
-    setTimeout(() => process.exit(0), 5000).unref();
-  });
-}
+stop = async () => {
+  backupSchedule.startNoMore();
+  await stopRequests();
+  await backupSchedule.stop();
+};

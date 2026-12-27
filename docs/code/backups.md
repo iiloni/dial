@@ -12,7 +12,7 @@ Paths are in `apps/server/src/backups`. Start in `operations.ts`: `createBackup`
 | `postgres.ts` | `pg_dump`, `pg_restore` and `psql`, the scratch database, swapping the rows, and what each connection sets (`lockTimeout.ts` for tests to shorten) |
 | `archive.ts`, `zip.ts` | The file: its manifest, checksums and what is refused |
 | `store.ts` | The folder: listing, names, pruning, free space, `schedule.json` and `update.json` |
-| `service.ts` | One backup or restore at a time in the app, the daily schedule, the look for what a cut-off restore left, and what the page is told |
+| `service.ts` | One backup or restore at a time in the app, the daily schedule, the look for what a cut-off restore left, what a stop waits for (`lib/shutdown.ts`), and what the page is told |
 | `beforeUpdate.ts` | The backup before an update, called by `db/migrate.ts` |
 | `access.ts` | Download tickets |
 | `errors.ts` | What an admin is told, and which failures left the old rows certainly in place |
@@ -37,3 +37,4 @@ answers with the rows from before it, and just as it is dropped with a `409` or 
 - `e2e/restore.spec.ts` restores under four devices. It changes the whole server, so it is tagged `@alone`: CI runs it in a
   step of its own, and locally `E2E_ALONE=1 ./scripts/dev.sh e2e restore.spec.ts` does. `e2e/backups.spec.ts` covers the page.
 - `./scripts/dev.sh production-smoke` runs `scripts/production-restore.mjs`: the built image, `scripts/backup.sh`, and a phone that was away.
+  Before that it stops the server during a backup.

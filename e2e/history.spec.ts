@@ -311,7 +311,7 @@ test('an open brew is given the taste that was skipped, and is edited in place',
   await expect(button(page, 'How did it taste?')).toBeHidden();
   await expect(page.getByLabel('The brew').getByText('Balanced')).toBeVisible();
 
-  await button(page, 'Edit').click();
+  await button(page, 'Edit brew').click();
   await expect(page).toHaveURL(/\/brew\?edit=/);
   await page.getByRole('spinbutton', { name: 'Yield' }).fill('37');
   await button(page, 'Save').click();
@@ -326,7 +326,7 @@ test('an open brew is given the taste that was skipped, and is edited in place',
   await button(page, 'Open the brew').click();
   await expect(page.getByRole('dialog', { name: 'Kenya' }).getByText('How much')).toBeHidden();
   await expect(page.getByLabel('The brew')).toContainText('18 g → 37 g');
-  await button(page, 'Edit').click({ trial: true });
+  await button(page, 'Edit brew').click({ trial: true });
 });
 
 /** Copies the only brew of an account back through the years, five for each day. */
@@ -436,8 +436,7 @@ testEverySize('History, a brew and its filters are', {
 
     await rows(page).first().click();
     await expect(button(page, 'Pull again')).toBeInViewport({ ratio: 1 });
-    await expect(button(page, 'Edit')).toBeInViewport({ ratio: 1 });
-    await button(page, 'Delete brew').scrollIntoViewIfNeeded();
+    await expect(button(page, 'Edit brew')).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Delete brew')).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
     await expect(button(page, 'Pull again')).toBeHidden();

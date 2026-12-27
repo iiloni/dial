@@ -68,7 +68,7 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | --- | --- |
 | A page | `Page` with its title; `BrewFrame` for the brew logger |
 | Tabs inside a main page | `PageTabs` with `usePageView` |
-| An open bag, coffee, grinder, brewer or brew | `DetailView` |
+| An open bag, coffee, grinder, brewer or brew | `DetailView`, with `DeleteButton` and then the pencil in its `actions` |
 | Something short to fill in or pick | `BottomSheet`, its buttons in `footer` |
 | A question before what cannot be undone | `ConfirmDialog`. What can be undone gets a toast with Undo instead |
 | Nothing to show yet | `EmptyState`, in the spec's words, with the button that fills it |
