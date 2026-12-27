@@ -124,6 +124,7 @@ export function DetailHost({ layout }: { layout: Pick<DetailLayout, 'split' | 'd
           open={key !== null}
           onOpenChange={(next) => !next && closeDetail()}
           labelledBy={DETAIL_TITLE_ID}
+          pull
           // One that turned into the pane is still open there.
           returnFocus={() => openedDetail.get() === null && focusOpener()}
           onClosed={release}

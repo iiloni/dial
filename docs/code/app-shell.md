@@ -17,6 +17,7 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 | `lib/splitView.ts` | The widths of the page and the pane, and `paneReveal`, which everything beside a sliding pane follows |
 | `lib/pageTransition.ts` | The slide between other pages, as view transitions. `styles.css` draws them |
 | `lib/backButton.ts` | Android's Back: what is open closes first, newest first, and a main page leaves the app |
+| `lib/useSwipeToDismiss.ts`, `lib/settingsSwipe.ts` | The pull down that closes an open view (`SheetFrame`'s `pull`) and Settings (`Page`'s `onPull`) on a phone, from anywhere in it while it is scrolled to the top |
 | `lib/scrollBounce.ts` | The bounce of a page or a sheet that is flung into its top or bottom, and not of one that changes height |
 | `lib/shortcuts.ts`, `components/KeyboardShortcuts` | Keyboard shortcuts, which leave fields and dialogs alone; the ones that work on every page, and the list behind `?` |
 | `components/ModeQuestion` | Guided or Streamlined, asked before anything else |
@@ -47,6 +48,9 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
   loses its focus and scroll, so both are put back after. The scroll goes by what was in sight, not by pixels, and is followed all along (`lib/keepScroll.ts`),
   because the sizes on the way of a fold cut it before the layout changes. Events in the view bubble in React to `DetailHost`, not to the
   sheet, which is why `SheetFrame` checks the DOM before it takes a press for one outside.
+- **The grip over an open view gets no touches of its own.** React gives a portal's container listeners for taps, and Chromium hands a touch that lands
+  beside such an element to it. So the pull listens to the whole sheet, by the DOM's own events, and the grip only takes a mouse there.
+- **A pull that closes Settings moves its content, header, dock and bottom blur by one offset** (`settingsDragY`), because nothing above what is fixed may have a transform.
 - **Nothing above the header, the dock or the pane may have a transform, a filter or `will-change`.** They are fixed, and their glass blurs what is behind them. The
   pager moves pages, not their headers: each draws its header into a host outside the moving part.
 - **The column takes its width beside the pane at once** and the page glides there (`usePaneGlide` in `Page`), so it lays out once and not on every frame.

@@ -1,13 +1,21 @@
 import { X } from 'lucide-react';
-import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'motion/react';
+import {
+  AnimatePresence,
+  motion,
+  useDragControls,
+  useMotionValue,
+  useReducedMotion,
+} from 'motion/react';
 import { Dialog } from 'radix-ui';
-import { type ReactNode, type RefObject, useRef } from 'react';
+import { type ReactNode, type RefObject, useCallback, useRef } from 'react';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { ScrollBox } from '@/components/ui/scroll-area';
 import { useBackHandler } from '@/lib/backButton';
 import { useDesktop } from '@/lib/media';
 import { springs } from '@/lib/motion';
 import { leaveOwnEscape } from '@/lib/ownEscape';
+import { useSwipeToDismiss } from '@/lib/useSwipeToDismiss';
+import { cn } from '@/lib/utils';
 
 type SheetProps = {
   open: boolean;
@@ -63,12 +71,15 @@ export function SheetFrame({
   children,
   initialFocusRef,
   labelledBy,
+  pull = false,
   returnFocus,
   onClosed,
 }: SheetProps & {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** The element that names the sheet, where that is not a `Dialog.Title`. */
   labelledBy?: string;
+  /** On a phone, a pull down from anywhere in it closes it, and not only one at the grip. */
+  pull?: boolean;
   /** Moves the focus as the sheet closes, instead of back to what had it. */
   returnFocus?: () => void;
   /** Once it has slid away. */
@@ -79,6 +90,19 @@ export function SheetFrame({
   const controls = useDragControls();
   const desktop = useDesktop();
   const reduced = useReducedMotion();
+  const y = useMotionValue<number | string>(0);
+  const pullRef = useSwipeToDismiss({
+    dragY: y,
+    onDismiss: () => onOpenChange(false),
+    enabled: pull && open && !desktop,
+  });
+  const attach = useCallback(
+    (element: HTMLDivElement | null) => {
+      content.current = element;
+      pullRef(element);
+    },
+    [pullRef],
+  );
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       {/* A sheet that is there from the start, after a reload or a fold, does not slide in. */}
@@ -95,7 +119,7 @@ export function SheetFrame({
               />
             </Dialog.Overlay>
             <Dialog.Content
-              ref={content}
+              ref={attach}
               asChild
               forceMount
               aria-describedby={undefined}
@@ -136,6 +160,7 @@ export function SheetFrame({
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: reduced ? 0 : desktop ? 16 : '110%', opacity: desktop ? 0 : 1 }}
                 transition={reduced ? { duration: 0 } : springs.smooth}
+                style={{ y }}
                 drag={desktop ? false : 'y'}
                 dragControls={controls}
                 dragListener={false}
@@ -153,8 +178,14 @@ export function SheetFrame({
                 )}
                 <div
                   aria-hidden
-                  className="flex shrink-0 touch-none justify-center pt-2.5 pb-1 md:hidden"
-                  onPointerDown={(event) => controls.start(event)}
+                  className={cn(
+                    'flex shrink-0 justify-center pt-2.5 pb-1 md:hidden',
+                    !pull && 'touch-none',
+                  )}
+                  // A finger pulls the whole sheet, the grip too, where the sheet can be pulled.
+                  onPointerDown={(event) => {
+                    if (!pull || event.pointerType === 'mouse') controls.start(event);
+                  }}
                 >
                   <span className="h-1 w-9 rounded-full bg-foreground/20" />
                 </div>

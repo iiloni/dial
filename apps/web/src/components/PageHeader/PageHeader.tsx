@@ -2,6 +2,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { Settings } from 'lucide-react';
 import {
   animate,
+  type MotionValue,
   motion,
   useMotionValue,
   useMotionValueEvent,
@@ -65,7 +66,14 @@ const follow = { ...slide, delay: 0.1 };
  * place there (on a short page it is there from the start), with the page's controls in a toolbar at the top right. The controls keep to the
  * page column; the blur behind them spans the screen (`PageTopBlur`).
  */
-export function PageHeader({ title }: { title: string }) {
+export function PageHeader({
+  title,
+  offsetY,
+}: {
+  title: string;
+  /** How far a pull that closes the page has moved it, which the header rides (`Page`). */
+  offsetY?: MotionValue<number>;
+}) {
   const measures = titleMeasures(pageMeasure.use());
   const pageSurface = usePageSurface();
   const { scrollY: windowScrollY } = useScroll();
@@ -144,7 +152,7 @@ export function PageHeader({ title }: { title: string }) {
       <motion.header
         data-page-header=""
         className="pointer-events-auto absolute inset-x-0 top-0 pt-[var(--safe-top)]"
-        style={{ x: pageSurface?.x }}
+        style={{ x: pageSurface?.x, y: offsetY }}
       >
         <div className="mx-auto max-w-7xl pr-[var(--page-safe-right)] pl-[var(--page-safe-left)]">
           <div className="@container relative h-[var(--header-height)]">
