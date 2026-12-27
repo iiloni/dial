@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type GuidedStep, guidedActionSchema, type TasteBucket, tasteBucketSchema } from '../lists';
-import { seededRandom } from '../testRandom';
+import { seededRandom, seedParts } from '../testRandom';
 import type { BurrEvent } from './burrs';
 import {
   diagnose,
@@ -407,90 +407,106 @@ const ENDS = ['keep', 'between', 'limit_finer', 'limit_coarser'];
 /** More than it takes to walk the longest scale here, of 400 settings, there by 3 and back by 1. */
 const MOST_SHOTS = 600;
 
+/** In each test below. Together those of one kind simulate 800 or 1,000. */
+const RUNS = 100;
+
 describe('dialing in with simulated shots', () => {
-  it('ends, and then suggests nothing new while the coffee stays the same', () => {
-    const random = seededRandom(13);
-    const ended = new Set<string>();
-    for (let run = 0; run < 1000; run += 1) {
-      const session = dialIn(simulatedCoffee(random));
-      let result = session.next();
-      let shots = 1;
-      while (!ENDS.includes(result.action) && shots < MOST_SHOTS) {
-        result = session.next();
-        shots += 1;
+  it.each(seedParts(13, 10))(
+    'ends, and then suggests nothing new while the coffee stays the same (seed %d)',
+    (seed) => {
+      const random = seededRandom(seed);
+      const ended = new Set<string>();
+      for (let run = 0; run < RUNS; run += 1) {
+        const session = dialIn(simulatedCoffee(random));
+        let result = session.next();
+        let shots = 1;
+        while (!ENDS.includes(result.action) && shots < MOST_SHOTS) {
+          result = session.next();
+          shots += 1;
+        }
+        expect(ENDS).toContain(result.action);
+        ended.add(result.action);
+        for (let more = 0; more < 10; more += 1) expect(session.next().action).toBe(result.action);
       }
-      expect(ENDS).toContain(result.action);
-      ended.add(result.action);
-      for (let more = 0; more < 10; more += 1) expect(session.next().action).toBe(result.action);
-    }
-    expect([...ended].sort()).toEqual([...ENDS].sort());
-  });
+      // Of every part, so of all together.
+      expect([...ended].sort()).toEqual([...ENDS].sort());
+    },
+  );
 
-  it('ends too when some shots channel or are not timed, and times vary', () => {
-    const random = seededRandom(14);
-    for (let run = 0; run < 1000; run += 1) {
-      const session = dialIn(simulatedCoffee(random), (pulled) => ({
-        ...pulled,
-        brewTimeSeconds: random.chance(0.05)
-          ? 0
-          : pulled.brewTimeSeconds * (0.95 + random.next() * 0.1),
-        tasteBucket: random.chance(0.1) ? 'both_sour_bitter' : pulled.tasteBucket,
-      }));
-      let shots = 0;
-      let action: string;
-      do {
-        action = session.next().action;
-        shots += 1;
-      } while (!ENDS.includes(action) && shots < 2 * MOST_SHOTS);
-      expect(ENDS).toContain(action);
-    }
-  });
-
-  it('stays settled when the times of one recipe vary a little', () => {
-    const random = seededRandom(16);
-    let settled = 0;
-    for (let run = 0; run < 800; run += 1) {
-      const session = dialIn(simulatedCoffee(random), (pulled) => ({
-        ...pulled,
-        brewTimeSeconds: pulled.brewTimeSeconds * (0.97 + random.next() * 0.06),
-      }));
-      let result = session.next();
-      for (let shots = 0; shots < MOST_SHOTS && !ENDS.includes(result.action); shots += 1) {
-        result = session.next();
+  it.each(seedParts(14, 10))(
+    'ends too when some shots channel or are not timed, and times vary (seed %d)',
+    (seed) => {
+      const random = seededRandom(seed);
+      for (let run = 0; run < RUNS; run += 1) {
+        const session = dialIn(simulatedCoffee(random), (pulled) => ({
+          ...pulled,
+          brewTimeSeconds: random.chance(0.05)
+            ? 0
+            : pulled.brewTimeSeconds * (0.95 + random.next() * 0.1),
+          tasteBucket: random.chance(0.1) ? 'both_sour_bitter' : pulled.tasteBucket,
+        }));
+        let shots = 0;
+        let action: string;
+        do {
+          action = session.next().action;
+          shots += 1;
+        } while (!ENDS.includes(action) && shots < 2 * MOST_SHOTS);
+        expect(ENDS).toContain(action);
       }
-      const { action, nextStep } = result;
-      expect(ENDS).toContain(action);
-      // At step 2 a flow that comes into the window goes on to step 3, as it should.
-      if (action === 'keep' || nextStep !== 4) continue;
-      for (let more = 0; more < 20; more += 1) expect(session.next().action).toBe(action);
-      settled += 1;
-    }
-    expect(settled).toBeGreaterThan(50);
-  });
+    },
+  );
 
-  it('starts again with the coarse grind once a dialed-in bag has aged', () => {
-    const random = seededRandom(15);
-    let aged = 0;
-    for (let run = 0; run < 1000; run += 1) {
-      const coffee = simulatedCoffee(random);
-      const session = dialIn(coffee);
-      let result = session.next();
-      for (let shots = 0; shots < MOST_SHOTS && !ENDS.includes(result.action); shots += 1) {
-        result = session.next();
+  it.each(seedParts(16, 8))(
+    'stays settled when the times of one recipe vary a little (seed %d)',
+    (seed) => {
+      const random = seededRandom(seed);
+      let settled = 0;
+      for (let run = 0; run < RUNS; run += 1) {
+        const session = dialIn(simulatedCoffee(random), (pulled) => ({
+          ...pulled,
+          brewTimeSeconds: pulled.brewTimeSeconds * (0.97 + random.next() * 0.06),
+        }));
+        let result = session.next();
+        for (let shots = 0; shots < MOST_SHOTS && !ENDS.includes(result.action); shots += 1) {
+          result = session.next();
+        }
+        const { action, nextStep } = result;
+        expect(ENDS).toContain(action);
+        // At step 2 a flow that comes into the window goes on to step 3, as it should.
+        if (action === 'keep' || nextStep !== 4) continue;
+        for (let more = 0; more < 20; more += 1) expect(session.next().action).toBe(action);
+        settled += 1;
       }
-      if (result.action !== 'keep') continue;
-      const { doseGrams, yieldGrams, grindSetting } = session.recipe();
-      const flow = (age: number) => {
-        const { brewTimeSeconds } = coffee.pull(doseGrams, yieldGrams, grindSetting, age);
-        return (brewTimeSeconds * 2 * doseGrams) / yieldGrams;
-      };
-      const now = coffee.pull(doseGrams, yieldGrams, grindSetting, 1);
-      if (now.tasteBucket === 'balanced' || flow(1) >= 20) continue;
-      expect(session.next(1)).toMatchObject({ nextStep: 2 });
-      aged += 1;
-    }
-    expect(aged).toBeGreaterThan(50);
-  });
+      expect(settled).toBeGreaterThan(6);
+    },
+  );
+
+  it.each(seedParts(15, 10))(
+    'starts again with the coarse grind once a dialed-in bag has aged (seed %d)',
+    (seed) => {
+      const random = seededRandom(seed);
+      let aged = 0;
+      for (let run = 0; run < RUNS; run += 1) {
+        const coffee = simulatedCoffee(random);
+        const session = dialIn(coffee);
+        let result = session.next();
+        for (let shots = 0; shots < MOST_SHOTS && !ENDS.includes(result.action); shots += 1) {
+          result = session.next();
+        }
+        if (result.action !== 'keep') continue;
+        const { doseGrams, yieldGrams, grindSetting } = session.recipe();
+        const flow = (age: number) => {
+          const { brewTimeSeconds } = coffee.pull(doseGrams, yieldGrams, grindSetting, age);
+          return (brewTimeSeconds * 2 * doseGrams) / yieldGrams;
+        };
+        const now = coffee.pull(doseGrams, yieldGrams, grindSetting, 1);
+        if (now.tasteBucket === 'balanced' || flow(1) >= 20) continue;
+        expect(session.next(1)).toMatchObject({ nextStep: 2 });
+        aged += 1;
+      }
+      expect(aged).toBeGreaterThan(5);
+    },
+  );
 });
 
 describe('the recommendation', () => {

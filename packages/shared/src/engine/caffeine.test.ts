@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Archetype, CaffeineClass } from '../lists';
-import { seededRandom } from '../testRandom';
+import { seededRandom, seedParts } from '../testRandom';
 import {
   activeMg,
   bedtimeProjection,
@@ -86,9 +86,9 @@ describe('activeMg', () => {
     expect(activeMg(none, at('09:00'), 5)).toBe(0);
   });
 
-  it('is never negative, and only falls between drinks', () => {
-    const random = seededRandom(5);
-    for (let run = 0; run < 300; run += 1) {
+  it.each(seedParts(5, 5))('is never negative, and only falls between drinks (seed %d)', (seed) => {
+    const random = seededRandom(seed);
+    for (let run = 0; run < 60; run += 1) {
       const some = Array.from({ length: random.int(0, 8) }, () =>
         drink(random.int(0, 72) * HOUR, random.int(0, 400), random.int(0, 8) / 4),
       );
