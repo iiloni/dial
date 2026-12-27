@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   countQueuedWrites,
   createOnlineDetector,
+  deleteLocalDatabase,
   openLocalDatabase,
   openOutbox,
 } from './localStore';
@@ -517,6 +518,45 @@ it('does not hold up a sign-out when the database never closes', async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe('deleting a database whose files are partly in use', () => {
+  const inUse = new DOMException('In use', 'NoModificationAllowedError');
+
+  function storeFiles(names: string[], held: string) {
+    const files = new Set(names);
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: {
+        getDirectory: async () => ({
+          async *keys() {
+            yield* [...files];
+          },
+          removeEntry: async (name: string) => {
+            if (name === held) throw inUse;
+            files.delete(name);
+          },
+        }),
+      },
+    });
+    return files;
+  }
+
+  it('deletes the others, says that one is left, and leaves another account alone', async () => {
+    const files = storeFiles(
+      ['dial-ada.sqlite-journal', 'dial-ada.sqlite-wal', 'dial-ada.sqlite', 'dial-ada2.sqlite'],
+      'dial-ada.sqlite-journal',
+    );
+    await expect(deleteLocalDatabase('ada')).rejects.toBe(inUse);
+    expect([...files]).toEqual(['dial-ada.sqlite-journal', 'dial-ada2.sqlite']);
+  });
+
+  it('keeps the journal of a database that stays, which may need it', async () => {
+    const names = ['dial-ada.sqlite-journal', 'dial-ada.sqlite'];
+    const files = storeFiles(names, 'dial-ada.sqlite');
+    await expect(deleteLocalDatabase('ada')).rejects.toBe(inUse);
+    expect([...files]).toEqual(names);
+  });
 });
 
 describe('starting several tabs at once', () => {

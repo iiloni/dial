@@ -3,6 +3,7 @@ import {
   APP_LOAD_TIMEOUT,
   addAccount,
   expectPageOf,
+  keptData,
   openAccounts,
   settled,
   signIn,
@@ -156,6 +157,56 @@ test('a page whose account signed out elsewhere does nothing as another', async 
   });
   expect(written.ok()).toBeTruthy();
   await tab.close();
+});
+
+test('what a closing tab still had open is deleted without another start', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'What is left on the device does not depend on the layout.');
+  const kept = async (on: Page) => (await keptData(on)).filter((name) => name.includes('gone'));
+  // A worker has the database's file open, as a tab's does, until the app has failed to delete it.
+  const tab = await page.context().newPage();
+  await tab.goto('/login');
+  await tab.evaluate(async () => {
+    const code = `(async () => {
+      const root = await navigator.storage.getDirectory();
+      await root.getFileHandle('dial-gone.sqlite-journal', { create: true });
+      const file = await root.getFileHandle('dial-gone.sqlite', { create: true });
+      const handle = await file.createSyncAccessHandle();
+      new BroadcastChannel('in-use').onmessage = () => handle.close();
+      postMessage('open');
+    })()`;
+    const worker = new Worker(URL.createObjectURL(new Blob([code])));
+    await new Promise((resolve) => {
+      worker.onmessage = resolve;
+    });
+    Object.assign(window, { worker });
+    localStorage.setItem('dial-account-removed:gone', 'true');
+  });
+  expect(await kept(tab)).toHaveLength(2);
+
+  await page.addInitScript(() => {
+    const remove = FileSystemDirectoryHandle.prototype.removeEntry;
+    FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
+      try {
+        await remove.apply(this, args);
+      } catch (error) {
+        Object.assign(window, { refused: (error as Error).name });
+        new BroadcastChannel('in-use').postMessage('refused');
+        throw error;
+      }
+    };
+  });
+  await page.goto('/login');
+  await expect.poll(() => kept(page)).toEqual([]);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('dial-account-removed:gone')))
+    .toBeNull();
+  // The first try did fail.
+  expect(await page.evaluate(() => (window as unknown as { refused?: string }).refused)).toBe(
+    'NoModificationAllowedError',
+  );
 });
 
 test('an address names its account, as a bookmark of it does', async ({ page, isMobile }) => {
