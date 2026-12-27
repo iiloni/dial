@@ -568,6 +568,9 @@ describe('a new brew', () => {
   });
 
   it('shows the essential fields in Guided, and the others behind More', async () => {
+    // Motion leaves out a draw at the same moment as the last one, which would be what shows the rest.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
     setMode('guided');
     await open(kenya().espresso);
     expect(screen.queryByRole('group', { name: 'Pre-infusion' })).toBeNull();
