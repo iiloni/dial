@@ -312,7 +312,8 @@ jobs:
     needs: reuse
     if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope == 'specs'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # One at a time, and a changed helper can choose up to 8 specs, the slow page audit among them.
+    timeout-minutes: 45
     strategy:
       matrix:
         shard: [1]
