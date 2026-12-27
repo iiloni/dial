@@ -37,7 +37,9 @@ Only the app is published to the host, on one port per worktree, from 12080 to 1
 uses 16080 to 20000, Throw 20080 to 24000 and Catch 24080 to 28000. Project names start with
 `dial_`, and the per-worktree lock, volumes and the download cache carry Dial's name, so stacks of
 all four apps run side by side on one machine; only the test slots above are shared. Postgres and Electric stay
-on the stack's private network. The pnpm download cache (`dial-pnpm-store`) is the only
+on the stack's private network. That Postgres doesn't wait for the disk (`fsync=off`), which keeps the
+integration tests quick on a busy machine: if the whole computer crashes, its data may be damaged, and
+`./scripts/dev.sh reset` starts anew. The pnpm download cache (`dial-pnpm-store`) is the only
 volume shared between worktrees.
 Each worktree also keeps its own pnpm metadata cache, so repeated `up` runs can reuse
 lockfile supply-chain verification results.
