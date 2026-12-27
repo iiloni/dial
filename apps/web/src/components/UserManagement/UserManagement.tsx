@@ -133,7 +133,7 @@ export function UserManagement({ currentUserId, onAccessDenied }: Props) {
       </div>
       <SettingsSection
         title="Server accounts"
-        description="Admins can manage every account and invite people."
+        description="Admins can manage every account and invite people. Change your own password in Account settings."
         action={
           <IconButton label="Refresh users" disabled={loading} onClick={reload}>
             <RefreshCw className={cn(loading && data && 'animate-spin')} />
