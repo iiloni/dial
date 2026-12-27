@@ -1,5 +1,5 @@
 import { CloudAlert, CloudOff, CloudUpload } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -79,6 +79,7 @@ export function SyncIndicator() {
   const status = useSyncStatus();
   const { pending, signedOut, blocked } = status;
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   /** The change the question is about, which stays there while the question closes. */
   const [asked, setAsked] = useState<BlockedChange | null>(null);
   const [asking, setAsking] = useState(false);
@@ -124,6 +125,7 @@ export function SyncIndicator() {
       {(problem || slow) && (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger
+            ref={trigger}
             aria-label={words}
             className="fade-in-0 relative flex h-11 min-w-11 shrink-0 animate-in items-center justify-center gap-1.5 rounded-full outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring @min-[26.7rlh]:px-3 data-[state=open]:bg-accent"
           >
@@ -144,7 +146,7 @@ export function SyncIndicator() {
             align="end"
             collisionPadding={12}
             aria-label={title}
-            className="flex w-[min(18rem,calc(100vw-1.5rem))] flex-col gap-2 p-4"
+            className="flex max-h-(--radix-popover-content-available-height) w-[min(calc(18rem*var(--text-zoom)),calc(100vw-1.5rem))] flex-col gap-2 overflow-y-auto p-4 [&>*]:shrink-0"
           >
             <p className="font-semibold">{title}</p>
             <p className="text-muted-foreground text-sm">{body}</p>
@@ -155,6 +157,8 @@ export function SyncIndicator() {
                 className="mt-1 self-end rounded-full"
                 disabled={discarding === problem.discards.id}
                 onClick={() => {
+                  // Which the question gives the focus back to: this button is gone by then.
+                  trigger.current?.focus();
                   setOpen(false);
                   setAsked(problem.discards);
                   setAsking(true);

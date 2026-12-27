@@ -5,8 +5,8 @@ must answer is in [the data model](data-model.md#answers), and why it works this
 0003](decisions/0003-offline-and-protocol.md). The design is Throw's (its ADRs 0002, 0003 and 0016), as Bounce
 and Catch changed it.
 
-- [How it works](#how-it-works): [down](#down), [up](#up), [taken changes](#taken-changes), [predicted
-  rows](#predicted-rows), [tabs](#tabs), [accounts and sessions](#accounts-and-sessions), [the
+- [How it works](#how-it-works): [down](#down), [up](#up), [taken changes](#taken-changes), [blocked
+  changes](#blocked-changes), [predicted rows](#predicted-rows), [tabs](#tabs), [accounts and sessions](#accounts-and-sessions), [the
   protocol](#the-protocol-and-updates), [the Android app](#in-the-android-app)
 - [Add a collection](#add-a-collection) and [change one](#change-a-collection)
 - [Known limits](#known-limits)
@@ -47,6 +47,7 @@ the changes were made.
 | What happens | What the outbox does |
 | --- | --- |
 | No connection, a server error, a proxy's answer, a timeout | Tries again, for as long as it takes |
+| A proxy's refusal, while the server itself is there | The same, and says [what is blocked](#blocked-changes) |
 | 401, or a protocol the server does not speak (426) | Waits for a sign-in or an update |
 | The server refuses the change (another 4xx of its own) | Drops that change, undoes it, says so and sends the rest |
 | The answer was lost | Sends the change again, which every route must allow |
@@ -57,7 +58,7 @@ page has heard its answer, which a busy page does late. So reads are committed a
 are in [Known limits](#known-limits).
 
 An answer is the server's own only with the `X-Dial-Protocol` header, which it puts on all of them. A gateway
-in front of it can refuse a request too, and that must not drop the change.
+in front of it can refuse a request too, and that must not drop the change by itself.
 
 A change leaves the outbox when the server has it. Its row stays as the device changed it until Electric streams
 the transaction the server named (`txid`), and the next change waits for that, for up to 30 seconds. A row that
@@ -170,6 +171,39 @@ taken is kept as above, so a retry sends only the rest, and a refusal of the res
 had read an older change to another field would hide that one, so once the older ones are read,
 `showThroughNewer` copies their fields into the newer ones. A copied field is never sent. When the server
 refuses a change, the later ones to its row get back what it had replaced.
+
+### Blocked changes
+
+A firewall or proxy between the device and its server can refuse one change for good, such as for a word in it. The
+change is first in the outbox, so everything behind it waits as well. The header then says "Blocked", names the change
+and offers to discard it. The change is still sent as often as any other that fails, and goes out by itself once it is
+let through.
+
+**"Blocked" is only said when all of this holds** (`pushWrites`, `isProxyRefusal`). Anything else is "Offline" or
+"Signed out", where waiting helps:
+
+- the answer is a 4xx other than 401, 408 and 429, or a 2xx that is no word on the change
+- it has no `X-Dial-Protocol`, so Dial did not give it
+- the server answers a compatibility check made right after it (`isServerThere`). A hotel's sign-in page and a proxy whose
+  server restarts answer that check themselves
+
+Only the tab with the outbox can say it. Another tab undoes its change and reports it, as it does without a connection.
+
+**Discarding** (`discardBlockedWrite`) asks first and cannot be undone. The change is dropped in place of its next try and
+undone here, with the rows it predicted, and the rest is sent at once. Without a connection nothing is discarded. If the
+change gets through before the answer to the question, it stays and the question goes.
+
+Later changes were made on top of the discarded one. **What the server would refuse without it goes too, and what it would
+take stays** (`dropDependants`, `blockedWrites.ts`):
+
+- When the discarded change made a row, later changes to that row go, and so does what `needs` it, such as the bag of a
+  coffee or the brew from a bag. That goes on: the caffeine of that brew goes as well.
+- A field that only `mentions` the row, such as a brew's grinder, is emptied, and the change stays.
+- An edit or a delete that is discarded takes nothing along.
+- Grams that a later change predicted move by what the discarded one had taken (`weights`), so a bag has right away what
+  the server will say. This also holds when the server itself refuses a change.
+
+If an earlier try did arrive and only its answer was lost, the server has the row, and it shows again as it streams.
 
 ### Predicted rows
 
@@ -289,8 +323,14 @@ lists named here.
      },
      // Fields that only make sense as one: changing either sends both.
      together: [['remainingWeightGrams', 'initialWeightGrams']],
+     // What a change is about, in the middle of a sentence. A blocked one is named with it.
+     title: ({ name }) => `the coffee ${name}`,
    });
    ```
+
+   A row that names others says which it cannot do without (`needs`) and which the server clears when they are gone
+   (`mentions`), as field and collection id: `needs: { bagId: 'bags' }`. `weights` lists the grams that other changes take
+   from. [Blocked changes](#blocked-changes) says what they are for.
 
    A request gets only what the outbox kept of the change, which an older build may have written, so parse it.
    `insertSets` is for a create that also changes a row the server has already, as `userSettings` does.
@@ -362,6 +402,10 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - A delete that takes rows of another collection along (a grinder's log, a bag's portions) waits for them there
   too. When another device had deleted them all already, they never stream, and the next change is sent up to 30
   seconds later.
+- **In the Android app a proxy's refusal reads as "Offline".** The app's page has another origin than the server, and a
+  proxy's page lacks the headers that would let it read the answer. The change waits and is sent as usual, but it cannot be
+  discarded there.
+- A proxy that answers 401 itself reads as an ended session.
 - A queued change hides what other devices did to the other fields of its row until it is sent.
 - Two tabs that each make a user's first settings change show only their own until both have synced.
 - A second tab's changes are not ordered with those the first has queued.
@@ -384,6 +428,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   why.
 - `e2e/sync-lost.spec.ts` loses the answers to creates and deletes of every collection and opens the app offline. A new
   collection gets a line there, and one in `replays.integration.test.ts` of the server.
+- `e2e/blocked-changes.spec.ts` has a proxy refuse changes: keeping, discarding, what waits behind, tabs and accounts.
+  `lib/blockedWrites.test.ts` checks what each collection says of itself.
 - `e2e/sync-return.spec.ts` covers a server that is away for so long that the outbox waits, and comes back without an
   `online` event.
 - `e2e/shared-database.spec.ts` ends a tab halfway through a save and reads the database in another. It fails without the
