@@ -3,11 +3,16 @@ import { LogOut, Server } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { AccountAvatar } from '@/components/AccountAvatar/AccountAvatar';
-import { askToSignOut, refreshAccounts } from '@/components/AccountSwitcher/deviceAccounts';
+import {
+  askToSignOut,
+  refreshAccounts,
+  signOutRequest,
+} from '@/components/AccountSwitcher/deviceAccounts';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
 import { useAccountLocked } from '@/lib/account';
 import { signOutCurrentAccount as endSession, unsyncedChanges } from '@/lib/accounts';
 import { getAccounts, getSignedInUser, type SignedInUser } from '@/lib/auth';
+import { haptics } from '@/lib/haptics';
 import { getServerUrl } from '@/lib/serverUrl';
 import { AccountSessions } from './AccountSessions';
 import { ChangeName } from './ChangeName';
@@ -85,7 +90,14 @@ export function SignOut() {
       if (account && (await unsyncedChanges(account).catch(() => null)) !== 0) {
         await askToSignOut(account);
         setLeaving(false);
-      } else await endSession();
+        return;
+      }
+      const unsent = await endSession(0);
+      // The page loads again, unless a change was saved meanwhile.
+      if (!unsent || !account) return;
+      setLeaving(false);
+      haptics.toggle();
+      signOutRequest.set({ account, again: true, ...unsent });
     } catch {
       setLeaving(false);
       toast.error('Could not finish signing out. Try again.');

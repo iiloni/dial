@@ -65,6 +65,8 @@ export type Outbox = {
   durable: boolean;
   /** The writes the server has taken, kept in the same database. Null where nothing is. */
   taken: TakenStore | null;
+  /** Calls `listener` when another tab deletes it, as a sign-out does. What this page has of it is gone. */
+  onDeleted: (listener: () => void) => void;
   /** Deletes it, for good: a send still under way cannot bring it back. */
   destroy: () => Promise<void>;
 };
@@ -86,6 +88,9 @@ export async function openOutbox(
         storage,
         durable: true,
         taken: storage,
+        onDeleted: (listener) => {
+          storage.onDeleted = listener;
+        },
         destroy: () => {
           storage.close();
           return deleteOutbox(userId);
@@ -99,7 +104,7 @@ export async function openOutbox(
     }
   }
   const storage = new MemoryStorage();
-  return { storage, durable: false, taken: null, destroy: storage.clear };
+  return { storage, durable: false, taken: null, onDeleted: () => {}, destroy: storage.clear };
 }
 
 const OUTBOX_STORE = 'transactions';
@@ -124,6 +129,7 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
   private readonly gone = new Set<string>();
   /** Queued writes this page has stored or read. */
   private readonly known = new Set<string>();
+  onDeleted = () => {};
 
   constructor(
     private readonly name: string,
@@ -211,9 +217,12 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
         const database = request.result;
         this.database = database;
         database.onclose = () => this.letGo(database);
-        database.onversionchange = () => {
+        database.onversionchange = ({ newVersion }) => {
           this.letGo(database);
           database.close();
+          if (newVersion !== null) return;
+          this.known.clear();
+          this.onDeleted();
         };
         resolve(database);
       };
@@ -870,13 +879,12 @@ async function openNativeDatabase(
  * Whether writes can be sent: the device has a connection, and the server and this app speak
  * one protocol. The Android app asks the system rather than the WebView's `navigator.onLine`.
  */
-export function createOnlineDetector(
-  /** Whether the user is being signed out here, in this tab or another. */
-  isSigningOut = () => false,
-): OnlineDetector & {
+export function createOnlineDetector(): OnlineDetector & {
   isConnected: () => boolean;
-  /** As `subscribe`, but not when it is only the server that is back. */
+  /** As `subscribe`, but not when only the outbox is woken, as it is when the server is back. */
   onConnection: (listener: () => void) => () => void;
+  /** Has the outbox send at once what waits for its next try, by then up to 78 seconds away. */
+  wakeOutbox: () => void;
 } {
   const network = Capacitor.isNativePlatform()
     ? new NativeOnlineDetector()
@@ -891,24 +899,22 @@ export function createOnlineDetector(
     blocked = Boolean(next.incompatibility);
     if (signedIn || blocked !== wasBlocked) network.notifyOnline();
   });
-  let onlyServer = false;
-  // Without these the outbox waits for its next try, by then up to 78 seconds away.
-  const stopListening = onServerBack(() => {
-    // What waits is about to be deleted, as the user was told. If that is cut short, it goes out at
-    // the outbox's own next try.
-    if (isSigningOut()) return;
-    onlyServer = true;
+  let onlyOutbox = false;
+  const wakeOutbox = () => {
+    onlyOutbox = true;
     network.notifyOnline();
-    onlyServer = false;
-  });
+    onlyOutbox = false;
+  };
+  const stopListening = onServerBack(wakeOutbox);
   return {
     isOnline: () => network.isOnline() && !blocked,
     isConnected: () => network.isOnline(),
     subscribe: (listener) => network.subscribe(listener),
     onConnection: (listener) =>
       network.subscribe(() => {
-        if (!onlyServer) listener();
+        if (!onlyOutbox) listener();
       }),
+    wakeOutbox,
     notifyOnline: () => network.notifyOnline(),
     dispose: () => {
       unsubscribe();

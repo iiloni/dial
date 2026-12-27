@@ -9,6 +9,7 @@ import {
 import { getAuthToken } from './auth';
 import { getServerUrl } from './serverUrl';
 import { tryAgainSoon } from './shapeRetry';
+import { refuseHeld } from './signOutMark';
 import { getSyncStatus, subscribeToSyncStatus, updateSyncStatus } from './syncStatus';
 
 export class CompatibilityError extends Error {
@@ -220,7 +221,17 @@ function headersOf(input: Parameters<typeof fetch>[0], init?: RequestInit) {
   return headers;
 }
 
-export const compatibleFetch: typeof fetch = async (input, init) => {
+export const compatibleFetch: typeof fetch = (input, init) => gatedFetch(input, init);
+
+/** Sends a change from the outbox, unless its account is signing out by the time it would leave. */
+export const sendChange: typeof fetch = (input, init) => gatedFetch(input, init, refuseHeld);
+
+/** `beforeSending` runs once the check is through, which can take ten seconds. */
+async function gatedFetch(
+  input: Parameters<typeof fetch>[0],
+  init?: RequestInit,
+  beforeSending?: () => void,
+) {
   await ensureCompatible().catch((error: unknown) => {
     if (error instanceof Error) unsent.add(error);
     throw error;
@@ -229,6 +240,7 @@ export const compatibleFetch: typeof fetch = async (input, init) => {
   headers.set(API_PROTOCOL_HEADER, String(API_PROTOCOL_VERSION));
   const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
   const underWay = method === 'GET' ? 0 : 1;
+  beforeSending?.();
   writesUnderWay += underWay;
   const response = await fetch(input, { ...init, headers }).finally(() => {
     writesUnderWay -= underWay;
@@ -236,7 +248,7 @@ export const compatibleFetch: typeof fetch = async (input, init) => {
   if (response.status === 401) noteRefusal(headers);
   await observeProtocolResponse(response);
   return response;
-};
+}
 
 /**
  * Each attempt carries the token this device holds when it is sent: Electric works its headers

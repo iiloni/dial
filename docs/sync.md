@@ -97,8 +97,6 @@ The outbox is woken once for a return, and adds no request to a server that is s
 - A change on its way as the server comes back may have been sent before that. If it fails, there is one more try at
   once. A try whose own check found the server back has sent nothing yet, and gets no second one. Nor does the next
   change, if the one on its way got through.
-- **While the account is signing out it wakes nothing**: what waits is about to be deleted, as the user was told. If the
-  sign-out is cut short, the changes are still there and go out at the outbox's own next try, or from the next page.
 
 ### Taken changes
 
@@ -247,6 +245,32 @@ that account's token and never a cookie. What the device keeps is deleted when t
 (`lib/localData.ts`; the places are listed at the top of `lib/accounts.ts`). Before that the session goes, so a
 sign-out cut short has either deleted nothing or is finished by the next page. While an account signs out
 nothing is written for it.
+
+**No change leaves the device while its account signs out**, as its user agreed to lose those. Many things wake the
+outbox: its own next try, the connection or the server returning, the tab that had it closing, the change before getting
+through. So one place keeps the changes, whatever woke it: `sendUnlessHeld` (`lib/collections.ts`), before each request,
+and once more after the compatibility check, which can take ten seconds. A change that is kept waits there. It has not
+failed, so it stays on the screen, in its place in the queue, with as many failures as it had. It goes at once if the
+account stays. If another tab's sign-out did delete the outbox, what this page still has of it is never sent, also when the
+account signs in again (`givenUp`). What the page changes from then on is.
+
+**The changes are counted again.** The question before a sign-out says how many unsent changes it deletes, but another tab
+can save one while it is open. So once it is confirmed they are counted again, after no tab can save any more (`countHeld`
+in `lib/signOutMark.ts`). With no more than the user agreed to, the sign-out goes on. With more, or if they cannot be
+counted, nothing has happened yet and the same question asks again. That is also so when nothing was asked before, as there
+were none.
+
+- The account's mark in local storage says `counting` meanwhile, which holds its changes as signing out does. Nobody has
+  agreed to lose those yet, so nothing may delete or finish then. While it asks again there is no mark.
+- A mark can take up to a second to reach another tab. So each tab holds a shared Web Lock while it can save
+  (`tellWhenHeld`), and lets go once it has heard of the mark and stored what it was saving. The count waits for that: a
+  few milliseconds, or a second at most for a tab that does not answer. A tab can be as late to hear that a count is over, so
+  the next one in the same tab begins a second after the last at the earliest.
+- A device that does not say within five seconds how many there are counts as one that cannot be read.
+- If the tab closes during a count, the mark is taken off as for a sign-out that was cut short.
+
+A page with an open form stays when its account signs out in another tab, until the form is closed. If the account is back
+by then, the page loads again all the same, once what the form became is stored: its rows and its outbox were deleted.
 
 In the browser, that next page can start before a closed tab's files are let go. It then tries again in the
 background for two seconds, so that no start waits, and each time only if the account is still signed out.
@@ -413,6 +437,16 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   proxy's page lacks the headers that would let it read the answer. The change waits and is sent as usual, but it cannot be
   discarded there.
 - A proxy that answers 401 itself reads as an ended session.
+- **A sign-out can still miss a change**, or send one that its user agreed to lose:
+  - A request that has already left cannot be called back. The server may still take that one change.
+  - A tab that has not heard of the sign-out after a second is not waited for. What it saves by then is not counted, and can
+    still be sent. Without Web Locks (plain HTTP) nothing is waited for at all.
+  - A tab without the outbox sends its changes directly, so one still on its way after that second is not counted.
+  - Changes are counted, not told apart: when one was sent and another made, the number is the same and nobody is asked.
+  - In a browser that keeps no outbox (`durable` is false), each tab's changes are only its own. Another tab cannot count
+    them, and they are sent if the account signs in again before that page has loaded again.
+- If the tab closes in the middle of counting, the account's other pages refuse changes for about a second, or 30 seconds
+  without Web Locks.
 - A queued change hides what other devices did to the other fields of its row until it is sent.
 - Two tabs that each make a user's first settings change show only their own until both have synced.
 - A second tab's changes are not ordered with those the first has queued.
