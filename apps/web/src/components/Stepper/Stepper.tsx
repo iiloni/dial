@@ -122,6 +122,8 @@ export function Stepper({
     <div
       role="group"
       aria-label={label}
+      // A finger that holds a button may drift.
+      data-no-pull=""
       className={cn(
         'flex items-stretch rounded-2xl border bg-card',
         large ? 'h-[3.75rem]' : 'h-11',
