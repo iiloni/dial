@@ -105,8 +105,8 @@ Release.
 
 Release checks the version, the notes and the secrets before it builds. It then needs CI to have passed: a full pass on the tagged commit,
 or on [the approved pull request](ci.md#what-gets-merged) that brought the same files to `main`. A pull request that ran only the tests
-its change needed is not enough. Finding neither, it starts CI on the tag and waits up to 2 hours. CI that failed there has to be run
-again by hand.
+its change needed, or went without the [Android build](ci.md#native-android-build), is not enough. Finding neither, it starts CI on the
+tag and waits up to 2 hours. CI that failed there has to be run again by hand.
 
 While the last [full run on `main`](ci.md#full-runs-on-main) is red, nothing older than its commit can be released, and that includes
 promoting a preview. The commit itself or a later one can, once it passes a full run of its own.
