@@ -64,6 +64,21 @@ has_yes_flag() {
     return 1
 }
 
+# Fetches the images that are not built here, before anything needs them. Docker does not try
+# again when a registry fails to answer, such as with a 502. An image that is already on the
+# machine is left alone, so this needs no network then.
+fetch_images() {
+    local pause status
+    for pause in 5 10 20 0; do
+        status=0
+        "${compose[@]}" pull --ignore-buildable --policy missing || status=$?
+        # Compose answers Ctrl+C with 130.
+        ((status != 0 && status != 130 && pause > 0)) || return "$status"
+        echo "Could not fetch every image. Trying again in $pause seconds." >&2
+        sleep "$pause"
+    done
+}
+
 # Named volumes start out root-owned; hand them to the host user, then install
 # as that user so nothing in the bind-mounted checkout ends up owned by root.
 install_dependencies() {
@@ -98,6 +113,7 @@ command=${1:-help}
 
 case "$command" in
     up)
+        fetch_images
         "${compose[@]}" build app
         if [[ -n "$(find "$repo_root" -path "$repo_root/.git" -prune -o ! -user "$DIAL_UID" -print -quit)" ]]; then
             fix_permissions

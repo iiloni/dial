@@ -31,6 +31,12 @@ E2E emulates Android in Chromium. The first mobile shard also runs the API proje
 changed specs alone run one test at a time. Playwright logs each test's result and
 duration.
 
+Each E2E job, here and in [`e2e.yml`](#chosen-e2e-tests), starts its stack with `./scripts/dev.sh up`. That
+first fetches the Postgres and Electric images, and tries up to four times, over about 35 seconds, when a
+registry fails. `docker/setup-buildx-action` tries again by itself for the BuildKit image. Building the
+development image, in a step of its own and again in `up`, does so only when a layer fails to
+arrive, not when Docker Hub answers the lookup of `node:24-slim` or `docker/dockerfile` with a 502: rerun the job then.
+
 The required **`validation`** check enforces the selected jobs and verifies that the PR is
 still open with `merge on pass` on the tested head. Until a PR has that label, it reports
 [`checks before approval`](#before-approval) instead. `run e2e` forces the full plan, including
