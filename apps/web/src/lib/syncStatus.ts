@@ -15,6 +15,20 @@ export type SyncStatus = {
    * connection.
    */
   sharedTab: boolean;
+  /**
+   * The change that something in front of the server refuses, though the server is there. It is first
+   * in the outbox, so the others wait behind it. Only the tab that keeps the outbox knows.
+   */
+  blocked: BlockedChange | null;
+};
+
+export type BlockedChange = {
+  /** Of its write, for `discardBlockedWrite`. */
+  id: string;
+  /** What it is about, as the middle of a sentence has it: "the brew of House Espresso". */
+  title: string;
+  /** What was done to that. */
+  kind: 'made' | 'changed' | 'deleted';
 };
 
 const status = createStore<SyncStatus>({
@@ -23,6 +37,7 @@ const status = createStore<SyncStatus>({
   signedOut: false,
   incompatibility: null,
   sharedTab: false,
+  blocked: null,
 });
 
 export const getSyncStatus = status.get;

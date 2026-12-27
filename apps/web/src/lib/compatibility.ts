@@ -151,6 +151,21 @@ export function checkCompatibility(force = false): Promise<void> {
   return checking;
 }
 
+/**
+ * Whether the server itself answers right now. To ask once something else has answered a write: a
+ * proxy whose server is away, or a network that wants a sign-in first, keeps everything from the
+ * server, and not just that write. The next one is then sent only once the check works again.
+ */
+export async function isServerThere() {
+  checkedUntil = 0;
+  try {
+    await checkCompatibility(true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function ensureCompatible() {
   await checkCompatibility();
   const { incompatibility } = getSyncStatus();
@@ -287,9 +302,10 @@ async function shapeAnswer(response: Response, shape: string) {
   }
   if (!response.headers.has('electric-handle')) throw new Error('Not an answer from Electric');
   const body = await response.text();
-  // The server answers again. A write still waiting says so itself once it has tried, and an
-  // event says when the device has a connection.
-  if (navigator.onLine && getSyncStatus().pending === 0) updateSyncStatus({ offline: false });
+  // The server answers again. A write still waiting says so itself once it has tried, unless it is
+  // known to be refused on the way, and an event says when the device has a connection.
+  const { pending, blocked } = getSyncStatus();
+  if (navigator.onLine && (pending === 0 || blocked)) updateSyncStatus({ offline: false });
   shapeIsBack(shape);
   return new Response(body || null, response);
 }
