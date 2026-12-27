@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useKeyboardTracking } from './keyboard';
+import { isKeyboardUp, useKeyboardTracking } from './keyboard';
 
 const height = () => document.documentElement.style.getPropertyValue('--keyboard');
 
@@ -33,8 +33,10 @@ it('is what the keyboard covers while a field is edited, and nothing afterwards'
   viewport.height = 500;
   act(() => void viewport.dispatchEvent(new Event('resize')));
   expect(height()).toBe('300px');
+  expect(isKeyboardUp()).toBe(true);
   await act(async () => input.blur());
   expect(height()).toBe('0px');
+  expect(isKeyboardUp()).toBe(false);
   hook.unmount();
 });
 

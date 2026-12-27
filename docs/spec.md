@@ -236,7 +236,7 @@ finished, by name within each. Finished bags are folded: "3 finished". A coffee 
 
 - **A bag** shows its status, the freshness badge, a bar of the remaining weight (counter, then frozen in the frozen color, of the initial weight), and cost per cup.
 - **Search** matches the coffee's name, roaster, origins and tasting notes. **Filters**: status, roaster and roast level. They are remembered on the device. Archived
-  coffees show only with a filter of their own. Each filter that is on is a chip over the list, and its X takes off that one. **Clear** takes off all of them, and the search.
+  coffees show only with a filter of their own. Each filter that is on is a chip over the list, and its X takes off that one. **Clear** takes off all of them, and the search. The search is above the dock where that is at the bottom, and over the list elsewhere.
 - **New bag** picks a coffee or makes one in the same form, then asks for the weight, roast date, price and **Start using it now**, which is on at first and sets
   `openedDate` to today.
 

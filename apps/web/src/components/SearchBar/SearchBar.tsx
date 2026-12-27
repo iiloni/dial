@@ -5,12 +5,17 @@ import { haptics } from '@/lib/haptics';
 import { OWN_ESCAPE } from '@/lib/ownEscape';
 import { cn } from '@/lib/utils';
 
+/** What floats above the dock is as high as the siblings' search, and on a short page a little less. */
+const FLOATING = 'glass h-[var(--search-height)] rounded-[1.125rem]';
+
 /** A search that narrows what is below it as it is typed. Escape empties it before anything else. */
 export function SearchField({
   label,
   value,
   onChange,
   inputRef,
+  focusKey,
+  floating = false,
   className,
 }: {
   /** Such as "Search coffees". */
@@ -18,13 +23,18 @@ export function SearchField({
   value: string;
   onChange: (value: string) => void;
   inputRef?: Ref<HTMLInputElement>;
+  /** Finds it again where a fold draws it anew (`data-focus-key`). */
+  focusKey?: string;
+  /** On glass over the page (`BottomSearchBar`). */
+  floating?: boolean;
   className?: string;
 }) {
   const own = useRef<HTMLInputElement | null>(null);
   return (
     <div
       className={cn(
-        'flex h-11 min-w-0 items-center gap-2 rounded-2xl border bg-card pl-3.5 focus-within:ring-[3px] focus-within:ring-ring/60',
+        'flex min-w-0 items-center gap-2 pl-3.5 focus-within:ring-[3px] focus-within:ring-ring/60',
+        floating ? FLOATING : 'h-11 rounded-2xl border bg-card',
         className,
       )}
     >
@@ -36,6 +46,7 @@ export function SearchField({
           else if (inputRef) inputRef.current = element;
         }}
         type="search"
+        data-focus-key={focusKey}
         aria-label={label}
         placeholder="Search"
         autoComplete="off"
@@ -77,14 +88,18 @@ export function FilterButton({
   filters,
   onPress,
   buttonRef,
+  floating = false,
 }: {
   filters: number;
   onPress: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
+  /** On glass over the page (`BottomSearchBar`). */
+  floating?: boolean;
 }) {
   return (
     <IconButton
       ref={buttonRef}
+      data-focus-key="list-filter"
       label={filters > 0 ? `Filter, ${filters} on` : 'Filter'}
       aria-haspopup="dialog"
       onClick={() => {
@@ -92,7 +107,8 @@ export function FilterButton({
         onPress();
       }}
       className={cn(
-        'relative rounded-2xl border bg-card [&_svg]:size-5',
+        'relative [&_svg]:size-5',
+        floating ? cn(FLOATING, 'aspect-square w-auto') : 'rounded-2xl border bg-card',
         filters > 0 && 'text-brand',
       )}
     >
@@ -109,6 +125,18 @@ export function FilterButton({
   );
 }
 
+export type SearchProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
+  focusKey?: string;
+  /** How many filters are on. */
+  filters: number;
+  onFilters: () => void;
+  filterRef?: Ref<HTMLButtonElement>;
+};
+
 /**
  * The row over a list that can be searched and filtered: the search, the button that opens the
  * filters with how many are on, and what adds to the list.
@@ -119,17 +147,7 @@ export function SearchBar({
   filterRef,
   children,
   ...search
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  inputRef?: Ref<HTMLInputElement>;
-  /** How many filters are on. */
-  filters: number;
-  onFilters: () => void;
-  filterRef?: Ref<HTMLButtonElement>;
-  children?: ReactNode;
-}) {
+}: SearchProps & { children?: ReactNode }) {
   return (
     <div className="flex gap-2">
       <SearchField {...search} className="flex-1" />

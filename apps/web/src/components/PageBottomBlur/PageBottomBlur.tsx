@@ -13,7 +13,7 @@ export function PageBottomBlur() {
   const pullY = useSettingsSwipeY();
   const y = useTransform(
     () =>
-      `calc(${pullY.get()}px + ${dockScrollProgress.get()} * (var(--dock-height) + var(--safe-bottom) + 3rem))`,
+      `calc(${pullY.get()}px + ${dockScrollProgress.get()} * (var(--dock-height) + var(--bottom-search) + var(--safe-bottom) + 3rem))`,
   );
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export function PageBottomBlur() {
     <motion.div
       data-page-bottom-blur
       aria-hidden
-      className="page-bottom-blur pointer-events-none fixed right-0 bottom-[var(--keyboard)] left-0 z-30 h-[calc(var(--dock-height)+var(--safe-bottom)+3rem)] transition-opacity duration-200"
+      className="page-bottom-blur pointer-events-none fixed right-0 bottom-[var(--keyboard)] left-0 z-30 h-[calc(var(--dock-height)+var(--bottom-search)+var(--safe-bottom)+3rem)] transition-opacity duration-200"
       style={{ opacity: hasMoreBelow ? 1 : 0, y }}
     />
   );

@@ -62,6 +62,8 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 - **The column takes its width beside the pane at once** and the page glides there (`usePaneGlide` in `Page`), so it lays out once and not on every frame.
 - **The first question shows only once the server has said that nobody chose** (`useModeUnchosen` in `lib/userSettings.ts`): a device that has not synced
   doesn't know, and must not ask. It lies over the app, which goes on under it, and waits for a brew that is on its way.
-- `--dock-space`, `--page-bottom`, `--dock-inline-space` and `--detail-pane` (`styles.css`) are the room the fixed parts take. Use them rather than numbers.
+- **A search over the dock takes the dock's place while a keyboard is up** (`BottomSearchBar`, `dockYields` in `lib/dockScroll.ts`), or a folded iPhone Duo would show
+  nothing of what is found. `useKeyboardUp` knows both kinds of keyboard: one that covers the page and one that makes it shorter.
+- `--dock-space`, `--bottom-search`, `--page-bottom`, `--dock-inline-space` and `--detail-pane` (`styles.css`) are the room the fixed parts take. Use them rather than numbers.
 
 `e2e/shell.spec.ts` folds the app with a view open and checks that every control is in reach at each size of `e2e/devices.ts`.
