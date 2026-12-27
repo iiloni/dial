@@ -15,6 +15,7 @@ paths:
   - "scripts/*-e2e.ts"
   - "scripts/pr-ci-reuse.ts"
   - "scripts/repeat-failures.ts"
+  - "scripts/retry-docker-hub.sh"
   - "scripts/wait-for-ci.ts"
 ---
 

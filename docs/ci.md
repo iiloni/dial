@@ -33,9 +33,11 @@ duration.
 
 Each E2E job, here and in [`e2e.yml`](#chosen-e2e-tests), starts its stack with `./scripts/dev.sh up`. That
 first fetches the Postgres and Electric images, and tries up to four times, over about 35 seconds, when a
-registry fails. `docker/setup-buildx-action` tries again by itself for the BuildKit image. Building the
-development image, in a step of its own and again in `up`, does so only when a layer fails to
-arrive, not when Docker Hub answers the lookup of `node:24-slim` or `docker/dockerfile` with a 502: rerun the job then.
+registry fails. `docker/setup-buildx-action` tries again by itself for the BuildKit image. Around that,
+[a script](../scripts/retry-docker-hub.sh) repeats the build of the development image, and `up` as a whole, up to three
+times, after 10, 20 and 40 seconds, when they ended with a failed download from Docker Hub. It goes by the error the
+command ended with, so a broken `Dockerfile`, a failed install or a server that doesn't start still fails at
+once, and no test is ever repeated. Each repeat leaves a warning on the run.
 
 The required **`validation`** check enforces the selected jobs and verifies that the PR is
 still open with `merge on pass` on the tested head. Until a PR has that label, it reports

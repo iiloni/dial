@@ -43,3 +43,11 @@ test('each machine runs as many tests at once as CI, and an @alone test runs by 
   assert.ok(workflow.includes(`E2E_ALONE: \${{ steps.alone.outputs.alone }}`));
   assert.ok(workflow.includes(`E2E_ALONE: \${{ ${alone} }}`));
 });
+
+// The build is a command, so the test above, which looks for the input of an action, misses it.
+test('the build of chosen E2E tests writes no cache', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  assert.match(ci, /--cache-to\b/);
+  assert.match(workflow, /--cache-from\b/);
+  assert.doesNotMatch(workflow, /--cache-to\b/);
+});
