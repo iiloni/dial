@@ -4,6 +4,7 @@ import { SegmentedChoice } from '@/components/SegmentedChoice/SegmentedChoice';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { type ClockPreference, useClockPreference } from '@/lib/clock';
 import { haptics } from '@/lib/haptics';
 import { canVibrate, useHapticsPreference } from '@/lib/hapticsSetting';
 import { useMedia } from '@/lib/media';
@@ -18,9 +19,16 @@ const THEMES = [
   { value: 'dark', label: 'Dark', icon: Moon },
 ] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string; icon: unknown }>;
 
+const CLOCKS = [
+  { value: 'auto', label: 'Automatic' },
+  { value: '12', label: '12 hour' },
+  { value: '24', label: '24 hour' },
+] as const satisfies ReadonlyArray<{ value: ClockPreference; label: string }>;
+
 /** How the app looks, sounds and feels. */
 export function AppearanceSettings() {
   const [theme, setTheme] = useThemePreference();
+  const [clock, setClock] = useClockPreference();
   // What a computer has. A phone's page has no use for the row, and `?` works wherever there are keys.
   const hasMouse = useMedia('(any-hover: hover) and (any-pointer: fine)');
   return (
@@ -32,6 +40,20 @@ export function AppearanceSettings() {
       <SettingsSection title="Feedback">
         <Sound />
         {canVibrate() && <Haptics />}
+      </SettingsSection>
+      <SettingsSection
+        title="Time format"
+        description="Only on this device. Automatic writes times as this device's language does."
+      >
+        <SegmentedChoice
+          flush
+          legend="Time format"
+          options={CLOCKS}
+          value={clock}
+          onChange={setClock}
+          // "Automatic" is one word: its text grows only as far as a third of a phone has room.
+          className="*:data-segment:text-[calc(min(0.875rem*var(--text-zoom),1.25rem)/var(--text-zoom))]"
+        />
       </SettingsSection>
       {hasMouse && (
         <SettingsSection title="Keyboard">

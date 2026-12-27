@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { adminApi, formatDay, formatMoment } from '@/lib/admin';
+import { useHour12 } from '@/lib/clock';
 import { ServerRequestError } from '@/lib/serverRequest';
 import { cn } from '@/lib/utils';
 import { nameOf, type UserAction, UserActionSurface } from './UserActionSurface';
@@ -132,7 +133,7 @@ export function UserManagement({ currentUserId, onAccessDenied }: Props) {
       </div>
       <SettingsSection
         title="Server accounts"
-        description="Admins can manage every account and invite people."
+        description="Admins can manage every account and invite people. Change your own password in Account settings."
         action={
           <IconButton label="Refresh users" disabled={loading} onClick={reload}>
             <RefreshCw className={cn(loading && data && 'animate-spin')} />
@@ -241,6 +242,7 @@ function RoleBadge({ role }: { role: UserRole }) {
 }
 
 function LastLogin({ value }: { value: string | null }) {
+  useHour12();
   if (!value)
     return (
       <span>

@@ -48,6 +48,8 @@ vi.mock('node:fs/promises', async (actual) => {
 const available = Boolean(testPostgres) && spawnSync('pg_dump', ['--version']).status === 0;
 const connect = (url: string) => postgres(url, { max: 1, onnotice: () => {} });
 const MB = 1024 * 1024;
+/** Each look drops databases, which takes a busy disk seconds, and some only go at a later look. */
+const CLEARING = { timeout: 20_000, interval: 100 };
 
 /** Backs up and restores real databases with the real pg_dump, pg_restore and psql. */
 describe.skipIf(!available)('backing up and restoring a Dial server', { timeout: 120_000 }, () => {
@@ -459,6 +461,11 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       const refusal = String(await restoreBackup(config, pathOf(name)).catch((error) => error));
       const needed = Number(/needs about (\d+) MB of free space/.exec(refusal)?.[1]) * MB;
       expect(needed).toBeGreaterThan(5 * size + written);
+      // Says so at once on a full disk, not only after room was made for the rest.
+      free(0);
+      await expect(restoreBackup(config, pathOf(name))).rejects.toThrow(
+        `needs about ${needed / MB} MB of free space`,
+      );
       expect(await everything()).toEqual(original);
       expect(await scratch()).toEqual([]);
       expect(await work()).toEqual([]);
@@ -630,10 +637,16 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
 
   /**
    * Another way to the server's database, which can be cut without touching Postgres itself: when
-   * told to, or once a client sends `cutAt`. One that still `listens` takes connections all the
+   * told to, or once `cutAt` picks what a client sends. One that still `listens` takes connections all the
    * same, and closes them at once.
    */
-  async function proxied({ listens = false, cutAt }: { listens?: boolean; cutAt?: string } = {}) {
+  async function proxied({
+    listens = false,
+    cutAt,
+  }: {
+    listens?: boolean;
+    cutAt?: (sent: string) => boolean;
+  } = {}) {
     const real = new URL(config.databaseUrl);
     const sockets: Socket[] = [];
     let away = false;
@@ -651,7 +664,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
         postgres.on('error', () => {}),
       );
       client.on('data', (sent) => {
-        if (cutAt && sent.includes(cutAt)) cut();
+        if (cutAt?.(sent.toString('latin1'))) cut();
       });
       client.pipe(postgres).pipe(client);
     }).listen(0, '127.0.0.1');
@@ -672,7 +685,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       .poll(async () => {
         await dropLeftScratch(config.databaseUrl);
         return scratch();
-      })
+      }, CLEARING)
       .toEqual([]);
 
   it('ends when Postgres goes away in the middle, and leaves a copy that can be cleared', async () => {
@@ -693,7 +706,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await everything()).toEqual(changed);
     expect(await scratch()).toHaveLength(2);
     await untilCleared();
-  }, 30_000);
+  }, 60_000);
 
   /** Restores as the app does, through a proxy, and says whether that came to an end. */
   async function restoreInApp(url: string) {
@@ -735,22 +748,41 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     await untilCleared();
   }, 60_000);
 
-  it('gives up too when that begins as it clears up, with the backup in place', async () => {
-    await change();
-    const { url, close } = await proxied({ listens: true, cutAt: 'DROP DATABASE' });
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { restore, ended } = await restoreInApp(url);
-    try {
-      expect(await ended()).toBe('ended');
-      expect(await answers()).toBe(200);
-    } finally {
-      close();
-      await restore;
-      logged.mockRestore();
-    }
-    expect(await everything()).toEqual(original);
-    await untilCleared();
-  }, 60_000);
+  it.each([
+    ['drops its copy', (sent: string) => sent.includes('DROP DATABASE')],
+    // A connection found cut then opens again for what follows, or tries to.
+    [
+      'sees whether Postgres is there',
+      // The dump's own script sets it to 0.
+      (sent: string, loaded: boolean) => loaded && sent.includes('SET lock_timeout = 5000'),
+    ],
+  ])(
+    'gives up too when that begins as it %s, with the backup in place',
+    async (_, at) => {
+      await change();
+      let loaded = false;
+      const { url, close } = await proxied({
+        listens: true,
+        cutAt: (sent) => {
+          loaded ||= sent.includes('TRUNCATE');
+          return at(sent, loaded);
+        },
+      });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { restore, ended } = await restoreInApp(url);
+      try {
+        expect(await ended()).toBe('ended');
+        expect(await answers()).toBe(200);
+      } finally {
+        close();
+        await restore;
+        logged.mockRestore();
+      }
+      expect(await everything()).toEqual(original);
+      await untilCleared();
+    },
+    60_000,
+  );
 
   /** Up to the step where the restore's own connection asks for the migrations. */
   async function restoreDatabaseThrough(url: string) {
@@ -862,7 +894,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       .poll(async () => {
         await dropLeftScratch(config.databaseUrl);
         return scratch();
-      })
+      }, CLEARING)
       .toEqual([]);
   });
 

@@ -70,7 +70,7 @@ test('what was synced is read offline, and what is changed there arrives once', 
   await expectBarOf(page, account);
   await expectShown(page, 'userSettings', { caffeineDailyLimitMg: 300 });
 
-  await page.getByRole('button', { name: 'Use America/New_York' }).click();
+  await page.getByRole('button', { name: 'Use America/New York' }).click();
   await expect(zoneShown(page, 'America/New_York')).toBeVisible();
   await expect(syncStatus(page)).toHaveText('Offline · 1 unsaved');
   await changeSettings(page, { bedtime: '21:00' });

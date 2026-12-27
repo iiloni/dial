@@ -4,6 +4,7 @@ import { BrewRow } from '@/components/BrewRow/BrewRow';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { SlidingList } from '@/components/SlidingList/SlidingList';
 import { timeText } from '@/lib/caffeineText';
+import { useHour12 } from '@/lib/clock';
 import { openedDetail } from '@/lib/detailView';
 import { dayText } from '@/lib/historyText';
 import type { BrewDay } from '@/lib/historyView';
@@ -215,6 +216,7 @@ const Day = memo(function Day({
   currencies: ReadonlyMap<string, string>;
   openId: string | null;
 }) {
+  useHour12();
   return (
     <SectionCard flush title={dayText(date, today)}>
       {brews.map((brew) => (

@@ -5,6 +5,7 @@ import { SettingsRow, SettingsSection } from '@/components/SettingsSection/Setti
 import { Button } from '@/components/ui/button';
 import { accountApi, SESSION_ENDED } from '@/lib/account';
 import { formatMoment } from '@/lib/admin';
+import { useHour12 } from '@/lib/clock';
 import { deviceName } from '@/lib/deviceName';
 import { haptics } from '@/lib/haptics';
 import { ServerRequestError } from '@/lib/serverRequest';
@@ -28,6 +29,7 @@ export function AccountSessions() {
   const [ending, setEnding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  useHour12();
 
   useEffect(() => {
     if (load.status !== 'loading') return;

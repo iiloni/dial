@@ -2,6 +2,15 @@ import { timeZoneOffset } from '@dial/shared';
 import { useMemo, useState } from 'react';
 import { SearchList } from '@/components/SearchList/SearchList';
 
+/** A zone as people read it: "America/New York". */
+export const zoneName = (zone: string) => zone.replaceAll('_', ' ');
+
+/** The same with how far it is from UTC: "America/New York (GMT-5)". */
+export function zoneLabel(zone: string, at: Date | number) {
+  const offset = timeZoneOffset(zone, at);
+  return offset ? `${zoneName(zone)} (${offset})` : zoneName(zone);
+}
+
 type Props = { value: string; onChange: (value: string) => void };
 
 /** The device's time zones, with the offset each has now. */
@@ -12,12 +21,20 @@ export function TimeZonePicker({ value, onChange }: Props) {
       // Some browsers omit UTC, and another device can have chosen a zone this one does not list.
       [...new Set(['UTC', value, ...Intl.supportedValuesOf('timeZone')])].map((zone) => ({
         value: zone,
-        label: zone.replaceAll('_', ' '),
+        label: zoneName(zone),
         detail: timeZoneOffset(zone, now),
       })),
     [value, now],
   );
-  return <SearchList noun="time zones" options={options} value={value} onChange={onChange} />;
+  return (
+    <SearchList
+      noun="time zones"
+      none="No time zone matches."
+      options={options}
+      value={value}
+      onChange={onChange}
+    />
+  );
 }
 
 /**
@@ -35,5 +52,13 @@ export function CurrencyPicker({ value, onChange }: Props) {
       .map((code) => ({ value: code, label: names.of(code) ?? code, detail: code }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [value]);
-  return <SearchList noun="currencies" options={options} value={value} onChange={onChange} />;
+  return (
+    <SearchList
+      noun="currencies"
+      none="No currency matches."
+      options={options}
+      value={value}
+      onChange={onChange}
+    />
+  );
 }

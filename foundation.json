@@ -1,6 +1,6 @@
 {
   "source": "iiloni/foundation",
-  "commit": "00db56c15d84ab93ea1d55410bb007412b6b580a",
+  "commit": "c811aee30007e45abe188917ea1f6b2786cdd79c",
   "app": {
     "slug": "dial",
     "name": "Dial",
@@ -14,7 +14,9 @@
     "apps/server/src/db/walNudge.ts": "40ee39d8d4ff33fe2aa64c93e7c4eb14ed4bdbd8e929d4e5b46ec0c5d7de104a",
     "apps/web/android/app/src/main/java/org/iloni/acme/HapticFeedbackPlugin.java": "8a5b39c1c4822fb55dbcac773f1483ea14818b378facc3c93731b8f86f1ab631",
     "apps/web/android/app/src/main/java/org/iloni/acme/ResumeRepaint.java": "b2dec8619584571133009c389026293b46943db8fb963690be2e8df5ed30e9d5",
+    "apps/web/android/app/src/main/java/org/iloni/acme/SystemTheme.java": "7411af7c189bd656a16d9bb53126b1d4990f6b98c20016ee02419d2980918fd7",
     "apps/web/android/app/src/test/java/org/iloni/acme/ResumeRepaintTest.java": "e49e2e0ab6f5d49d9555bfa6d21db50a8d908f7ef9d95e734a74f69ec5b94d85",
+    "apps/web/android/app/src/test/java/org/iloni/acme/SystemThemeTest.java": "8dfd9b4e786d3155f8147b38828690f727251017c7f44aa432d3ad99eb875d1e",
     "apps/web/src/base.css": "390152ec205e2bbf4395638a54606e0f2c2f616c64a57edb816a64993a834164",
     "apps/web/src/lib/motion.test.ts": "963f7c6bb68b6944afb418707282d5f24042741805534eb540460af6f425086a",
     "apps/web/src/lib/motion.ts": "4ca1257aeb37d5bce6e8f25c1feef7fc1b04537ec8f63b9879f6a52b59588c7d",
@@ -23,17 +25,22 @@
     "e2e/fixtures.ts": "b99382040442af03f34ab1013b613a543310d6e500b532893e6d15a914215c48",
     "scripts/android-device.sh": "9141b395ff28118273fa8d4a5c2431ed226849b0fcdf2d0b9a19338f67d94c50",
     "scripts/android-device.test.ts": "7db3d289193f756cfcb1550a864221ebbad01d8be4f9c6917a847726e25ee805",
-    "scripts/change-scope.ts": "eee9411d591271e9fb12faa42346642d5ce301bc77e16db0b868158bfbf5b23a",
+    "scripts/change-scope.ts": "aa7b267477b119e4af4230425a4c34fb9829f06356ac871770b985f00a2cb60f",
     "scripts/changelog.ts": "0ac95e4773175add8dba204153b449a1567670d93a361f41eae81d0b9d190507",
     "scripts/chosen-e2e.test.ts": "998daac869321316df1324674a26995a5f5ac5ad896bb8dfbbc865226745d148",
     "scripts/chosen-e2e.ts": "32d90f97f116abf32e8ecc9bf4ef91f27407972c8285a04f70ddd53987a96364",
     "scripts/ci-check.sh": "0d190992d10954edc8d52662a2440356cea4531f65072d47962ec35163dc5cec",
-    "scripts/ci-validation.sh": "42ca7b2c52c367aa97c131b2c5b17330dd352625a54e0422208affb09534f286",
+    "scripts/ci-validation.sh": "9b3777b1aa3b41893989dbc20fc219dc42a26f38335324652f4f9b1f7ccf0bc7",
     "scripts/foundation.ts": "c656ed5845dfc73b4a6e4bbd12f4b4ab5d9855595f895fb2b28e880354aadc8a",
     "scripts/memory-limit.sh": "39056fdff5671010803127032fcd9facb15c26d1aaf9457c2b45ca18ec22ed2d",
     "scripts/memory-limit.test.ts": "655dec069c265a4b716273160512f297ae1a3a74b7b0df671ca299b0fdbdce79",
-    "scripts/pr-ci-reuse.test.ts": "f16f8068621e7672aa40bee84f109706d8f5ae5b53c6ef4f7837fc15a9f461c5",
-    "scripts/pr-ci-reuse.ts": "eb400544eaa62e2b78e19000cac73ffa323ae70846f9dd3984cecc08bda60a09",
+    "scripts/pr-ci-reuse.test.ts": "eb7b348bcf5e310fae297dc099c1f3e0f56e065bb291896ea282978833b6b672",
+    "scripts/pr-ci-reuse.ts": "bebcbeae033b22ca8840c8bca72a06b19ccbc573ee6430c9f81cbb641f4ba826",
+    "scripts/repeat-failures.test.ts": "4d3c0093f0ea82a6ca0f51d8bdb32ce8c96519cd409fd5543ca497b92761f233",
+    "scripts/repeat-failures.ts": "5b32c3b1a78bc754b0ef488a4d7e52fd17ac7e7c9313f545c3e6da7a34e233a3",
+    "scripts/retry-docker-hub.sh": "8291197e90a1bc9b214ef57c8b09a5d9f57462efab5ce4ddebd51f7c54575c37",
+    "scripts/retry-docker-hub.test.ts": "708805b2b361baac3be4c270daa0060559c10e39330d1177f758eba38f2ad299",
+    "scripts/smaller-plan.test.ts": "91f05fb88aed05fdf9f3f27c1623faf0a3a832b8032885539ef5a3620d8d54e0",
     "scripts/start-e2e.test.ts": "8f849016d65d86d094252b0bd271be7f81399ec604459c2da6db762a188adeab",
     "scripts/start-e2e.ts": "2a5577a57c67ac699df88d4f463e14df1496df0012e0ee0e718d9c35eeb6b8af",
     "scripts/turn-queue.sh": "db22b7b24a1370595e57cac557623943d585d103f7b0cc3c46320cf9b9d339f0",
@@ -42,5 +49,8 @@
     "scripts/wait-for-ci.ts": "27ea9c502b9a5ca5fa87a5625e716c83c66792c5e3dc14d077a02449a8f7f812",
     "scripts/worktree-processes.sh": "691a8c0b2ad783a38e883383e92b0a6c484f86abd40e0d3f464a39c70db0b066"
   },
-  "forks": {}
+  "forks": {
+    "scripts/repeat-failures.test.ts": "Repeats exactly the test that failed, ahead of iiloni/foundation#33. Remove this and sync once that has merged.",
+    "scripts/repeat-failures.ts": "Repeats exactly the test that failed, ahead of iiloni/foundation#33. Remove this and sync once that has merged."
+  }
 }

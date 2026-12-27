@@ -15,7 +15,7 @@ import {
   withAccountStorage,
 } from './auth';
 import { clearLocalData } from './localData';
-import { countQueuedWrites } from './localStore';
+import { countQueuedWrites, isInUse } from './localStore';
 import { loadPage, reloadPage } from './pageLoad';
 import { getServerUrl } from './serverUrl';
 import { getSyncStatus } from './syncStatus';
@@ -184,24 +184,56 @@ export async function finishSignOuts() {
     .map((key) => key.slice(prefix.length))
     // Another server's, in a development app that has been built for both.
     .filter((userId) => !userId.includes('/'));
+  const inUse = await deleteLeft(userIds);
+  // Not waited for: nothing that this page opens is among them.
+  if (inUse.length > 0) tryAgain(inUse).catch(() => {});
+}
+
+/** Deletes what is left of accounts that are signed out, and answers whose is still in use. */
+async function deleteLeft(userIds: string[], isLastTry = false) {
+  const inUse: string[] = [];
   for (const userId of userIds) {
     await withAccountStorage(userId, async () => {
       // One still listed was cut short (`resolveInterruptedSignOut`), or signed in again.
       if (!isLeaving(userId) || isListed(userId)) return;
       // A tab that has it open deletes it as it leaves. The mark stays until all is gone.
-      if (await deleteData(userId)) localStorage.removeItem(removedKey(userId));
+      const left = await deleteData(userId, isLastTry);
+      if (left === 'nothing') localStorage.removeItem(removedKey(userId));
+      if (left === 'in use') inUse.push(userId);
     });
+  }
+  return inUse;
+}
+
+/**
+ * How long to wait before each further try to delete a database that is in use. The browser lets go
+ * of a closed tab's files a moment after the tab is gone.
+ */
+const TRY_AGAIN_MS = [100, 400, 1500];
+
+/**
+ * The next page to load finds what is still in use after that, or when this one leaves before
+ * (`finishSignOuts`).
+ */
+async function tryAgain(userIds: string[]) {
+  let inUse = userIds;
+  for (const [index, wait] of TRY_AGAIN_MS.entries()) {
+    // The account's lock is not held meanwhile, or signing in to it would wait too.
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    inUse = await deleteLeft(inUse, index === TRY_AGAIN_MS.length - 1);
+    if (inUse.length === 0) return;
   }
 }
 
-/** Whether all of it is gone. */
-async function deleteData(userId: string) {
+/** Deletes an account's data, and answers what is left of it. */
+async function deleteData(userId: string, isLastTry = false) {
   try {
     await clearLocalData(userId);
-    return true;
+    return 'nothing';
   } catch (error) {
+    if (isInUse(error) && !isLastTry) return 'in use';
     console.warn("Some of a signed-out account's data is still on this device.", error);
-    return false;
+    return 'something';
   }
 }
 
@@ -219,6 +251,7 @@ export async function unsyncedChanges({ user }: Account) {
 export async function signOutAccount(account: Account) {
   if (account.user.id === getSignedInUser()?.id) return signOutCurrentAccount();
   const { id } = account.user;
+  let inUse = false;
   await whileSigningOut(id, async () => {
     // Offline the server keeps the session until it expires; the device forgets it either way.
     await fetch(`${getServerUrl()}/api/auth/sign-out`, {
@@ -233,9 +266,11 @@ export async function signOutAccount(account: Account) {
       // A fresh sign-in can finish while the old session is being revoked remotely.
       if (!isLeaving(id)) return;
       forgetAccount(id);
-      await deleteData(id);
+      inUse = (await deleteData(id)) === 'in use';
     });
   });
+  // This page stays, so no start follows to do it.
+  if (inUse) tryAgain([id]).catch(() => {});
 }
 
 /** Signs out the account in use, then carries on as another if one is signed in. */

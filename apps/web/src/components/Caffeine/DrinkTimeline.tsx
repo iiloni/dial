@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { mgText, servingsText, timeText } from '@/lib/caffeineText';
 import { type DrinkDay, drinkDays } from '@/lib/caffeineView';
 import { agoText, dateText } from '@/lib/cellarText';
+import { useHour12 } from '@/lib/clock';
 import { haptics } from '@/lib/haptics';
 
 /** The days shown at first, and how many more each time. */
@@ -64,6 +65,7 @@ function Day({
   today: string;
   onOpen: (entry: CaffeineEntry) => void;
 }) {
+  useHour12();
   const isRecent = dayNumber(today) - dayNumber(date) < 2 && date <= today;
   // Whether a past day was over a limit that may have changed since is nobody's business now.
   const { totalMg } = caffeineDay(entries, date, zone, 0);
