@@ -45,6 +45,8 @@ beforeEach(() => {
 
 it('shows both versions, and looks for a new one', () => {
   render(<AppUpdate />);
+  expect(screen.getByText('App version')).toBeVisible();
+  expect(screen.getByText('Server version')).toBeVisible();
   expect(screen.getByText('1.2.0')).toBeVisible();
   expect(screen.getByText('Stable channel')).toBeVisible();
   expect(screen.getByText('Development build')).toBeVisible();
@@ -66,24 +68,26 @@ it('reloads into a new version, and says why it could not', () => {
 it('does not claim to be up to date without its server', () => {
   mocks.version = { server: null, checking: false, failed: 'unreachable', check: mocks.check };
   render(<AppUpdate />);
-  expect(screen.getByText('Not reached')).toBeVisible();
+  expect(screen.getByText('Unavailable')).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent('could not be reached');
 });
 
 it('does not blame the connection when the server did answer', () => {
   mocks.version = { server: null, checking: false, failed: 'signed-out', check: mocks.check };
   render(<AppUpdate />);
-  expect(screen.queryByText('Not reached')).toBeNull();
+  expect(screen.getByText('Unavailable')).toBeVisible();
+  expect(screen.getByRole('status')).not.toHaveTextContent('could not be reached');
   expect(screen.getByRole('status')).toHaveTextContent('Sign in again');
 });
 
-it('says which side is too old', () => {
+it('warns which side is too old', () => {
   render(<AppUpdate />);
   act(() => updateSyncStatus({ incompatibility: 'server-too-old' }));
-  expect(screen.getByRole('status')).toHaveTextContent('Your server needs an update');
+  expect(screen.getByRole('alert')).toHaveTextContent('Your server needs an update');
+  expect(screen.queryByRole('status')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Reload to update' })).toBeNull();
   act(() => updateSyncStatus({ incompatibility: 'client-too-old' }));
-  expect(screen.getByRole('status')).toHaveTextContent('This app is too old');
+  expect(screen.getByRole('alert')).toHaveTextContent('This app is too old');
   expect(screen.getByRole('button', { name: 'Reload to update' })).toBeEnabled();
 });
 

@@ -24,6 +24,7 @@ export function ButtonRow({ className, children }: { className?: string; childre
 export function FormActions({
   form,
   label,
+  busy = 'Saving…',
   pending = false,
   destructive = false,
   onCancel,
@@ -31,6 +32,8 @@ export function FormActions({
   /** The id of the form that `label` sends. */
   form: string;
   label: string;
+  /** What `label` reads while `pending`. */
+  busy?: string;
   pending?: boolean;
   destructive?: boolean;
   onCancel: () => void;
@@ -46,7 +49,7 @@ export function FormActions({
         variant={destructive ? 'destructive' : 'default'}
         disabled={pending}
       >
-        {pending ? 'One moment…' : label}
+        {pending ? busy : label}
       </Button>
     </div>
   );

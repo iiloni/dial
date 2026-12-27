@@ -8,6 +8,7 @@ import { TasteMark } from '@/components/TasteMark/TasteMark';
 import { useAllBrews } from '@/lib/brews';
 import { recipeText } from '@/lib/brewText';
 import { timeText } from '@/lib/caffeineText';
+import { useHour12 } from '@/lib/clock';
 import { openDetail } from '@/lib/detailView';
 import { useBurrZeroLog, useGrinders } from '@/lib/grinders';
 import { haptics } from '@/lib/haptics';
@@ -30,6 +31,7 @@ export function BrewSession({ brew, zone, today }: { brew: BrewLog; zone: string
   const { grinders } = useGrinders();
   const { events } = useBurrZeroLog();
   const { tempUnit } = useUserSettings();
+  useHour12();
   const [before, setBefore] = useState(BEFORE);
   const [after, setAfter] = useState(AFTER);
 

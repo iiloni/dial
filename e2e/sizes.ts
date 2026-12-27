@@ -67,18 +67,26 @@ export async function resizeTo(page: Page, size: PageSize) {
 /**
  * Tests that something is in reach at every size of `devices.ts`, without a page that scrolls
  * sideways. `open` signs up and makes what is looked at, once for each part, and `check` runs at
- * each size and leaves the page as it found it.
+ * each size and leaves the page as it found it. Motion is reduced unless `motion` keeps it.
  */
 export function testEverySize(
   what: string,
-  { open, check }: { open: (page: Page) => Promise<void>; check: (page: Page) => Promise<void> },
+  {
+    open,
+    check,
+    motion = false,
+  }: {
+    open: (page: Page) => Promise<void>;
+    check: (page: Page) => Promise<void>;
+    motion?: boolean;
+  },
 ) {
   test.describe(`${what} in reach at every size`, () => {
     test.describe.configure({ mode: 'parallel' });
     for (const [part, sizes] of PARTS)
       test(`of ${part}`, async ({ page }) => {
         test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
-        await page.emulateMedia({ reducedMotion: 'reduce' });
+        if (!motion) await page.emulateMedia({ reducedMotion: 'reduce' });
         await open(page);
         for (const [name, size] of sizes)
           await test.step(`${name}, ${size.width} × ${size.height}`, async () => {

@@ -140,5 +140,7 @@ the word "over".
 - Bar controls are at least 44 px, and the logger's steppers and timer buttons at least 56 px **(default)**.
 - Text needs 4.5:1 against every surface it sits on, and controls and chart marks 3:1. A new color has to be measured in both schemes, glass
   as it is painted.
+- What is chosen among many, such as a day in the calendar, is `glass-chosen`: the siblings' light circle, with a ring of 55% `--foreground`
+  where theirs has 45%, for 3:1 on a light sheet.
 - A tint on a tint is too dark for muted text: a chip on a row of Settings has an outline instead.
 - Meaning never rests on color alone: a word or a shape goes with it.

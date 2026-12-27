@@ -43,13 +43,15 @@ export function AccountSettings() {
             }}
           />
         )}
+        {Capacitor.isNativePlatform() && (
+          <SettingsRow icon={Server} label="Server" description={getServerUrl()} />
+        )}
+      </SettingsSection>
+      <SettingsSection title="Security">
         <ChangePassword
           disabled={locked !== null}
           onChanged={() => setPasswordChanges((count) => count + 1)}
         />
-        {Capacitor.isNativePlatform() && (
-          <SettingsRow icon={Server} label="Server" description={getServerUrl()} />
-        )}
       </SettingsSection>
       {locked === null && <AccountSessions key={passwordChanges} />}
       <div className="flex flex-col divide-y divide-foreground/[0.06] rounded-2xl bg-foreground/[0.05]">

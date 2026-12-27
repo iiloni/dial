@@ -216,10 +216,8 @@ function InviteRow({
       </div>
       <span
         className={cn(
-          'inline-flex h-6 shrink-0 items-center rounded-full px-2.5 font-medium text-xs',
-          state === 'usable'
-            ? 'bg-accent text-accent-foreground'
-            : 'border border-current/35 text-muted-foreground',
+          'inline-flex h-6 shrink-0 items-center rounded-full border border-current/35 px-2.5 font-medium text-xs',
+          state === 'usable' ? 'text-foreground' : 'text-muted-foreground',
         )}
       >
         {STATE_NAMES[state]}

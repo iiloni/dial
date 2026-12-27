@@ -17,7 +17,6 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
-import { ButtonRow } from '@/components/FormParts/FormParts';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { ManagementSurface } from '@/components/ManagementSurface/ManagementSurface';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
@@ -31,6 +30,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { formatMoment } from '@/lib/admin';
+import { formatTimeOfDay, useHour12 } from '@/lib/clock';
 import { haptics } from '@/lib/haptics';
 import { serverBackups, useServerBackups } from '@/lib/serverBackups';
 import { ServerRequestError } from '@/lib/serverRequest';
@@ -84,6 +84,8 @@ const message = (error: unknown) =>
  */
 export function ServerBackups({ onAccessDenied }: { onAccessDenied: () => void }) {
   const { state, refresh, expectRestore } = useServerBackups(onAccessDenied);
+  // For everything on the page, which is drawn again with it.
+  useHour12();
   const input = useRef<HTMLInputElement>(null);
   const [starting, setStarting] = useState(false);
   const [uploading, setUploading] = useState<{ name: string; sent: number; total: number } | null>(
@@ -351,13 +353,13 @@ function RestoreSurface({
       title="Restore this backup?"
       onClose={onClose}
       footer={
-        <ButtonRow>
-          <Button variant="secondary" className="rounded-xl" onClick={onClose}>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" className="rounded-full" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="destructive"
-            className="rounded-xl"
+            className="rounded-full"
             onClick={() => {
               if (!backup) return;
               haptics.warning();
@@ -366,7 +368,7 @@ function RestoreSurface({
           >
             Restore
           </Button>
-        </ButtonRow>
+        </div>
       }
     >
       {shown && (
@@ -499,7 +501,9 @@ function Schedule({
         roomy
         icon={CalendarClock}
         label="Back up every day"
-        description={draft.enabled ? `At ${draft.time}, ${draft.timeZone} time` : 'Off'}
+        description={
+          draft.enabled ? `At ${formatTimeOfDay(draft.time)}, ${draft.timeZone} time` : 'Off'
+        }
       >
         <Switch
           aria-label="Back up every day"

@@ -77,6 +77,7 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | A form in a sheet | `Field` around each input, `useDraft` for what is typed, `FormError`, and `FormActions` in `footer` (`FormParts`) |
 | A number | `Stepper`, `large` in the brew logger, `signed` for a difference; `OptionalStepper` where it can be left empty |
 | A sheet whose form starts afresh each time | `EachOpening` around it, and `useOnce` (`lib/useOnce.ts`) for what finishes it |
+| A time of day | `lib/clock.ts`, with `useHour12` in the component, so that it follows the time format of Appearance |
 | How many servings | `ServingsStepper` |
 | A date | `DateField` |
 | Something on or off in a form | `SwitchField` |

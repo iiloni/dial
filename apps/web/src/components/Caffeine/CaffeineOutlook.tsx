@@ -5,6 +5,7 @@ import { CaffeineCurve } from '@/components/CaffeineCurve/CaffeineCurve';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { bedtimeText, mgText } from '@/lib/caffeineText';
 import { isFlat } from '@/lib/caffeineView';
+import { useHour12 } from '@/lib/clock';
 import { useInView } from '@/lib/useInView';
 import { useMinuteWhile } from '@/lib/useMinute';
 import { useUserSettings } from '@/lib/userSettings';
@@ -26,6 +27,7 @@ export const CaffeineOutlook = memo(function CaffeineOutlook({
   today: string;
 }) {
   const { bedtime, bedtimeCutoffMg, caffeineHalfLifeHours } = useUserSettings();
+  useHour12();
   const box = useRef<HTMLDivElement>(null);
   const minute = useMinuteWhile(useInView(box));
   // biome-ignore lint/correctness/useExhaustiveDependencies: The clock itself is read, not the minute: a drink just added must not lie ahead of it.

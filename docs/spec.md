@@ -341,7 +341,7 @@ it was opened from.
 | --- | --- |
 | **Bar** | Mode, temperature unit, currency for new bags, the bar's time zone |
 | **Caffeine** | Daily limit, half-life, bedtime, bedtime cutoff, and the presets: add, edit, reorder, remove, and Restore defaults |
-| **Appearance** | Theme (system, light or dark), sound, haptics, and the app icon on preview and dev builds |
+| **Appearance** | Theme (system, light or dark), sound, haptics, the time format (automatic, 12 hour or 24 hour, on this device), and the app icon on preview and dev builds |
 | **Account** | Name, password, sessions, sign out, delete account |
 | **Update** | The app's version, and new ones |
 | **Users**, for admins | Users, whether registration is open or closed (`REGISTRATION` on the server sets it), invite links |
@@ -375,7 +375,7 @@ bag's step skipped, the empty Bar has "Open a new bag" instead.
 - **Keyboard**, on desktops: `B` brew, `C` add caffeine, `/` search the cellar, `1` `2` `3` the main pages, `Esc` closes the open view, `?` lists them.
   None acts while a field has focus. Settings → Appearance leads to the list where there is a mouse.
 - **Accessibility.** Text contrast of at least 4.5:1, 3:1 for controls and marks, no meaning by color alone, every chart with a table, and reduced motion respected.
-- **Numbers** use the device's locale for decimals and dates. Weights are always in grams.
+- **Numbers** use the device's locale for decimals and dates, and for times too unless Appearance says 12 or 24 hour. Weights are always in grams.
 
 ## Out of scope
 
@@ -393,3 +393,5 @@ Post-MVP. The schema leaves room for these and nothing more: no field, button or
 - A native iOS app
 
 Also out: user-assigned tag colors, waste accounting, notifications and reminders, and rich text.
+
+Selecting several things at once is left out on purpose: Dial's lists are short.

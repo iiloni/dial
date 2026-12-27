@@ -86,6 +86,7 @@ export function DeleteAccount({ email, disabled }: { email: string; disabled: bo
             pending={pending}
             destructive
             label="Delete account"
+            busy="Deleting…"
             onCancel={close}
           />
         }
