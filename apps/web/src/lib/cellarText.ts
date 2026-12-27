@@ -55,6 +55,10 @@ export function beansText(counter: number, frozen: number) {
 export const plural = (count: number, one: string, many = `${one}s`) =>
   `${number.format(count)} ${count === 1 ? one : many}`;
 
+/** What a question about deleting a bag or a brewer adds, with a space after it. */
+export const trashedWithText = (brews: number) =>
+  brews === 0 ? '' : `${plural(brews, 'deleted brew')} in the Trash will go with it. `;
+
 const oneDecimal = new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
