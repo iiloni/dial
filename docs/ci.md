@@ -455,11 +455,14 @@ the first failure. Its result says what to do. Nothing watches these runs or rer
 maintainer looks at them, or has an agent do it:
 
 - **It is red, so something failed again:** treat it as a real fault. The run's summary names it. If
-  the summary names nothing, the job's own setup broke: rerun the failed jobs as below.
+  the summary names nothing, look at how the job ended. If it reached its limit of 60 minutes, treat that
+  as a real fault too: its log names the test. Otherwise its own setup broke: rerun the failed jobs as below.
 - **It is green, so nothing did:** rerun the failed jobs once they have all ended, with
   `gh run rerun <run id> --failed`. If they fail again, treat it as a real fault.
 - **It was skipped**, for example because a job was cancelled: rerun the failed jobs as well.
-- **No full run started:** start one with `gh workflow run ci.yml --ref main`.
+- **No full run started:** start one with `gh workflow run ci.yml --ref main`. GitHub turns off
+  scheduled workflows in a public repository after 60 days without activity. If it did, PRs may get no CI either:
+  `gh workflow enable ci.yml`.
 
 **No release while a full run on `main` is red.** That includes promoting an older preview. It
 starts as soon as one of the run's jobs has failed or was cancelled, also while other jobs or the

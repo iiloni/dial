@@ -48,5 +48,8 @@
     "scripts/wait-for-ci.ts": "27ea9c502b9a5ca5fa87a5625e716c83c66792c5e3dc14d077a02449a8f7f812",
     "scripts/worktree-processes.sh": "691a8c0b2ad783a38e883383e92b0a6c484f86abd40e0d3f464a39c70db0b066"
   },
-  "forks": {}
+  "forks": {
+    "scripts/repeat-failures.test.ts": "Repeats exactly the test that failed, ahead of iiloni/foundation#33. Remove this and sync once that has merged.",
+    "scripts/repeat-failures.ts": "Repeats exactly the test that failed, ahead of iiloni/foundation#33. Remove this and sync once that has merged."
+  }
 }
