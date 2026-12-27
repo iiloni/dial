@@ -28,6 +28,8 @@ paths:
   - "scripts/memory-limit.test.ts"
   - "scripts/pr-ci-reuse.test.ts"
   - "scripts/pr-ci-reuse.ts"
+  - "scripts/repeat-failures.test.ts"
+  - "scripts/repeat-failures.ts"
   - "scripts/start-e2e.test.ts"
   - "scripts/start-e2e.ts"
   - "scripts/turn-queue.sh"

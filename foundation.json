@@ -36,6 +36,8 @@
     "scripts/memory-limit.test.ts": "655dec069c265a4b716273160512f297ae1a3a74b7b0df671ca299b0fdbdce79",
     "scripts/pr-ci-reuse.test.ts": "f16f8068621e7672aa40bee84f109706d8f5ae5b53c6ef4f7837fc15a9f461c5",
     "scripts/pr-ci-reuse.ts": "eb400544eaa62e2b78e19000cac73ffa323ae70846f9dd3984cecc08bda60a09",
+    "scripts/repeat-failures.test.ts": "4d3c0093f0ea82a6ca0f51d8bdb32ce8c96519cd409fd5543ca497b92761f233",
+    "scripts/repeat-failures.ts": "5b32c3b1a78bc754b0ef488a4d7e52fd17ac7e7c9313f545c3e6da7a34e233a3",
     "scripts/start-e2e.test.ts": "8f849016d65d86d094252b0bd271be7f81399ec604459c2da6db762a188adeab",
     "scripts/start-e2e.ts": "2a5577a57c67ac699df88d4f463e14df1496df0012e0ee0e718d9c35eeb6b8af",
     "scripts/turn-queue.sh": "db22b7b24a1370595e57cac557623943d585d103f7b0cc3c46320cf9b9d339f0",

@@ -14,6 +14,7 @@ paths:
   - "scripts/ci-*.sh"
   - "scripts/*-e2e.ts"
   - "scripts/pr-ci-reuse.ts"
+  - "scripts/repeat-failures.ts"
   - "scripts/wait-for-ci.ts"
 ---
 
@@ -26,6 +27,9 @@ paths:
   `BEFORE_APPROVAL` on a job that can be named `validation`, and never let a job of that name be skipped.
 - Jobs keep their names: the CI reuse scripts look for `check`, `android build`, `e2e (desktop)`,
   `e2e (android)` and `validation`. A shard count can change freely.
+- The `schedule` in `ci.yml` is the switch that makes a merge run only `check` and that ties releases to the full runs on `main`
+  (`docs/ci.md`, "Full runs on `main`"). A step there that runs browser tests writes a JSON report of its own name to `e2e-report`,
+  or `repeat failures` never repeats what failed in it.
 - Publishing anything, running a release workflow, pushing tags, creating repository secrets or
   variables and changing repository settings each need the owner's specific approval.
 - `release.yml` keeps its name: Android version codes count its runs. No job output may contain "dial", or GitHub drops it as part of a
