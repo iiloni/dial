@@ -12,7 +12,7 @@ type SectionProps = {
   className?: string;
 };
 
-/** A titled group of settings on one card. Rows inside it are divided by hairlines. */
+/** A titled group of settings on one card. Rows inside it are divided by hairlines, and its buttons are round. */
 export function SettingsSection({ title, description, action, children, className }: SectionProps) {
   const id = useId();
   return (
@@ -23,7 +23,7 @@ export function SettingsSection({ title, description, action, children, classNam
         </h2>
         {action}
       </div>
-      <div className="flex flex-col divide-y divide-foreground/[0.06] rounded-2xl bg-foreground/[0.05]">
+      <div className="flex flex-col divide-y divide-foreground/[0.06] rounded-2xl bg-foreground/[0.05] [&_[data-slot=button]]:rounded-full">
         {children}
       </div>
       {description && <p className="px-4 text-muted-foreground text-xs">{description}</p>}

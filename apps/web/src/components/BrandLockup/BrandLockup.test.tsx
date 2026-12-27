@@ -27,3 +27,11 @@ it('is drawn for the surface of the theme in use', () => {
   act(() => writePreference(THEME_KEY, 'dark'));
   expect(screen.getByRole('img').getAttribute('src')).toContain('-stable-dark-');
 });
+
+it('stands above the name where it is large, with the icon as tall as asked for', () => {
+  render(<BrandLockup orientation="stacked" channel="preview" iconSize={96} />);
+  const drawing = screen.getByRole('img', { name: 'Dial Preview' });
+  expect(drawing.getAttribute('src')).toMatch(/-stacked-preview-light\.svg/);
+  expect(drawing).toHaveAttribute('width', '160');
+  expect(drawing).toHaveAttribute('height', '180');
+});

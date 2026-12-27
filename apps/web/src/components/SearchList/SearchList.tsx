@@ -23,12 +23,15 @@ const plain = (text: string) =>
  */
 export function SearchList({
   noun,
+  none = 'Nothing matches.',
   options,
   value,
   onChange,
 }: {
   /** What is chosen, in the plural, such as "time zones". */
   noun: string;
+  /** What to say when a search finds nothing. */
+  none?: string;
   options: readonly SearchOption[];
   value: string;
   onChange: (value: string) => void;
@@ -107,7 +110,7 @@ export function SearchList({
           );
         })}
         {shown.length === 0 && (
-          <li className="px-3 py-6 text-center text-muted-foreground text-sm">Nothing matches.</li>
+          <li className="px-3 py-6 text-center text-muted-foreground text-sm">{none}</li>
         )}
       </ul>
     </div>

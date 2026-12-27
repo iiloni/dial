@@ -115,7 +115,7 @@ export function DatePicker({ value, min, max, today, onChange, className }: Prop
               className={cn(
                 'mx-auto flex h-11 w-full max-w-11 items-center justify-center rounded-full text-sm tabular-nums outline-none transition-colors duration-200 focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset disabled:opacity-30',
                 selected
-                  ? 'bg-brand font-medium text-brand-foreground'
+                  ? 'glass-chosen font-medium'
                   : 'hover:bg-foreground/[0.08] aria-[current=date]:bg-foreground/[0.08] aria-[current=date]:font-medium',
               )}
             >

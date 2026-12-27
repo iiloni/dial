@@ -1,6 +1,8 @@
 import { caffeineCurve } from '@dial/shared/engine/caffeine';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { CLOCK_KEY } from '@/lib/clock';
+import { removePreference, writePreference } from '@/lib/storage';
 import { CaffeineCurve } from './CaffeineCurve';
 
 const ZONE = 'America/New_York';
@@ -20,6 +22,32 @@ function show(now = at('15:00'), entries = drinks) {
   return { container, part, number };
 }
 const plain = (text: string | null) => (text ?? '').replace(/\s/g, ' ');
+
+afterEach(() => removePreference(CLOCK_KEY));
+
+it('follows the time format in its axis, its name, its table and what it reads', () => {
+  writePreference(CLOCK_KEY, '12');
+  const { container } = show();
+  const slider = screen.getByRole('slider', { name: 'Active caffeine by time' });
+  const words = () => ({
+    axis: [...container.querySelectorAll('svg text')].map(({ textContent }) => plain(textContent)),
+    name: plain(container.querySelector('svg title')?.textContent ?? ''),
+    table: plain(screen.getByRole('table').textContent),
+    read: plain(slider.getAttribute('aria-valuetext')),
+  });
+  fireEvent.keyDown(slider, { key: 'ArrowRight' });
+  expect(words().axis).toEqual(expect.arrayContaining(['12 AM', '6 PM']));
+  expect(words().name).toContain('10:30 PM');
+  expect(words().table).toContain('Now, 3:00 PM');
+  expect(words().read).toBe('143 mg, 3:15 PM');
+  // While the chart is open, such as in another tab.
+  act(() => writePreference(CLOCK_KEY, '24'));
+  expect(words().axis).toEqual(expect.arrayContaining(['00:00', '18:00']));
+  expect(words().name).toContain('at bedtime, 22:30');
+  expect(words().table).toContain('Now, 15:00');
+  expect(words().read).toBe('143 mg, 15:15');
+  expect(Object.values(words()).join(' ')).not.toMatch(/\d [AP]M/);
+});
 
 it('is an image named with what it shows', () => {
   show();

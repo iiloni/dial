@@ -1,6 +1,7 @@
 import { DEFAULT_USER_SETTINGS } from '@dial/shared';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { updateSyncStatus } from '@/lib/syncStatus';
 import { BarSettings } from './BarSettings';
@@ -17,6 +18,7 @@ vi.mock('@/lib/bars', () => ({
   useBar: () => ({ bar: mocks.bar, isLoading: mocks.isLoading }),
   setBarTimeZone: mocks.setBarTimeZone,
 }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 vi.mock('@/lib/userSettings', () => ({
   useUserSettings: () => mocks.settings,
   useMode: () => 'streamlined',
@@ -94,13 +96,33 @@ it('picks a time zone', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Change time zone' }));
   const picker = within(screen.getByRole('dialog', { name: 'Time zone' }));
   expect(picker.getByRole('button', { name: /^Asia\/Tokyo/ })).toHaveTextContent('GMT+9');
-  fireEvent.click(picker.getByRole('button', { name: /^UTC/ }));
-  expect(mocks.setBarTimeZone).toHaveBeenCalledExactlyOnceWith('bar-1', 'UTC');
+  fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'nowhere' } });
+  expect(picker.getByText('No time zone matches.')).toBeVisible();
+  fireEvent.change(picker.getByRole('searchbox'), { target: { value: 'new york' } });
+  fireEvent.click(picker.getByRole('button', { name: /^America\/New York/ }));
+  expect(mocks.setBarTimeZone).toHaveBeenCalledExactlyOnceWith('bar-1', 'America/New_York');
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith('Time zone set to America/New York');
+});
+
+it('says nothing of a zone that was already chosen, or could not be saved', () => {
+  render(<BarSettings />);
+  const pick = (name: RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Change time zone' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+  };
+  pick(/^Asia\/Tokyo/);
+  expect(mocks.setBarTimeZone).not.toHaveBeenCalled();
+  mocks.setBarTimeZone.mockImplementationOnce(() => {
+    throw new Error('This account is signing out.');
+  });
+  pick(/^UTC/);
+  expect(mocks.setBarTimeZone).toHaveBeenCalledOnce();
+  expect(toast.success).not.toHaveBeenCalled();
 });
 
 it('offers the device’s zone when the bar is in another', () => {
   render(<BarSettings />);
-  expect(screen.getByText('Asia/Tokyo')).toBeVisible();
+  expect(screen.getByText('Asia/Tokyo (GMT+9)')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Use Europe/Berlin' }));
   expect(mocks.setBarTimeZone).toHaveBeenCalledExactlyOnceWith('bar-1', 'Europe/Berlin');
 });
@@ -108,7 +130,7 @@ it('offers the device’s zone when the bar is in another', () => {
 it.each(['Asia/Tokyo', null])('offers nothing where that would change nothing (%s)', (here) => {
   mocks.here = here;
   render(<BarSettings />);
-  expect(screen.getByText('Asia/Tokyo')).toBeVisible();
+  expect(screen.getByText('Asia/Tokyo (GMT+9)')).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Use/ })).not.toBeInTheDocument();
 });
 

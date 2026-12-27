@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { changeDrink, removeDrink } from '@/lib/caffeineActions';
 import { mgText, timeText } from '@/lib/caffeineText';
 import { instantOf, type LocalTime, localTime } from '@/lib/caffeineView';
+import { useHour12 } from '@/lib/clock';
 import { openDetail } from '@/lib/detailView';
 import { haptics } from '@/lib/haptics';
 import { useBarZone, useToday } from '@/lib/useCellar';
@@ -68,6 +69,7 @@ function DrinkForm({
   const form = useId();
   const zone = useBarZone();
   const today = useToday();
+  useHour12();
   const { draft, change, finish, discard } = useDraft(draftOf(before), restored, DRINK_DRAFT);
   const [refusals, setRefusals] = useState(0);
   const leave = useOnce(onClose);

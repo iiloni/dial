@@ -37,6 +37,14 @@ const FAILURES: Record<VersionFailure, string> = {
   refused: 'Your server could not say whether there is a new version. Try again later.',
 };
 
+/** Why nothing syncs until one of the two is updated. */
+const TOO_OLD = {
+  'server-too-old':
+    'Your server needs an update to sync with this app. Ask its admin to update Dial. Your changes stay on this device until then.',
+  'client-too-old':
+    'This app is too old to sync with your server. Your changes stay on this device until you update.',
+};
+
 /** The Update page of Settings: the app's version and its server's, and the way to a new one. */
 export function AppUpdate() {
   const { incompatibility } = useSyncStatus();
@@ -52,33 +60,35 @@ export function AppUpdate() {
   const error = isNative ? installError : reloadError;
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex justify-center py-2">
-        <BrandLockup iconSize={48} />
+      <div className="flex justify-center">
+        <BrandLockup orientation="stacked" iconSize={80} />
       </div>
       <SettingsSection title="Version">
-        <VersionRow icon={Smartphone} label="App" info={APP_VERSION} />
+        <VersionRow icon={Smartphone} label="App version" info={APP_VERSION} />
         <VersionRow
           icon={Server}
-          label="Server"
+          label="Server version"
           info={server}
-          missing={checking ? 'Checking…' : failed === 'unreachable' ? 'Not reached' : 'Unknown'}
+          missing={checking ? 'Checking…' : 'Unavailable'}
         />
         <div className="flex flex-col items-start gap-3 px-4 py-3">
-          <p role="status" className="text-muted-foreground text-sm">
-            {incompatibility === 'server-too-old'
-              ? 'Your server needs an update to sync with this app. Ask its admin to update Dial. Your changes stay on this device until then.'
-              : incompatibility === 'client-too-old'
-                ? 'This app is too old to sync with your server. Your changes stay on this device until you update.'
-                : isBehind
-                  ? isNative
-                    ? 'A newer version is available.'
-                    : 'A new version is ready.'
-                  : checking
-                    ? 'Looking for a new version…'
-                    : failed
-                      ? FAILURES[failed]
-                      : 'You have the newest version from your server.'}
-          </p>
+          {incompatibility ? (
+            <p role="alert" className="text-destructive text-sm">
+              {TOO_OLD[incompatibility]}
+            </p>
+          ) : (
+            <p role="status" className="text-muted-foreground text-sm">
+              {isBehind
+                ? isNative
+                  ? 'A newer version is available.'
+                  : 'A new version is ready.'
+                : checking
+                  ? 'Looking for a new version…'
+                  : failed
+                    ? FAILURES[failed]
+                    : 'You have the newest version from your server.'}
+            </p>
+          )}
           {canInstall && (
             <>
               <Button

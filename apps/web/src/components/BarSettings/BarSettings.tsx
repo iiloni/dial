@@ -1,5 +1,6 @@
 import { deviceTimeZone, TEMP_UNIT_LABELS, type TempUnit } from '@dial/shared';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { ManagementSurface } from '@/components/ManagementSurface/ManagementSurface';
 import { SegmentedChoice } from '@/components/SegmentedChoice/SegmentedChoice';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
@@ -9,7 +10,7 @@ import { haptics } from '@/lib/haptics';
 import { MODES } from '@/lib/modes';
 import { useAwaitingSync } from '@/lib/syncStatus';
 import { updateUserSettings, useMode, useUserSettings } from '@/lib/userSettings';
-import { CurrencyPicker, TimeZonePicker } from './pickers';
+import { CurrencyPicker, TimeZonePicker, zoneLabel, zoneName } from './pickers';
 
 const UNITS = (['c', 'f'] as const satisfies readonly TempUnit[]).map((value) => ({
   value,
@@ -86,25 +87,35 @@ function Currency({ value }: { value: string }) {
 
 function TimeZone({ bar }: { bar: ReturnType<typeof useBar>['bar'] }) {
   const [open, setOpen] = useState(false);
+  // Read once per visit: an offset changes only with daylight saving.
+  const [now] = useState(() => Date.now());
   const here = deviceTimeZone();
+
+  function choose(zone: string) {
+    setOpen(false);
+    if (!bar || zone === bar.timeZone) return;
+    try {
+      setBarTimeZone(bar.id, zone);
+    } catch {
+      // `write` has said why.
+      return;
+    }
+    haptics.success();
+    toast.success(`Time zone set to ${zoneName(zone)}`);
+  }
+
   return (
     <SettingsSection
       title="Time zone"
       description="The age of a coffee and the caffeine of a day are counted in it."
     >
       {bar ? (
-        <SettingsRow label={bar.timeZone}>
+        <SettingsRow label={zoneLabel(bar.timeZone, now)}>
           <Button variant="outline" aria-label="Change time zone" onClick={() => setOpen(true)}>
             Change
           </Button>
           <ManagementSurface open={open} title="Time zone" onClose={() => setOpen(false)}>
-            <TimeZonePicker
-              value={bar.timeZone}
-              onChange={(zone) => {
-                setOpen(false);
-                if (zone !== bar.timeZone) setBarTimeZone(bar.id, zone);
-              }}
-            />
+            <TimeZonePicker value={bar.timeZone} onChange={choose} />
           </ManagementSurface>
         </SettingsRow>
       ) : (
@@ -115,14 +126,11 @@ function TimeZone({ bar }: { bar: ReturnType<typeof useBar>['bar'] }) {
         />
       )}
       {bar && here !== null && here !== bar.timeZone && (
-        <SettingsRow label="This device" description={here}>
+        <SettingsRow roomy label="This device" description={zoneLabel(here, now)}>
           <Button
             variant="outline"
-            aria-label={`Use ${here}`}
-            onClick={() => {
-              haptics.selection();
-              setBarTimeZone(bar.id, here);
-            }}
+            aria-label={`Use ${zoneName(here)}`}
+            onClick={() => choose(here)}
           >
             Use
           </Button>
