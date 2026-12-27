@@ -48,6 +48,8 @@ vi.mock('node:fs/promises', async (actual) => {
 const available = Boolean(testPostgres) && spawnSync('pg_dump', ['--version']).status === 0;
 const connect = (url: string) => postgres(url, { max: 1, onnotice: () => {} });
 const MB = 1024 * 1024;
+/** Each look drops databases, which takes a busy disk seconds, and some only go at a later look. */
+const CLEARING = { timeout: 20_000, interval: 100 };
 
 /** Backs up and restores real databases with the real pg_dump, pg_restore and psql. */
 describe.skipIf(!available)('backing up and restoring a Dial server', { timeout: 120_000 }, () => {
@@ -683,7 +685,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       .poll(async () => {
         await dropLeftScratch(config.databaseUrl);
         return scratch();
-      })
+      }, CLEARING)
       .toEqual([]);
 
   it('ends when Postgres goes away in the middle, and leaves a copy that can be cleared', async () => {
@@ -704,7 +706,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await everything()).toEqual(changed);
     expect(await scratch()).toHaveLength(2);
     await untilCleared();
-  }, 30_000);
+  }, 60_000);
 
   /** Restores as the app does, through a proxy, and says whether that came to an end. */
   async function restoreInApp(url: string) {
@@ -892,7 +894,7 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
       .poll(async () => {
         await dropLeftScratch(config.databaseUrl);
         return scratch();
-      })
+      }, CLEARING)
       .toEqual([]);
   });
 
