@@ -48,6 +48,9 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
   loses its focus and scroll, so both are put back after. The scroll goes by what was in sight, not by pixels, and is followed all along (`lib/keepScroll.ts`),
   because the sizes on the way of a fold cut it before the layout changes. Events in the view bubble in React to `DetailHost`, not to the
   sheet, which is why `SheetFrame` checks the DOM before it takes a press for one outside.
+- **What opened over the pane stays in front of it as a phone folds.** Of two dialogs the one that came last is in front and has the touches, the focus and
+  Escape, so the sheet that takes the pane's place is only drawn there while a form or a question is open (`SheetFrame`'s `behind`), and becomes a dialog once
+  that has closed. `e2e/fold-dialogs.spec.ts` checks it.
 - **The grip over an open view gets no touches of its own.** React gives a portal's container listeners for taps, and Chromium hands a touch that lands
   beside such an element to it. So the pull listens to the whole sheet, by the DOM's own events, and the grip only takes a mouse there.
 - **A pull that closes Settings moves its content, header, dock and bottom blur by one offset** (`settingsDragY`), because nothing above what is fixed may have a transform.

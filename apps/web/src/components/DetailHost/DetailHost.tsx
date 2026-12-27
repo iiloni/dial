@@ -1,7 +1,7 @@
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { useMotionValueEvent } from 'motion/react';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { SheetFrame } from '@/components/BottomSheet/BottomSheet';
 import { DetailPane } from '@/components/DetailPane/DetailPane';
 import { DETAIL_TITLE_ID, DetailPlacementContext } from '@/components/DetailView/DetailView';
@@ -25,6 +25,9 @@ import { type DetailLayout, paneReveal } from '@/lib/splitView';
 import { cn } from '@/lib/utils';
 import { DETAIL_VIEWS } from './detailViews';
 
+/** What opens over a view, such as a form or a question that was asked from it. */
+const OVER = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+
 /**
  * Shows what the address of a main page opens (`lib/detailView.ts`): in the pane beside the page
  * where the screen splits, and in a sheet over it where it cannot (ADR 0005). Rendered once, by
@@ -43,10 +46,20 @@ export function DetailHost({ layout }: { layout: Pick<DetailLayout, 'split' | 'd
   // Here rather than in the sheet, so that a fold leaves it below a dialog opened from the view.
   useBackHandler(key !== null, closeDetail);
 
+  // A phone that folds with a form or a question open over the pane: the sheet is only drawn under
+  // it, and becomes a dialog once that has closed (`SheetFrame`).
+  const covered = useRef(false);
+  const [placed, setPlaced] = useState({ split, behind: false });
+  if (placed.split !== split) setPlaced({ split, behind: !split && covered.current });
+  const { behind } = placed;
+
   // What is on screen: the open view, and the last one until it has slid away.
   const [held, setHeld] = useState({ key, swapped: false });
   if (key !== null && key !== held.key) setHeld({ key, swapped: held.key !== null });
-  const release = useCallback(() => setHeld({ key: null, swapped: false }), []);
+  const release = useCallback(() => {
+    setHeld({ key: null, swapped: false });
+    setPlaced((now) => (now.behind ? { ...now, behind: false } : now));
+  }, []);
   useMotionValueEvent(paneReveal, 'change', (reveal) => {
     if (split && reveal === 0 && key === null) release();
   });
@@ -64,15 +77,20 @@ export function DetailHost({ layout }: { layout: Pick<DetailLayout, 'split' | 'd
     return element;
   });
   const restore = useRef<(() => void) | null>(null);
+  const keepPlace = useRef(() => {});
   // Moving the view loses its focus and its scroll.
   useEffect(() => {
     const scroll = followScroll(host);
-    const stop = onBeforeLayoutChange(() => {
+    keepPlace.current = () => {
       const focus = noteFocus(host);
       restore.current = () => {
         scroll.restore();
         focus?.();
       };
+    };
+    const stop = onBeforeLayoutChange(() => {
+      covered.current = document.querySelector(OVER) !== null;
+      keepPlace.current();
     });
     return () => {
       stop();
@@ -89,6 +107,20 @@ export function DetailHost({ layout }: { layout: Pick<DetailLayout, 'split' | 'd
     },
     [host],
   );
+
+  const waits = behind && key !== null;
+  useEffect(() => {
+    if (!waits) return;
+    const look = () => {
+      if (document.querySelector(OVER)) return;
+      keepPlace.current();
+      // At once, so that the focus which the closed one hands back is not lost in the move.
+      flushSync(() => setPlaced({ split: false, behind: false }));
+    };
+    const observer = new MutationObserver(look);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [waits]);
 
   // The pane is part of the page rather than a dialog, so it takes the focus here when a view
   // opens, and hands it back to what opened it.
@@ -125,6 +157,7 @@ export function DetailHost({ layout }: { layout: Pick<DetailLayout, 'split' | 'd
           onOpenChange={(next) => !next && closeDetail()}
           labelledBy={DETAIL_TITLE_ID}
           pull
+          behind={behind}
           // One that turned into the pane is still open there.
           returnFocus={() => openedDetail.get() === null && focusOpener()}
           onClosed={release}

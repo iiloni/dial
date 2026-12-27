@@ -7,7 +7,7 @@ import {
   useReducedMotion,
 } from 'motion/react';
 import { Dialog } from 'radix-ui';
-import { type ReactNode, type RefObject, useCallback, useRef } from 'react';
+import { Fragment, type ReactNode, type RefObject, useCallback, useRef } from 'react';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { ScrollBox } from '@/components/ui/scroll-area';
 import { useBackHandler } from '@/lib/backButton';
@@ -72,6 +72,7 @@ export function SheetFrame({
   initialFocusRef,
   labelledBy,
   pull = false,
+  behind = false,
   returnFocus,
   onClosed,
 }: SheetProps & {
@@ -80,6 +81,11 @@ export function SheetFrame({
   labelledBy?: string;
   /** On a phone, a pull down from anywhere in it closes it, and not only one at the grip. */
   pull?: boolean;
+  /**
+   * Only drawn, in place, under a dialog that was open before it. As a dialog of its own it would
+   * come after that one, and take its place in front, its touches, its focus and its Escape.
+   */
+  behind?: boolean;
   /** Moves the focus as the sheet closes, instead of back to what had it. */
   returnFocus?: () => void;
   /** Once it has slid away. */
@@ -94,7 +100,7 @@ export function SheetFrame({
   const pullRef = useSwipeToDismiss({
     dragY: y,
     onDismiss: () => onOpenChange(false),
-    enabled: pull && open && !desktop,
+    enabled: pull && open && !desktop && !behind,
   });
   const attach = useCallback(
     (element: HTMLDivElement | null) => {
@@ -103,6 +109,64 @@ export function SheetFrame({
     },
     [pullRef],
   );
+  const backdrop = (
+    <motion.div
+      className="fixed inset-0 z-50 bg-black/30"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: reduced ? 0 : 0.25 }}
+    />
+  );
+  const panel = (
+    <motion.div
+      ref={attach}
+      data-sheet=""
+      className="glass-thick fixed right-[max(0.75rem,var(--safe-right))] bottom-(--sheet-bottom) left-[max(0.75rem,var(--safe-left))] z-50 mx-auto flex max-h-[min(85dvh,var(--sheet-room))] [--sheet-bottom:max(var(--safe-bottom),calc(var(--keyboard)+0.75rem))] [--sheet-room:calc(100dvh-var(--safe-top)-var(--sheet-bottom)-0.75rem)] max-w-md flex-col rounded-[28px] pb-4 outline-none short:max-h-(--sheet-room) md:top-1/2 md:bottom-auto md:-translate-y-1/2"
+      initial={{ y: reduced ? 0 : desktop ? 16 : '110%', opacity: desktop ? 0 : 1 }}
+      animate={{ y: 0, opacity: 1 }}
+      exit={{ y: reduced ? 0 : desktop ? 16 : '110%', opacity: desktop ? 0 : 1 }}
+      transition={reduced ? { duration: 0 } : springs.smooth}
+      style={{ y }}
+      drag={desktop ? false : 'y'}
+      dragControls={controls}
+      dragListener={false}
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={{ top: 0, bottom: 0.6 }}
+      onDragEnd={(_, info) => {
+        if (info.offset.y > 100 || info.velocity.y > 500) onOpenChange(false);
+      }}
+    >
+      {labelledBy && !behind && (
+        // Radix wants a title of its own to find.
+        <Dialog.Title asChild>
+          <span hidden />
+        </Dialog.Title>
+      )}
+      <div
+        aria-hidden
+        className={cn('flex shrink-0 justify-center pt-2.5 pb-1 md:hidden', !pull && 'touch-none')}
+        // A finger pulls the whole sheet, the grip too, where the sheet can be pulled.
+        onPointerDown={(event) => {
+          if (!pull || event.pointerType === 'mouse') controls.start(event);
+        }}
+      >
+        <span className="h-1 w-9 rounded-full bg-foreground/20" />
+      </div>
+      {children}
+    </motion.div>
+  );
+  if (behind)
+    return (
+      <AnimatePresence initial={false} onExitComplete={onClosed}>
+        {open && (
+          <Fragment key="behind">
+            {backdrop}
+            {panel}
+          </Fragment>
+        )}
+      </AnimatePresence>
+    );
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       {/* A sheet that is there from the start, after a reload or a fold, does not slide in. */}
@@ -110,16 +174,9 @@ export function SheetFrame({
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
-              <motion.div
-                className="fixed inset-0 z-50 bg-black/30"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: reduced ? 0 : 0.25 }}
-              />
+              {backdrop}
             </Dialog.Overlay>
             <Dialog.Content
-              ref={attach}
               asChild
               forceMount
               aria-describedby={undefined}
@@ -153,44 +210,7 @@ export function SheetFrame({
                 else if (opener.current?.isConnected) opener.current.focus();
               }}
             >
-              <motion.div
-                data-sheet=""
-                className="glass-thick fixed right-[max(0.75rem,var(--safe-right))] bottom-(--sheet-bottom) left-[max(0.75rem,var(--safe-left))] z-50 mx-auto flex max-h-[min(85dvh,var(--sheet-room))] [--sheet-bottom:max(var(--safe-bottom),calc(var(--keyboard)+0.75rem))] [--sheet-room:calc(100dvh-var(--safe-top)-var(--sheet-bottom)-0.75rem)] max-w-md flex-col rounded-[28px] pb-4 outline-none short:max-h-(--sheet-room) md:top-1/2 md:bottom-auto md:-translate-y-1/2"
-                initial={{ y: reduced ? 0 : desktop ? 16 : '110%', opacity: desktop ? 0 : 1 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: reduced ? 0 : desktop ? 16 : '110%', opacity: desktop ? 0 : 1 }}
-                transition={reduced ? { duration: 0 } : springs.smooth}
-                style={{ y }}
-                drag={desktop ? false : 'y'}
-                dragControls={controls}
-                dragListener={false}
-                dragConstraints={{ top: 0, bottom: 0 }}
-                dragElastic={{ top: 0, bottom: 0.6 }}
-                onDragEnd={(_, info) => {
-                  if (info.offset.y > 100 || info.velocity.y > 500) onOpenChange(false);
-                }}
-              >
-                {labelledBy && (
-                  // Radix wants a title of its own to find.
-                  <Dialog.Title asChild>
-                    <span hidden />
-                  </Dialog.Title>
-                )}
-                <div
-                  aria-hidden
-                  className={cn(
-                    'flex shrink-0 justify-center pt-2.5 pb-1 md:hidden',
-                    !pull && 'touch-none',
-                  )}
-                  // A finger pulls the whole sheet, the grip too, where the sheet can be pulled.
-                  onPointerDown={(event) => {
-                    if (!pull || event.pointerType === 'mouse') controls.start(event);
-                  }}
-                >
-                  <span className="h-1 w-9 rounded-full bg-foreground/20" />
-                </div>
-                {children}
-              </motion.div>
+              {panel}
             </Dialog.Content>
           </Dialog.Portal>
         )}
