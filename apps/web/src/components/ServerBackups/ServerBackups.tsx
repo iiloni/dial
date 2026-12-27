@@ -31,6 +31,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { formatMoment } from '@/lib/admin';
+import { formatTimeOfDay, useHour12 } from '@/lib/clock';
 import { haptics } from '@/lib/haptics';
 import { serverBackups, useServerBackups } from '@/lib/serverBackups';
 import { ServerRequestError } from '@/lib/serverRequest';
@@ -84,6 +85,8 @@ const message = (error: unknown) =>
  */
 export function ServerBackups({ onAccessDenied }: { onAccessDenied: () => void }) {
   const { state, refresh, expectRestore } = useServerBackups(onAccessDenied);
+  // For everything on the page, which is drawn again with it.
+  useHour12();
   const input = useRef<HTMLInputElement>(null);
   const [starting, setStarting] = useState(false);
   const [uploading, setUploading] = useState<{ name: string; sent: number; total: number } | null>(
@@ -499,7 +502,9 @@ function Schedule({
         roomy
         icon={CalendarClock}
         label="Back up every day"
-        description={draft.enabled ? `At ${draft.time}, ${draft.timeZone} time` : 'Off'}
+        description={
+          draft.enabled ? `At ${formatTimeOfDay(draft.time)}, ${draft.timeZone} time` : 'Off'
+        }
       >
         <Switch
           aria-label="Back up every day"

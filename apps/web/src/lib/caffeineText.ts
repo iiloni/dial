@@ -1,5 +1,6 @@
 import { dayNumber, type Instant, instantMs, localDate, localDay } from '@dial/shared/engine/days';
 import { roundTo } from '@dial/shared/engine/rounding';
+import { formatHour, formatTime } from './clock';
 
 /** The words and numbers of caffeine, the same on the Bar and in Insights. */
 
@@ -9,31 +10,20 @@ const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 /** "188 mg", in whole ones. */
 export const mgText = (mg: number) => `${whole.format(roundTo(mg, 0))} mg`;
 
-// Making a formatter is slow, and a table of hours needs dozens of times.
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function formatIn(zone: string, options: Intl.DateTimeFormatOptions) {
-  const key = `${zone} ${Object.keys(options)}`;
-  let formatter = formatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(undefined, { timeZone: zone, ...options });
-    formatters.set(key, formatter);
-  }
-  return formatter;
-}
-
-/** "10:30 PM", by the bar's clock. */
-export const timeText = (at: Instant, zone: string) =>
-  formatIn(zone, { timeStyle: 'short' }).format(instantMs(at));
+/** "10:30 PM", by the bar's clock. What shows one calls `useHour12` (`lib/clock.ts`). */
+export const timeText = (at: Instant, zone: string) => formatTime(instantMs(at), zone);
 
 /** "6 PM", for an axis. */
-export const hourText = (at: Instant, zone: string) =>
-  formatIn(zone, { hour: 'numeric' }).format(instantMs(at));
+export const hourText = (at: Instant, zone: string) => formatHour(instantMs(at), zone);
+
+const weekdayText = (at: Instant, zone: string) =>
+  new Intl.DateTimeFormat(undefined, { weekday: 'long', timeZone: zone }).format(instantMs(at));
 
 /** A time of today, or of a later day, which is said: "12:00 AM tomorrow", "12:30 AM Friday". */
 export function dayTimeText(at: Instant, zone: string, today: string) {
   const days = dayNumber(localDate(at, zone)) - dayNumber(today);
   if (days <= 0) return timeText(at, zone);
-  const day = days === 1 ? 'tomorrow' : formatIn(zone, { weekday: 'long' }).format(instantMs(at));
+  const day = days === 1 ? 'tomorrow' : weekdayText(at, zone);
   return `${timeText(at, zone)} ${day}`;
 }
 

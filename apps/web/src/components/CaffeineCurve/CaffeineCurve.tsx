@@ -12,6 +12,7 @@ import {
 import { bedtimeText, dayTimeText, hourText, mgText } from '@/lib/caffeineText';
 import { hourRows, hourTicks, nearestPoint } from '@/lib/caffeineView';
 import { linearScale, linePath, niceTicks } from '@/lib/chartScale';
+import { useHour12 } from '@/lib/clock';
 import { pageMeasure, useLayoutMode } from '@/lib/layout';
 import { useElementWidth } from '@/lib/media';
 import { OWN_ESCAPE } from '@/lib/ownEscape';
@@ -40,6 +41,7 @@ export function CaffeineCurve({
   today: string;
 }) {
   const { short } = useLayoutMode();
+  useHour12();
   const [picked, setPicked] = useState<number | null>(null);
   const { points, now, bedtime } = curve;
   const start = points[0]?.at ?? now.at;
