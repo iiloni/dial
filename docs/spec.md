@@ -393,3 +393,5 @@ Post-MVP. The schema leaves room for these and nothing more: no field, button or
 - A native iOS app
 
 Also out: user-assigned tag colors, waste accounting, notifications and reminders, and rich text.
+
+Selecting several things at once is left out on purpose: Dial's lists are short.
