@@ -108,6 +108,13 @@ try {
     dc([...['exec', '-T', 'postgres', 'psql', '-U', 'dial', '-d', 'dial', '-At', '-c'], query], {
       capture: true,
     });
+  // Set before any device opens a shape, which could otherwise fail a write to the table.
+  assert.equal(
+    sql(
+      "SELECT count(*) FROM pg_class WHERE oid IN ('bars'::regclass, 'bar_members'::regclass) AND relreplident = 'f'",
+    ),
+    '2',
+  );
   const zonesOf = async (token) => {
     const response = await api(bars, { token });
     assert.equal(response.status, 200, await response.clone().text());

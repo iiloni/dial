@@ -19,6 +19,9 @@ paths:
   `docs/data-model.md`. A repeated create names the row's `xmin`, so nest no `tx.transaction` around a write to a synced
   table: a savepoint has a number that never streams. A create looks for its row before anything the first try may have
   changed. New create and delete routes go into `routes/replays.integration.test.ts`.
+- The server's Postgres client cannot send or read arrays (`fetch_types: false` in `src/db/client.ts`). Keep lists in `jsonb`,
+  and pass one to a query with Drizzle's `inArray` or the client's `sql(list)`, not as a parameter for `ANY` or `unnest`.
+  Use `sql.begin`, not `sql.reserve()`, which never answers on a new connection with that setting.
 - Integration tests that need Postgres read `DIAL_TEST_POSTGRES`, which is set only inside a stack.
   Name these files `*.integration.test.ts`: CI runs just those in Docker, on the first Android shard.
   The local `./scripts/dev.sh check` runs all tests against the stack.

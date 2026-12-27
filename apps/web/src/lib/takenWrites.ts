@@ -12,7 +12,8 @@ import { isPast, type LogPosition, logPositionSchema, type ShapeLogs } from './s
  * One is never shown over anything newer. Electric's log is in the order of commits, so whatever
  * the device had read of it before it sent the write is older than the write, and so is whatever
  * streams before the write itself. A page shows a write that an earlier one left only when its
- * rows were saved no further along the log than that. If it cannot tell, the rows stand.
+ * rows were saved no further along the log than that. If it cannot tell, a row it has stands, and
+ * one it lacks shows.
  *
  * Only the fields a change set are shown over the row, as the server did it: another device may
  * have changed the others in the meantime.
@@ -27,7 +28,10 @@ export type TakenMutation = {
   mutation: PendingMutation;
   /** The transaction the server made of it, or a later one that the server had it by. */
   txid: number;
-  /** How far this device had read the collection's log without it: as it was sent, or since. */
+  /**
+   * How far this device had read the collection's log without it: as it was sent, or since. Null when
+   * it had read nothing yet, or could not say.
+   */
   sentAt: LogPosition | null;
   /**
    * Set when nothing says which transaction brings it, as `txid` need not be in the collection's
@@ -137,7 +141,7 @@ export class TakenWrites {
   async placeOf(collectionId: string): Promise<LogPosition | null> {
     const { device, slow } = this;
     const streamed = await this.logs.of(collectionId).positionNow();
-    if (!streamed || !device || slow.has(collectionId)) return streamed;
+    if (!device || slow.has(collectionId)) return streamed;
     const asking = device.rows.savedPosition(collectionId).catch(() => null);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tooLong = new Promise<null>((resolve) => {
@@ -150,6 +154,7 @@ export class TakenWrites {
     });
     const saved = await Promise.race([asking, tooLong]);
     clearTimeout(timer);
+    if (!streamed) return saved;
     const isFurther = saved?.handle === streamed.handle && isPast(saved.offset, streamed.offset);
     return isFurther ? saved : streamed;
   }
@@ -186,8 +191,8 @@ export class TakenWrites {
 
   /**
    * Shows the writes that earlier pages or other tabs left, and forgets those that the saved rows
-   * may already have. Settles once each is decided on, however long the device takes to say how far
-   * its rows are. If it cannot say, the next page decides. Rejects when they cannot be read.
+   * may already have (`isNewer`). Settles once each is decided on, however long the device takes to
+   * say how far its rows are. If it cannot say, the next page decides. Rejects when they cannot be read.
    * `onShown` is called each time one may have come to show under writes that are not sent yet.
    */
   async restore(onShown = () => {}) {
@@ -216,14 +221,8 @@ export class TakenWrites {
       const mutations = value === found ? read : this.parse(value);
       if (!mutations) return;
       this.hold(id, mutations, Promise.resolve(), value, (index) => {
-        const position = saved[index];
-        const sentAt = mutations[index]?.sentAt;
-        return Boolean(
-          position &&
-            sentAt &&
-            position.handle === sentAt.handle &&
-            !isPast(position.offset, sentAt.offset),
-        );
+        const mutation = mutations[index];
+        return mutation !== undefined && this.isNewer(mutation, saved[index] ?? null);
       });
       // What this page has streamed already is over by then.
       await nextTask();
@@ -233,6 +232,15 @@ export class TakenWrites {
     for (const result of await Promise.allSettled(deciding))
       if (result.status === 'rejected')
         console.warn('A change the server has waits for the next page.', result.reason);
+  }
+
+  /**
+   * Whether a change shows over the rows the device saved at this position. Where its place in their
+   * log is not known, a row that is there may have it, and be newer still. One that is not there
+   * has most likely yet to come. If it was deleted since instead, it is given up.
+   */
+  private isNewer({ sentAt, mutation }: TakenMutation, position: LogPosition | null) {
+    return isAfter(sentAt, position) ?? !streamedRow(mutation.collection, mutation.key);
   }
 
   private hold(
@@ -288,8 +296,6 @@ export class TakenWrites {
     let caughtUpAt: number | null = null;
     let streamed = false;
     let unfollow = () => {};
-    const isBeyond = (position: LogPosition | null) =>
-      Boolean(position && held.sentAt && isPast(position.offset, held.sentAt.offset));
     const arrived = new Promise<void>((resolve) => {
       const { utils } = held.mutation.collection as unknown as Streamed;
       const wait = () => {
@@ -307,23 +313,36 @@ export class TakenWrites {
     });
     const lost = new Promise<void>((resolve) => {
       const look = () => {
-        const { position } = stream;
-        // In another log its place is not known, and this one's rows may already have it.
+        const { position, from } = stream;
         const { type, collection, key } = held.mutation;
         const isToCome = type === 'delete' && streamedRow(collection, key) !== undefined;
-        const elsewhere =
-          position?.handle !== held.sentAt?.handle ||
-          (held.untilNext && !isToCome && isBeyond(position));
-        if (elsewhere) this.end(held);
+        const isPassed =
+          held.untilNext && !isToCome && position !== null && !isAfter(held.sentAt, position);
+        if (isPassed) this.end(held);
         const givenUp = caughtUpAt !== null && performance.now() - caughtUpAt >= GIVE_UP_MS;
         // It may be among what has just streamed, of which `arrived` hears within this task.
         void nextTask().then(() => {
-          if (elsewhere || givenUp) return resolve();
+          if (isPassed || givenUp) return resolve();
           if (streamed || held.over) return;
-          // All that has streamed is older than it.
-          if (isBeyond(position)) {
-            held.sentAt = position;
-            onAdvanced();
+          if (position && position.handle === from?.handle && !isAfter(held.sentAt, from)) {
+            // The page went on from rows that may have it. A row that they lack may have yet to come,
+            // also once this has caught up: Electric can be behind the database.
+            if (!this.isNewer(held, from)) return resolve();
+          } else if (position && !isAfter(held.sentAt, position)) {
+            // All that has streamed is older than it. So is a snapshot, which says what it has.
+            const place = () => {
+              // A later look can have found the log saved further along before this one did.
+              if (held.over || isAfter(held.sentAt, position)) return;
+              held.sentAt = position;
+              onAdvanced();
+            };
+            // Its place in another log is of no use to a page that finds the rows of this one.
+            if (position.handle === held.sentAt?.handle) place();
+            else
+              void stream.saved().then(
+                () => this.device?.rows.isBehind(id) || place(),
+                () => {},
+              );
           }
           this.draw(held);
           // Rows wait to be shown while a write is being sent.
@@ -466,5 +485,11 @@ export class TakenWrites {
     }
   }
 }
+
+/** Whether a change is newer than all up to a position. Undefined where its place is not known. */
+const isAfter = (sentAt: LogPosition | null, position: LogPosition | null) =>
+  position && sentAt?.handle === position.handle
+    ? !isPast(position.offset, sentAt.offset)
+    : undefined;
 
 const collectionId = ({ mutation }: TakenMutation) => mutation.collection.id;

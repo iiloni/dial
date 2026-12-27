@@ -9,7 +9,7 @@ Paths are in `apps/server/src`.
 
 | File | Has |
 | --- | --- |
-| `auth.ts` | Better Auth with bearer tokens, `REGISTRATION` and invites at signup, the first account as admin, and the hooks that make the bar |
+| `auth.ts` | Better Auth with bearer tokens, and never the browser's cookie, `REGISTRATION` and invites at signup, the first account as admin, and the hooks that make the bar |
 | `lib/bars.ts` | The bar and its membership, made in the account's transaction with the zone of `X-Dial-Time-Zone` |
 | `lib/requireUser.ts`, `requireAdmin.ts`, `requireBar.ts` | Who is asking. `requireBar` also gives the route its bar |
 | `lib/invites.ts`, `routes/invites.ts` | Invite links: one account each, for 7 days |
