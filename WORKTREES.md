@@ -49,7 +49,8 @@ lockfile supply-chain verification results.
 ```
 
 The first run writes an ignored, owner-only `.env.worktree` with the Compose project name,
-the host port, a generated `BETTER_AUTH_SECRET` (it signs sessions) and the seed profile. `up` then builds the
+the host port, a generated `BETTER_AUTH_SECRET` (it signs sessions) and the seed profile. `up` then fetches the
+Postgres and Electric images if they are missing, trying again when a registry fails, builds the
 dev image, installs dependencies into Docker volumes, applies migrations, seeds the database
 and waits until the app is healthy. It prints the URL; print it again with
 `./scripts/dev.sh url`.
