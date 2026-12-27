@@ -1,3 +1,10 @@
+/**
+ * Seeds for a simulation that is divided into tests of its own, so that each stays far below the
+ * time limit on a busy machine: `seedParts(13, 3)` is 1300, 1301 and 1302.
+ */
+export const seedParts = (seed: number, parts: number) =>
+  Array.from({ length: parts }, (_, part) => seed * 100 + part);
+
 /** Random inputs for tests that must fail the same way every time: mulberry32 from a fixed seed. */
 export function seededRandom(seed: number) {
   let state = seed;

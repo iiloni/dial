@@ -244,34 +244,37 @@ describe('effective age: random bags', () => {
     expect(compared).toBeGreaterThan(5000);
   });
 
-  it('never counts a frozen moment twice, however the portions overlap', () => {
-    const start = dayNumber('2026-08-01');
-    for (const { portions, instants, lots } of bags) {
-      for (const instant of instants) {
-        const now = localDay(instant, zone);
-        const repeated = instant >= REPEAT ? 1 / 24 : 0;
-        const spans = portions
-          .map(({ frozenAt, thawedAt }) => ({
-            from: Math.max(start, localDay(frozenAt, zone)),
-            to: Math.min(now, thawedAt === null ? now : localDay(thawedAt, zone)),
-          }))
-          .sort((a, b) => a.from - b.from);
-        let anyFrozen = 0;
-        let covered = start;
-        for (const { from, to } of spans) {
-          anyFrozen += Math.max(0, to - Math.max(from, covered));
-          covered = Math.max(covered, to);
-        }
-        for (const lot of lots) {
-          const { elapsed, frozen, effective } = at(portions, instant, lot);
-          expect(frozen).toBeGreaterThanOrEqual(0);
-          expect(frozen).toBeLessThanOrEqual(anyFrozen + repeated + 1e-9);
-          expect(effective).toBeGreaterThanOrEqual(0.08 * elapsed - 1e-9);
-          expect(effective).toBeLessThanOrEqual(elapsed + 1e-9);
+  it.each([0, 60, 120, 180, 240])(
+    'never counts a frozen moment twice, however the portions overlap (60 bags from %d)',
+    (first) => {
+      const start = dayNumber('2026-08-01');
+      for (const { portions, instants, lots } of bags.slice(first, first + 60)) {
+        for (const instant of instants) {
+          const now = localDay(instant, zone);
+          const repeated = instant >= REPEAT ? 1 / 24 : 0;
+          const spans = portions
+            .map(({ frozenAt, thawedAt }) => ({
+              from: Math.max(start, localDay(frozenAt, zone)),
+              to: Math.min(now, thawedAt === null ? now : localDay(thawedAt, zone)),
+            }))
+            .sort((a, b) => a.from - b.from);
+          let anyFrozen = 0;
+          let covered = start;
+          for (const { from, to } of spans) {
+            anyFrozen += Math.max(0, to - Math.max(from, covered));
+            covered = Math.max(covered, to);
+          }
+          for (const lot of lots) {
+            const { elapsed, frozen, effective } = at(portions, instant, lot);
+            expect(frozen).toBeGreaterThanOrEqual(0);
+            expect(frozen).toBeLessThanOrEqual(anyFrozen + repeated + 1e-9);
+            expect(effective).toBeGreaterThanOrEqual(0.08 * elapsed - 1e-9);
+            expect(effective).toBeLessThanOrEqual(elapsed + 1e-9);
+          }
         }
       }
-    }
-  });
+    },
+  );
 });
 
 describe('which lot', () => {
