@@ -26,6 +26,7 @@ import {
   isWriteUnderWay,
   noteWriteRefused,
   onServerBack,
+  ProxySignInError,
   wasNeverSent,
 } from './compatibility';
 import { StayError } from './leavePage';
@@ -400,7 +401,7 @@ function classifyWriteError(error: unknown): Error {
     return error;
   }
   if (error instanceof ApiError) {
-    // `compatibleFetch` has said so, unless the token was replaced: the retry sends the new one.
+    // `sendChange` has said so, unless the token was replaced: the retry sends the new one.
     if (error.status === 401) return new Error('Waiting for sign-in');
     // Only the server itself can say a write will never succeed.
     if (error.refused && error.status < 500 && error.status !== 408 && error.status !== 429) {
@@ -423,11 +424,14 @@ const mayHaveArrived = (error: unknown) =>
   !wasNeverSent(error) &&
   !(error instanceof ChangeHeldError) &&
   !(error instanceof CompatibilityError) &&
+  !(error instanceof ProxySignInError) &&
   !(error instanceof ApiError && error.status < 500 && error.status !== 408);
 
 /** Whether something in front of the server kept a write, rather than being unable to pass it on. */
-const isProxyRefusal = (error: unknown): error is UnexpectedAnswer | ApiError =>
+const isProxyRefusal = (error: unknown): error is UnexpectedAnswer | ApiError | ProxySignInError =>
   error instanceof UnexpectedAnswer ||
+  // Its 401. One that is left as an `ApiError` ended the session.
+  error instanceof ProxySignInError ||
   (error instanceof ApiError &&
     !error.refused &&
     error.status < 500 &&

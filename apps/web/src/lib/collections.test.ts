@@ -453,7 +453,7 @@ describe('what the outbox keeps', () => {
     ['a proxy’s 404', () => new errors.ApiError(404, 'Not Found'), { offline: true }],
     ['a proxy’s 400', () => new errors.ApiError(400, 'Bad Request 400 422'), { offline: true }],
     ['an answer that is not Dial’s', () => new errors.UnexpectedAnswer(), { offline: true }],
-    // `compatibleFetch` says so.
+    // `sendChange` says so.
     ['an ended session', () => new errors.ApiError(401, '{"error":"x"}', true), {}],
     ['another protocol', gate, {}],
   ] as const)(
@@ -525,6 +525,7 @@ describe('a change that something in front of the server refuses', () => {
     ['a 404', () => new errors.ApiError(404, 'Not Found')],
     ['a 400 that is worded as the server’s', () => new errors.ApiError(400, '{"error":"x"}')],
     ['a 413', () => new errors.ApiError(413, 'Too large')],
+    ['a 401', () => new compatibility.ProxySignInError('A proxy asks for a sign-in')],
     ['a page in place of an answer', () => new errors.UnexpectedAnswer()],
   ])('is blocked over %s, and sent once it is let through', async (_, answer) => {
     mocks.send.mockRejectedValueOnce(answer());
@@ -564,6 +565,13 @@ describe('a change that something in front of the server refuses', () => {
       () => new errors.UnexpectedAnswer(),
       () => {
         check = async () => new Response('<h1>Sign in to the hotel</h1>');
+      },
+    ],
+    [
+      'a proxy’s 401 answers everything',
+      () => new compatibility.ProxySignInError('A proxy asks for a sign-in'),
+      () => {
+        check = async () => new Response('<h1>401</h1>', { status: 401 });
       },
     ],
     ['a proxy says the server is away', () => new errors.ApiError(502, 'Bad Gateway'), () => {}],

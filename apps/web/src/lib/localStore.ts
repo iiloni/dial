@@ -12,7 +12,7 @@ import {
   type StorageAdapter,
   WebOnlineDetector,
 } from '@tanstack/offline-transactions';
-import { checkCompatibility, onServerBack } from './compatibility';
+import { areShapesRefused, checkCompatibility, onServerBack } from './compatibility';
 import { isPast, type LogPosition, logPosition, resumeState } from './shapeLog';
 import { getSyncStatus, subscribeToSyncStatus } from './syncStatus';
 import type { SavedRows, TakenStore } from './takenWrites';
@@ -432,7 +432,7 @@ function readOrGiveUp<T>(reading: Promise<T>, unsaved: Unsaved) {
         () => false,
       );
       const { incompatibility, signedOut } = getSyncStatus();
-      if (isThere && !incompatibility && !signedOut)
+      if (isThere && !incompatibility && !signedOut && !areShapesRefused())
         reject(new Error('The database does not answer.'));
       else if (!settled) goOn();
     });

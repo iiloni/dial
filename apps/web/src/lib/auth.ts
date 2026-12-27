@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { API_PROTOCOL_HEADER } from '@dial/shared';
 import { inferAdditionalFields } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 import { z } from 'zod';
@@ -449,6 +450,19 @@ export const authClient = createAuthClient({
     // act as that one.
     credentials: 'omit',
     auth: { type: 'Bearer', token: () => getAuthToken() ?? '' },
+    // Better Auth forgets the session over any 401 to `get-session`, though the server answers null
+    // for one that has ended, and a form would say that it has. Without the server's mark it is a
+    // proxy's, and says nothing of the session (docs/sync.md). While signing in there is none yet.
+    onResponse: async ({ request, response }) => {
+      if (
+        response.status !== 401 ||
+        response.headers.has(API_PROTOCOL_HEADER) ||
+        /\/(sign-in|sign-up)\//.test(String(request.url))
+      )
+        return response;
+      await response.body?.cancel();
+      return new Response(null, { status: 503 });
+    },
     onSuccess: (context) => {
       const token = context.response.headers.get('set-auth-token');
       const url = String(context.request.url);

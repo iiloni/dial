@@ -48,7 +48,7 @@ the changes were made.
 | --- | --- |
 | No connection, a server error, a proxy's answer, a timeout | Tries again, for as long as it takes |
 | A proxy's refusal, while the server itself is there | The same, and says [what is blocked](#blocked-changes) |
-| 401, or a protocol the server does not speak (426) | Waits for a sign-in or an update |
+| The server's own 401, or a protocol it does not speak (426) | Waits for a sign-in or an update |
 | The server refuses the change (another 4xx of its own) | Drops that change, undoes it, says so and sends the rest |
 | The answer was lost | Sends the change again, which every route must allow |
 
@@ -59,6 +59,21 @@ are in [Known limits](#known-limits).
 
 An answer is the server's own only with the `X-Dial-Protocol` header, which it puts on all of them. A gateway
 in front of it can refuse a request too, and that must not drop the change by itself.
+
+#### Whose 401 it is
+
+**Only the server's own 401 ends the session** (`observeSignedOut` in `lib/compatibility.ts`). A proxy or a network that
+wants a sign-in can answer 401 too, and the device then behaves as when the server cannot be reached: it keeps the session
+and what waits, and tries again. A change that such a 401 refuses can be [blocked](#blocked-changes).
+
+A 401 without the server's header may still be the server's, under a page that the proxy put in its place. So the device asks
+`/api/auth/get-session`, which answers 200 for an ended session too, with `null`, and only that `null` ends the session. All
+requests that are refused at once share one question, which gets 10 seconds, and none waits longer than its own limit.
+
+- Better Auth's client forgets the user over any 401, so one without the header reaches it as a 503 (`lib/auth.ts`), and the
+  admin's pages stay open. A sign-in is left out: a wrong password behind such a proxy must still say so.
+- While a proxy's 401 keeps the shapes from the app, the server gives no rows, so a page goes on waiting for a slow device's
+  own (`areShapesRefused`).
 
 A change leaves the outbox when the server has it. Its row stays as the device changed it until Electric streams
 the transaction the server named (`txid`), and the next change waits for that, for up to 30 seconds. A row that
@@ -180,8 +195,8 @@ let through.
 **"Blocked" is only said when all of this holds** (`pushWrites`, `isProxyRefusal`). Anything else is "Offline" or
 "Signed out", where waiting helps:
 
-- the answer is a 4xx other than 401, 408 and 429, or a 2xx that is no word on the change
-- it has no `X-Dial-Protocol`, so Dial did not give it
+- the answer is a 4xx other than 408 and 429, or a 2xx that is no word on the change
+- it has no `X-Dial-Protocol`, so Dial did not give it. After a 401 the session must also [still stand](#whose-401-it-is)
 - the server answers a compatibility check made right after it (`isServerThere`). A hotel's sign-in page and a proxy whose
   server restarts answer that check themselves
 
@@ -436,7 +451,6 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - **In the Android app a proxy's refusal reads as "Offline".** The app's page has another origin than the server, and a
   proxy's page lacks the headers that would let it read the answer. The change waits and is sent as usual, but it cannot be
   discarded there.
-- A proxy that answers 401 itself reads as an ended session.
 - **A sign-out can still miss a change**, or send one that its user agreed to lose:
   - A request that has already left cannot be called back. The server may still take that one change.
   - A tab that has not heard of the sign-out after a second is not waited for. What it saves by then is not counted, and can
@@ -471,6 +485,7 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   collection gets a line there, and one in `replays.integration.test.ts` of the server.
 - `e2e/blocked-changes.spec.ts` has a proxy refuse changes: keeping, discarding, what waits behind, tabs and accounts.
   `lib/blockedWrites.test.ts` checks what each collection says of itself.
+- `e2e/proxy-sign-in.spec.ts` has a proxy answer 401 to the shapes, to everything and in place of the server's own.
 - `e2e/sync-return.spec.ts` covers a server that is away for so long that the outbox waits, and comes back without an
   `online` event.
 - `e2e/shared-database.spec.ts` ends a tab halfway through a save and reads the database in another. It fails without the

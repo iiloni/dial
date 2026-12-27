@@ -11,6 +11,7 @@ import { type TakenStore, TakenWrites } from './takenWrites';
 
 const mocks = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./compatibility', () => ({
+  areShapesRefused: () => false,
   checkCompatibility: async () => {
     if (!online) throw new Error('Offline');
   },

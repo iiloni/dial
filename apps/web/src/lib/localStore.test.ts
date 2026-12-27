@@ -1,4 +1,5 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { API_PROTOCOL_HEADER, API_PROTOCOL_VERSION } from '@dial/shared';
 import type { PersistedTx } from '@tanstack/db-sqlite-persistence-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -389,6 +390,31 @@ describe('a database that stops answering while the server cannot be reached', (
     expect(isOver()).toBe(false);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(isOver()).toBe(true);
+  });
+
+  it('is waited for while a proxy’s 401 keeps the shapes from the app, though the check works', async () => {
+    const { compatibleShapeFetch } = await import('./compatibility');
+    const mark = { [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION) };
+    let shape = () => new Response(null, { status: 401 });
+    vi.stubGlobal('fetch', async (input: string) => {
+      if (input.includes('/api/shapes/')) return shape();
+      const range = { min: API_PROTOCOL_VERSION, max: API_PROTOCOL_VERSION };
+      const answer = input.endsWith('/api/compatibility') ? range : { user: {} };
+      return Response.json(answer, { headers: mark });
+    });
+    const ask = () => compatibleShapeFetch('http://server/api/shapes/bags');
+    await expect(ask()).rejects.toBeInstanceOf(TypeError);
+    stop();
+    const { read } = await open();
+    const givenUp = vi.fn();
+    Promise.resolve(read('bags')).then(givenUp, givenUp);
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(givenUp).not.toHaveBeenCalled();
+    shape = () => new Response('[]', { headers: { ...mark, 'electric-handle': '1' } });
+    await ask();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(givenUp).toHaveBeenCalledOnce();
+    updateSyncStatus({ offline: false });
   });
 });
 

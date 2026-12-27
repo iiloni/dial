@@ -35,6 +35,10 @@ let checking: Promise<void> | null = null;
 let unreachable = false;
 /** The shapes whose last request failed, by path, unless the server has come back since. */
 const awayShapes = new Set<string>();
+/** Those of them whose last request a proxy answered with a 401. */
+const refusedShapes = new Set<string>();
+/** Whether a proxy turns shapes away with a 401, so that the server gives no rows of theirs. */
+export const areShapesRefused = () => refusedShapes.size > 0;
 /**
  * The least between two returns that shapes tell of, and between two that the check does. A change
  * that cannot get through would otherwise be sent again each time that a server which comes and
@@ -221,6 +225,73 @@ function headersOf(input: Parameters<typeof fetch>[0], init?: RequestInit) {
   return headers;
 }
 
+/** Something in front of the server asked for a sign-in, so the request never reached it. */
+export class ProxySignInError extends TypeError {
+  readonly isServers = false;
+}
+
+/** The sessions the server is being asked about, by the credential of each. */
+const sessionQuestions = new Map<string | null, Promise<boolean>>();
+
+/**
+ * Whether the server says that a session has ended. It answers this question with a 200 either way,
+ * so a proxy that puts a page of its own in place of the server's 401s lets the answer through.
+ */
+function hasSessionEnded(authorization: string | null) {
+  let question = sessionQuestions.get(authorization);
+  if (!question) {
+    question = fetch(`${getServerUrl()}/api/auth/get-session`, {
+      cache: 'no-store',
+      // The cookie can be another account's.
+      credentials: 'omit',
+      headers: new Headers(authorization ? { Authorization: authorization } : undefined),
+      signal: AbortSignal.timeout(10_000),
+    })
+      .then(async (response) => {
+        if (response.ok) return (await response.json()) === null;
+        await response.body?.cancel();
+        return false;
+      })
+      .catch(() => false)
+      .finally(() => sessionQuestions.delete(authorization));
+    sessionQuestions.set(authorization, question);
+  }
+  return question;
+}
+
+/** The answer, unless the request that waits for it is called off first. */
+function unlessCalledOff<T>(answer: Promise<T>, signal?: AbortSignal | null) {
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal?.reason);
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) abort();
+    answer.then(resolve, reject).finally(() => signal?.removeEventListener('abort', abort));
+  });
+}
+
+/**
+ * Notices by its 401 that the session a request went with has ended. Something in front of the
+ * server can answer one too, which says nothing about the session (docs/sync.md, "Whose 401 it
+ * is"): that rejects as `fetch` does when the server cannot be reached. `compatibleFetch` and
+ * `sendChange` see to it. A request made in another way calls this itself.
+ */
+export async function observeSignedOut(
+  response: Response,
+  headers: Headers,
+  signal?: AbortSignal | null,
+) {
+  if (response.status !== 401) return;
+  const isOwn = response.headers.has(API_PROTOCOL_HEADER);
+  if (!isOwn && !(await unlessCalledOff(hasSessionEnded(headers.get('authorization')), signal))) {
+    // The next request asks first whether the server is there.
+    checkedUntil = 0;
+    // Left unread, it could keep one of the browser's few connections to the server busy.
+    await response.body?.cancel();
+    throw new ProxySignInError('Something in front of the server asks for a sign-in');
+  }
+  noteRefusal(headers);
+}
+
 export const compatibleFetch: typeof fetch = (input, init) => gatedFetch(input, init);
 
 /** Sends a change from the outbox, unless its account is signing out by the time it would leave. */
@@ -242,10 +313,14 @@ async function gatedFetch(
   const underWay = method === 'GET' ? 0 : 1;
   beforeSending?.();
   writesUnderWay += underWay;
-  const response = await fetch(input, { ...init, headers }).finally(() => {
+  let response: Response;
+  try {
+    response = await fetch(input, { ...init, headers });
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    await observeSignedOut(response, headers, signal);
+  } finally {
     writesUnderWay -= underWay;
-  });
-  if (response.status === 401) noteRefusal(headers);
+  }
   await observeProtocolResponse(response);
   return response;
 }
@@ -336,6 +411,7 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
         ...asThisAccount(input, init),
         cache: 'no-store',
       });
+      refusedShapes.delete(shape);
       // Electric makes a 401 terminal. Keep its local collection alive until reauthentication:
       // a refused current token waits for sign-in above, and a token replaced meanwhile is
       // retried with the new one after a breath.
@@ -352,6 +428,8 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
         // so while the one ahead of them waits for this stream to bring it back (`pushWrites`).
         if (!signal?.aborted) {
           awayShapes.add(shape);
+          if (error instanceof ProxySignInError) refusedShapes.add(shape);
+          else refusedShapes.delete(shape);
           updateSyncStatus({ offline: true });
           checkedUntil = 0;
         }
