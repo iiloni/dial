@@ -83,6 +83,7 @@ public class MainActivity extends BridgeActivity {
     /** What a restart would have brought along: the manifest keeps the activity through all of these. */
     @Override
     public void onConfigurationChanged(@NonNull Configuration config) {
+        SystemTheme.changed(this, config);
         super.onConfigurationChanged(config);
         if (getBridge() == null) return;
         WebView webView = getBridge().getWebView();
