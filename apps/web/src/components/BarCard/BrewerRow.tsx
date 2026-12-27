@@ -1,4 +1,5 @@
 import { type ReactNode, useId } from 'react';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { TasteMark } from '@/components/TasteMark/TasteMark';
 import { Button } from '@/components/ui/button';
 import type { BrewerRow } from '@/lib/barView';
@@ -54,23 +55,19 @@ function LastBrewButton({
   const described = useId();
   if (!id) return <span className={className}>{children}</span>;
   return (
-    <button
-      type="button"
+    <PressButton
       aria-label={label}
       aria-describedby={described}
       onClick={() => {
         haptics.toggle();
         openDetail({ kind: 'brew', id });
       }}
-      className={cn(
-        className,
-        '-my-2 -ml-2 min-h-11 justify-center rounded-xl py-2 pl-2 outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60',
-      )}
+      className={cn(className, '-my-2 -ml-2 min-h-11 justify-center rounded-xl py-2 pl-2')}
     >
       <span id={described} className="contents">
         {children}
       </span>
-    </button>
+    </PressButton>
   );
 }
 

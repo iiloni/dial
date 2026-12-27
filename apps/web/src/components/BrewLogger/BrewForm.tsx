@@ -2,6 +2,7 @@ import type { Grinder, GuidedField } from '@dial/shared';
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { Collapse } from '@/components/Collapse/Collapse';
 import { Button } from '@/components/ui/button';
 import type { BagFacts } from '@/lib/bagFacts';
 import {
@@ -141,7 +142,7 @@ function More({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <>
+    <div className="flex flex-col">
       <Button
         type="button"
         variant="ghost"
@@ -159,7 +160,9 @@ function More({ children }: { children: ReactNode }) {
           aria-hidden
         />
       </Button>
-      {open && <div id={id}>{children}</div>}
-    </>
+      <Collapse open={open} id={id}>
+        <div className="pt-3">{children}</div>
+      </Collapse>
+    </div>
   );
 }

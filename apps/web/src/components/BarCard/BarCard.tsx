@@ -1,6 +1,8 @@
 import { ChevronDown, Plus } from 'lucide-react';
 import { useId } from 'react';
 import { FreshnessBadge } from '@/components/BagRow/BagRow';
+import { Collapse } from '@/components/Collapse/Collapse';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { Button } from '@/components/ui/button';
 import { BagWeight, WeightBar } from '@/components/WeightBar/WeightBar';
 import { finishBag } from '@/lib/bagActions';
@@ -12,8 +14,7 @@ import { moneyText } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { BrewerRowItem } from './BrewerRow';
 
-const PRESS =
-  'w-full min-w-0 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset';
+const PRESS = 'w-full min-w-0 focus-visible:ring-inset';
 
 type Props = {
   bag: BarBag;
@@ -59,8 +60,7 @@ export function BarLine({
       data-bar-bag={facts.bag.id}
       className="@container min-w-0 overflow-hidden rounded-2xl border bg-card text-card-foreground"
     >
-      <button
-        type="button"
+      <PressButton
         aria-expanded={expanded}
         aria-controls={expanded ? id : undefined}
         onClick={() => {
@@ -87,12 +87,12 @@ export function BarLine({
           )}
           aria-hidden
         />
-      </button>
-      {expanded && (
-        <div id={id} className="border-t">
+      </PressButton>
+      <Collapse open={expanded} id={id}>
+        <div className="border-t">
           <CardBody bag={bag} onAnother={onAnother} />
         </div>
-      )}
+      </Collapse>
     </article>
   );
 }
@@ -107,8 +107,7 @@ function CardBody({
   const isEmpty = bag.remainingWeightGrams === 0;
   return (
     <div className="grid @min-[21.3rlh]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <button
-        type="button"
+      <PressButton
         aria-current={isOpen || undefined}
         aria-label={named ? undefined : `Open the bag of ${coffee.name}`}
         onClick={() => openDetail({ kind: 'bag', id: bag.id })}
@@ -147,7 +146,7 @@ function CardBody({
           )}
         </span>
         <WeightBar facts={facts} />
-      </button>
+      </PressButton>
       <div className="flex min-w-0 flex-col divide-y border-t @min-[21.3rlh]:border-t-0 @min-[21.3rlh]:border-l">
         {isEmpty && (
           <div className="flex min-h-14 items-center gap-3 py-2 pr-3 pl-4">
@@ -173,8 +172,7 @@ function CardBody({
           </ul>
         )}
         {rows.length > 0 && others.length > 0 && (
-          <button
-            type="button"
+          <PressButton
             aria-label={`Another brewer for ${coffee.name}`}
             onClick={() => {
               haptics.toggle();
@@ -187,7 +185,7 @@ function CardBody({
           >
             <Plus className="size-4" aria-hidden />
             Another brewer
-          </button>
+          </PressButton>
         )}
       </div>
     </div>

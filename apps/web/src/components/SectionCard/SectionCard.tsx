@@ -39,6 +39,7 @@ export function SectionCard({
         </div>
       )}
       <div
+        data-slide-card=""
         className={cn(
           'min-w-0 rounded-2xl border bg-card text-card-foreground',
           flush ? 'divide-y overflow-hidden' : 'p-4',

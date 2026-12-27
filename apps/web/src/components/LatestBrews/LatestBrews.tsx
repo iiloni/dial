@@ -1,6 +1,7 @@
 import type { BrewLog } from '@dial/shared';
 import { localDate } from '@dial/shared/engine/days';
 import { BrewRow } from '@/components/BrewRow/BrewRow';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { useBags } from '@/lib/bags';
 import { plural } from '@/lib/cellarText';
@@ -43,16 +44,15 @@ function Latest({ brews, filters, ofBag }: LatestBrewsProps) {
           currency={bags.find(({ id }) => id === brew.bagId)?.currency}
         />
       ))}
-      <button
-        type="button"
+      <PressButton
         onClick={() => {
           haptics.selection();
           showHistory(filters);
         }}
-        className="min-h-11 w-full px-4 text-left font-medium text-brand text-sm outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
+        className="min-h-11 w-full px-4 font-medium text-brand text-sm focus-visible:ring-inset"
       >
         {brews.length === 1 ? 'Open in History' : `All ${plural(brews.length, 'brew')} in History`}
-      </button>
+      </PressButton>
     </SectionCard>
   );
 }

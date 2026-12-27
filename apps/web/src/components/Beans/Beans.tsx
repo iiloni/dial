@@ -5,6 +5,7 @@ import { ChoicePills, toggled } from '@/components/ChoicePills/ChoicePills';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { FilterSheet } from '@/components/FilterSheet/FilterSheet';
 import { Narrowed, SearchBar } from '@/components/SearchBar/SearchBar';
+import { SlidingList } from '@/components/SlidingList/SlidingList';
 import { Button } from '@/components/ui/button';
 import { getSignedInUser } from '@/lib/auth';
 import { STATUS_ORDER } from '@/lib/bagFacts';
@@ -201,18 +202,20 @@ const CoffeeList = memo(function CoffeeList({
   showFinished: boolean;
 }) {
   return (
-    <ul className="flex flex-col gap-3" aria-label="Coffees">
-      {groups.map((group) => (
-        <li key={group.coffee.id}>
-          <CoffeeCard
-            group={group}
-            zone={zone}
-            today={today}
-            cupCosts={cupCosts}
-            showFinished={showFinished}
-          />
-        </li>
-      ))}
-    </ul>
+    <SlidingList of={groups}>
+      <ul className="flex flex-col gap-3" aria-label="Coffees">
+        {groups.map((group) => (
+          <li key={group.coffee.id} data-slide={group.coffee.id}>
+            <CoffeeCard
+              group={group}
+              zone={zone}
+              today={today}
+              cupCosts={cupCosts}
+              showFinished={showFinished}
+            />
+          </li>
+        ))}
+      </ul>
+    </SlidingList>
   );
 });

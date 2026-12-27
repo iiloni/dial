@@ -1,5 +1,6 @@
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { cn } from '@/lib/utils';
 
 /**
@@ -43,17 +44,12 @@ export function ListRow({
   const row = 'flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-3 text-left';
   if (!onPress) return <div className={row}>{content}</div>;
   return (
-    <button
-      type="button"
+    <PressButton
       aria-current={current || undefined}
       onClick={onPress}
-      className={cn(
-        row,
-        'outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset',
-        current && 'bg-foreground/[0.05]',
-      )}
+      className={cn(row, 'focus-visible:ring-inset', current && 'bg-foreground/[0.05]')}
     >
       {content}
-    </button>
+    </PressButton>
   );
 }

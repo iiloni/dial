@@ -2,6 +2,7 @@ import { useWindowVirtualizer, type VirtualItem, windowScroll } from '@tanstack/
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { BrewRow } from '@/components/BrewRow/BrewRow';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
+import { SlidingList } from '@/components/SlidingList/SlidingList';
 import { timeText } from '@/lib/caffeineText';
 import { openedDetail } from '@/lib/detailView';
 import { dayText } from '@/lib/historyText';
@@ -85,6 +86,16 @@ export const HistoryList = memo(function HistoryList({
     setTop(Math.round(element.getBoundingClientRect().top - above));
   });
 
+  // The days are measured as soon as their brews change, and not only once the browser says so: the
+  // ones below would be drawn at their old places first, and could not slide from there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `days` is what changes them.
+  useLayoutEffect(() => {
+    const heights = [...(list.current?.children ?? [])].map(
+      (day) => [virtualizer.indexFromElement(day), (day as HTMLElement).offsetHeight] as const,
+    );
+    for (const [index, height] of heights) virtualizer.resizeItem(index, height);
+  }, [virtualizer, days]);
+
   const openIndex = openId
     ? days.findIndex(({ brews }) => brews.some(({ id }) => id === openId))
     : -1;
@@ -151,37 +162,40 @@ export const HistoryList = memo(function HistoryList({
 
   const items = virtualizer.getVirtualItems();
   return (
-    <ol
-      ref={list}
-      aria-label="Brews by day"
-      className="relative [overflow-anchor:none]"
-      style={{ height: virtualizer.getTotalSize() }}
-    >
-      {items.map(({ index, key, start }) => {
-        const day = days[index];
-        return (
-          day && (
-            <li
-              key={key}
-              ref={virtualizer.measureElement}
-              data-index={index}
-              aria-setsize={days.length}
-              aria-posinset={index + 1}
-              className="absolute inset-x-0 top-0 pb-5"
-              style={{ transform: `translateY(${start - top}px)` }}
-            >
-              <Day
-                day={day}
-                zone={zone}
-                today={today}
-                currencies={currencies}
-                openId={index === openIndex ? openId : null}
-              />
-            </li>
-          )
-        );
-      })}
-    </ol>
+    <SlidingList of={days}>
+      <ol
+        ref={list}
+        aria-label="Brews by day"
+        className="relative [overflow-anchor:none]"
+        style={{ height: virtualizer.getTotalSize() }}
+      >
+        {items.map(({ index, key, start }) => {
+          const day = days[index];
+          return (
+            day && (
+              <li
+                key={key}
+                ref={virtualizer.measureElement}
+                data-index={index}
+                data-slide={day.date}
+                aria-setsize={days.length}
+                aria-posinset={index + 1}
+                className="absolute inset-x-0 top-0 pb-5"
+                style={{ transform: `translateY(${start - top}px)` }}
+              >
+                <Day
+                  day={day}
+                  zone={zone}
+                  today={today}
+                  currencies={currencies}
+                  openId={index === openIndex ? openId : null}
+                />
+              </li>
+            )
+          );
+        })}
+      </ol>
+    </SlidingList>
   );
 });
 
@@ -201,13 +215,14 @@ const Day = memo(function Day({
   return (
     <SectionCard flush title={dayText(date, today)}>
       {brews.map((brew) => (
-        <BrewRow
-          key={brew.id}
-          brew={brew}
-          when={timeText(brew.brewedAt, zone)}
-          currency={currencies.get(brew.bagId)}
-          isOpen={brew.id === openId}
-        />
+        <div key={brew.id} data-slide={brew.id}>
+          <BrewRow
+            brew={brew}
+            when={timeText(brew.brewedAt, zone)}
+            currency={currencies.get(brew.bagId)}
+            isOpen={brew.id === openId}
+          />
+        </div>
       ))}
     </SectionCard>
   );

@@ -573,7 +573,7 @@ describe('a new brew', () => {
     expect(screen.queryByRole('group', { name: 'Pre-infusion' })).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Slow-fed' })).toBeNull();
     await press('More');
-    expect(field('Pre-infusion')).toBeVisible();
+    await vi.waitFor(() => expect(field('Pre-infusion')).toBeVisible());
   });
 
   it('has one field of the step to change in Guided, and the others once the user asks', async () => {

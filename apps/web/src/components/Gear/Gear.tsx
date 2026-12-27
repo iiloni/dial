@@ -1,9 +1,12 @@
 import { ChevronDown, CupSoda, type LucideIcon, Plus, Settings2 } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Badge } from '@/components/Badge/Badge';
+import { Collapse } from '@/components/Collapse/Collapse';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { ListRow } from '@/components/ListRow/ListRow';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
+import { SlidingList } from '@/components/SlidingList/SlidingList';
 import { Button } from '@/components/ui/button';
 import { useBrewers } from '@/lib/brewers';
 import { openCellarSheet } from '@/lib/cellarSheets';
@@ -85,15 +88,17 @@ function GearList<T extends { id: string; name: string }>({
   const [unfolded, setUnfolded] = useState(false);
   const opened = openedDetail.use()?.id;
   const label = `New ${kind}`;
+  const rows = useMemo(() => [inUse, archived], [inUse, archived]);
   const row = (each: T, trailing?: ReactNode) => (
-    <ListRow
-      key={each.id}
-      title={each.name}
-      subtitle={line(each)}
-      trailing={trailing}
-      current={opened === each.id}
-      onPress={() => openDetail({ kind, id: each.id })}
-    />
+    <div key={each.id} data-slide={each.id}>
+      <ListRow
+        title={each.name}
+        subtitle={line(each)}
+        trailing={trailing}
+        current={opened === each.id}
+        onPress={() => openDetail({ kind, id: each.id })}
+      />
+    </div>
   );
   if (isAwaited) return null;
   if (inUse.length + archived.length === 0)
@@ -110,35 +115,45 @@ function GearList<T extends { id: string; name: string }>({
       />
     );
   return (
-    <SectionCard
-      title={title}
-      flush
-      action={
-        <Button variant="link" className="-my-2.5 h-11 px-1 has-[>svg]:px-1" onClick={onNew}>
-          <Plus aria-hidden />
-          {label}
-        </Button>
-      }
-    >
-      {inUse.map(({ row: each, isDefault }) => row(each, isDefault && <Badge>Default</Badge>))}
-      {archived.length > 0 && (
-        <button
-          type="button"
-          aria-expanded={unfolded}
-          onClick={() => {
-            haptics.selection();
-            setUnfolded(!unfolded);
-          }}
-          className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-muted-foreground text-sm tabular-nums outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
+    <SlidingList of={rows}>
+      <div data-slide={title}>
+        <SectionCard
+          title={title}
+          flush
+          action={
+            <Button variant="link" className="-my-2.5 h-11 px-1 has-[>svg]:px-1" onClick={onNew}>
+              <Plus aria-hidden />
+              {label}
+            </Button>
+          }
         >
-          {plural(archived.length, 'archived', 'archived')}
-          <ChevronDown
-            className={cn('size-4 transition-transform duration-200', unfolded && 'rotate-180')}
-            aria-hidden
-          />
-        </button>
-      )}
-      {unfolded && archived.map((each) => row(each))}
-    </SectionCard>
+          {inUse.map(({ row: each, isDefault }) => row(each, isDefault && <Badge>Default</Badge>))}
+          {archived.length > 0 && (
+            <div data-slide="archived">
+              <PressButton
+                aria-expanded={unfolded}
+                onClick={() => {
+                  haptics.selection();
+                  setUnfolded(!unfolded);
+                }}
+                className="flex min-h-11 w-full items-center gap-2 px-4 text-muted-foreground text-sm tabular-nums focus-visible:ring-inset"
+              >
+                {plural(archived.length, 'archived', 'archived')}
+                <ChevronDown
+                  className={cn(
+                    'size-4 transition-transform duration-200',
+                    unfolded && 'rotate-180',
+                  )}
+                  aria-hidden
+                />
+              </PressButton>
+              <Collapse open={unfolded}>
+                <div className="divide-y border-t">{archived.map((each) => row(each))}</div>
+              </Collapse>
+            </div>
+          )}
+        </SectionCard>
+      </div>
+    </SlidingList>
   );
 }

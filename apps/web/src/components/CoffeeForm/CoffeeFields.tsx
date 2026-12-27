@@ -9,6 +9,7 @@ import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { ChipsField } from '@/components/ChipsField/ChipsField';
 import { ChoicePills } from '@/components/ChoicePills/ChoicePills';
+import { Collapse } from '@/components/Collapse/Collapse';
 import { Field } from '@/components/Field/Field';
 import { Stepper } from '@/components/Stepper/Stepper';
 import { Suggestions } from '@/components/Suggestions/Suggestions';
@@ -271,7 +272,7 @@ export function MoreDetails({
   const [chosen, setOpen] = useState(false);
   const open = chosen || opened;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col">
       <button
         type="button"
         aria-expanded={open}
@@ -287,9 +288,9 @@ export function MoreDetails({
           aria-hidden
         />
       </button>
-      {open && (
-        <div className="fade-in-0 flex animate-in flex-col gap-5 duration-200">{children}</div>
-      )}
+      <Collapse open={open}>
+        <div className="flex flex-col gap-5 pt-5">{children}</div>
+      </Collapse>
     </div>
   );
 }
