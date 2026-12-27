@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 // Explicitly disposable: never reads an operator's .env or reuses a Compose project.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join as joinPath, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
 import { checkOffline } from './production-offline.mjs';
 import { checkRestore } from './production-restore.mjs';
-import { interruption, requestLimit } from './production-waits.ts';
+import { interruption, requestLimit, until, within } from './production-waits.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const project = `dial_smoke_${randomBytes(6).toString('hex')}`;
@@ -75,7 +76,7 @@ try {
   run(['build', '--target', 'production', '--build-arg', 'DIAL_CHANNEL=preview', '-t', image, '.']);
   dc(['up', '-d', '--wait', '--wait-timeout', '180']);
   const address = () => `http://${dc(['port', 'app', '3000'], { capture: true })}`;
-  const base = address();
+  let base = address();
 
   const health = await fetch(`${base}/api/health`);
   assert.equal(health.status, 200);
@@ -210,8 +211,82 @@ try {
     assert.equal(icon.headers.get('content-type'), 'image/png', src);
   }
 
+  // Stopped by Docker while an app waits for changes, a browser holds a connection it sent nothing
+  // on, and a backup runs. Docker kills a server that takes 10 s, with exit code 137.
+  const checkStop = async () => {
+    const readShape = (query) =>
+      api(`shapes/bars?${query}`, { token: admin }).then(async (response) => {
+        assert.equal(response.status, 200);
+        await response.text();
+        return response.headers;
+      });
+    const stop = async () => {
+      const container = dc(['ps', '-q', 'app'], { capture: true });
+      const started = Date.now();
+      dc(['stop', 'app']);
+      const took = Date.now() - started;
+      const code = run(['inspect', '-f', '{{.State.ExitCode}}', container], { capture: true });
+      assert.equal(code, '0');
+      return took;
+    };
+    const startAgain = () => {
+      dc(['up', '-d', '--wait', '--wait-timeout', '180', 'app']);
+      base = address();
+    };
+
+    let query = 'offset=-1';
+    for (;;) {
+      const headers = await readShape(query);
+      query = `offset=${headers.get('electric-offset')}&handle=${headers.get('electric-handle')}`;
+      if (headers.has('electric-up-to-date')) break;
+    }
+    let polling = true;
+    const poll = readShape(`${query}&live=true`)
+      .catch(() => {})
+      .finally(() => {
+        polling = false;
+      });
+    const silent = connect(Number(new URL(base).port), '127.0.0.1').on('error', () => {});
+    await new Promise((settled) => setTimeout(settled, 1000));
+    assert.ok(polling, 'The app waits for changes');
+    const took = await stop();
+    assert.ok(took < 4000, `Stopping took ${took} ms`);
+    await within('the request for changes ends', poll);
+    silent.destroy();
+    startAgain();
+
+    // The dump waits for this lock, so the backup is still under way when the server is stopped.
+    const lock = spawn(
+      'docker',
+      [
+        ...[...compose, 'exec', '-T', 'postgres', 'psql', '-U', 'dial', '-d', 'dial', '-c'],
+        'BEGIN; LOCK TABLE bars IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(4); COMMIT;',
+      ],
+      { cwd: root, env, stdio: 'ignore' },
+    );
+    const released = new Promise((settled) => lock.once('close', settled));
+    const locks = (granted) =>
+      sql(
+        "SELECT count(*) FROM pg_locks WHERE relation = 'bars'::regclass " +
+          `AND ${granted ? "mode = 'AccessExclusiveLock' AND granted" : 'NOT granted'}`,
+      ) !== '0';
+    await until('the table is locked', async () => locks(true));
+    assert.equal((await api('admin/backups', { token: admin, body: {} })).status, 202);
+    await until('the backup waits for the table', async () => locks(false));
+    await stop();
+    await within('the lock ends', released);
+    startAgain();
+    const { backups } = await (await api('admin/backups', { token: admin })).json();
+    assert.deepEqual(
+      backups.map(({ kind, problem }) => ({ kind, problem })),
+      [{ kind: 'manual', problem: null }],
+      'The backup was finished before the server stopped',
+    );
+  };
+
   // Each with an account and a browser of its own. The restore replaces every account's data.
   await checkOffline({ upstream: base, origin: 'https://dial.example.com', join });
+  await checkStop();
   await checkRestore({
     root,
     origin: 'https://dial.example.com',
@@ -255,7 +330,7 @@ try {
   await new Promise((settled) => setImmediate(settled));
   interruption.signal.throwIfAborted();
   console.log(
-    'PASS: production build, boot, migrations, health, accounts, invites, the protocol gate, sync, web app, offline use, updates, security headers, backup and restore, and shutdown.',
+    'PASS: production build, boot, migrations, health, accounts, invites, the protocol gate, sync, web app, offline use, updates, security headers, backup and restore, and a clean stop with an app connected and during a backup.',
   );
 } catch (error) {
   if (!interruption.signal.aborted) dc(['logs', '--tail', '80'], { allowFailure: true });
