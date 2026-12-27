@@ -208,7 +208,7 @@ export const atRest = (page: Page) =>
 /** Scrolls what is in front, a sheet or the page, on by most of a screen. False at its end. */
 const scrollOn = (page: Page) =>
   page.evaluate(() => {
-    const sheets = [...document.querySelectorAll('[role="dialog"]')];
+    const sheets = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')];
     const inside = sheets.at(-1);
     const scroller = inside
       ? [inside, ...inside.querySelectorAll('*')].find(

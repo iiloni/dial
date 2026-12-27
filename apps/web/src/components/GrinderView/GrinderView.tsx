@@ -1,17 +1,19 @@
 import { defaultGrinder } from '@dial/shared';
-import { Pencil } from 'lucide-react';
 import { BurrLog } from '@/components/BurrLog/BurrLog';
 import type { DetailViewProps } from '@/components/DetailHost/detailViews';
 import { MissingDetail } from '@/components/DetailHost/detailViews';
 import { DetailRows } from '@/components/DetailRows/DetailRows';
 import { DetailView } from '@/components/DetailView/DetailView';
-import { ArchivedCard, DefaultMark, PutAway } from '@/components/GearActions/GearActions';
-import { IconButton } from '@/components/IconButton/IconButton';
+import {
+  ArchiveButton,
+  ArchivedCard,
+  DefaultMark,
+  GearTools,
+} from '@/components/GearActions/GearActions';
 import { LatestBrews } from '@/components/LatestBrews/LatestBrews';
 import { ScaleEnds } from '@/components/ScaleEnds/ScaleEnds';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { useBrewsWith } from '@/lib/brews';
-import { openCellarSheet } from '@/lib/cellarSheets';
 import { instantText } from '@/lib/cellarText';
 import { makeDefaultGrinder } from '@/lib/gearActions';
 import { madeByText, settingText } from '@/lib/gearText';
@@ -43,14 +45,7 @@ export default function GrinderView({ id }: DetailViewProps) {
     <DetailView
       title={grinder.name}
       subtitle={madeByText(grinder)}
-      actions={
-        <IconButton
-          label="Edit grinder"
-          onClick={() => openCellarSheet({ kind: 'editGrinder', id })}
-        >
-          <Pencil />
-        </IconButton>
-      }
+      actions={<GearTools kind="grinder" id={id} canDelete={!brewsAwaited && brews.length === 0} />}
     >
       {archived ? (
         <ArchivedCard kind="grinder" id={id} />
@@ -82,12 +77,7 @@ export default function GrinderView({ id }: DetailViewProps) {
       />
       {isStreamlined && <BurrLog grinder={grinder} />}
       <LatestBrews brews={brews} filters={{ grinders: [id] }} />
-      <PutAway
-        kind="grinder"
-        id={id}
-        archived={archived}
-        canDelete={!brewsAwaited && brews.length === 0}
-      />
+      {!archived && <ArchiveButton kind="grinder" id={id} />}
     </DetailView>
   );
 }

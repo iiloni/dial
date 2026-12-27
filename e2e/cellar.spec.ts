@@ -1,7 +1,8 @@
 import { DUO, DUO_BETWEEN } from './devices';
 import { expect, type Page, test } from './fixtures';
 import { APP_LOAD_TIMEOUT, disconnect, expectAgreement, settled, signUp } from './helpers';
-import { testEverySize } from './sizes';
+import { resizeTo, testEverySize } from './sizes';
+import { setTextZoom, zoomText } from './textZoom';
 
 // The Beans tab and its open views, with the taps someone makes. What each write does to the rows is
 // tested in `cellar-sync.spec.ts`.
@@ -11,6 +12,8 @@ const button = (page: Page, name: string | RegExp) =>
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
 const toast = (page: Page, text: string) =>
   page.locator('[data-sonner-toast]').filter({ hasText: text });
+
+type Box = { x: number; y: number; width: number; height: number };
 
 async function openCellar(page: Page) {
   const account = await signUp(page, undefined, '/cellar');
@@ -96,6 +99,56 @@ test('a form and what is typed in it survive a fold, and closing it can be undon
   await expect(name).toHaveValue('Kenya');
 });
 
+test('a bag without brews has a bin, which asks first', async ({ page }) => {
+  await openCellar(page);
+  await addFirst(page);
+  await page.getByRole('button', { name: /^250 g/ }).click();
+  await button(page, 'Delete bag').click();
+  const question = page.getByRole('alertdialog', { name: 'Delete this bag of Kenya?' });
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(button(page, 'Finish bag')).toBeVisible();
+
+  await button(page, 'Delete bag').click();
+  await question.getByRole('button', { name: 'Delete bag' }).click();
+  await expect(button(page, 'Finish bag')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^250 g/ })).toHaveCount(0);
+});
+
+test('a long name leaves room for the bin, the pencil and Close with large text', async ({
+  page,
+}) => {
+  test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await zoomText(page, 1);
+  await openCellar(page);
+  await addFirst(page, 'Ethiopia Yirgacheffe Kochere Natural Anaerobic');
+  await page.getByRole('button', { name: /^250 g/ }).click();
+  for (const zoom of [1, 1.3, 2])
+    for (const size of [DUO.folded, { width: 393, height: 852 }]) {
+      await setTextZoom(page, zoom);
+      await resizeTo(page, size);
+      const boxes = [];
+      for (const name of ['Delete bag', 'Edit bag', 'Close']) {
+        await expect(button(page, name)).toBeInViewport({ ratio: 1 });
+        const box = await button(page, name).boundingBox();
+        if (!box) throw new Error(`${name} has no box`);
+        expect(box.width).toBeGreaterThanOrEqual(43.5);
+        expect(box.height).toBeGreaterThanOrEqual(43.5);
+        boxes.push(box);
+      }
+      const [bin, pencil, close] = boxes as [Box, Box, Box];
+      // In one row, the bin with room beside it and never next to Close.
+      expect(bin.y).toBeCloseTo(close.y, 0);
+      expect(pencil.x - (bin.x + bin.width)).toBeGreaterThanOrEqual(7.5);
+      expect(close.x).toBeGreaterThanOrEqual(pencil.x + pencil.width);
+      // No word of the name is broken.
+      const name = page.getByRole('heading', { name: /^Ethiopia/ });
+      expect(await name.evaluate((each) => each.scrollWidth <= each.clientWidth)).toBe(true);
+    }
+});
+
 test('a slash searches the coffees from any page, and Escape clears it', async ({ page }) => {
   test.skip(!!test.info().project.use.isMobile, 'A phone has no keyboard');
   await openCellar(page);
@@ -121,6 +174,8 @@ testEverySize('the list, a view and its sheets are', {
     for (const target of [button(page, 'Filter'), button(page, 'New bag')])
       await expect(target).toBeInViewport({ ratio: 0.99 });
     await page.getByRole('button', { name: /^250 g/ }).click();
+    for (const name of ['Delete bag', 'Edit bag', 'Close'])
+      await expect(button(page, name)).toBeInViewport({ ratio: 0.99 });
     await button(page, 'Freeze').click();
     const action = dialog(page, 'Freeze').getByRole('button', { name: 'Freeze 250 g' });
     await settled(action);

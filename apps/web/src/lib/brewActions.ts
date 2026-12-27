@@ -13,7 +13,7 @@ export function removeBrew(id: string) {
   if (!brew || brew.deletedAt !== null) return;
   if (openedDetail.get()?.id === id) closeDetail();
   deleteBrew(id);
-  haptics.success();
+  haptics.warning();
   undoToast(`brew-${id}`, `Deleted the brew of ${brew.snapshotCoffeeName}`, () => {
     // Its bag may have been deleted since, and the brew with it.
     if (brewLogs.has(id)) restoreBrew(id);

@@ -1,4 +1,4 @@
-import { ChevronLeft, X } from 'lucide-react';
+import { ChevronLeft, Trash2, X } from 'lucide-react';
 import { createContext, type ReactNode, use } from 'react';
 import { SHEET_TITLE } from '@/components/BottomSheet/BottomSheet';
 import { IconButton } from '@/components/IconButton/IconButton';
@@ -33,7 +33,10 @@ export function DetailView({
   title: string;
   /** A line under the title, such as a bag's roaster. */
   subtitle?: ReactNode;
-  /** Icon buttons in the top right corner. What is used most belongs in the content, with words. */
+  /**
+   * Icon buttons in the top right corner: `DeleteButton`, then the pencil. What is used most belongs in
+   * the content, with words.
+   */
   actions?: ReactNode;
   /** What finishes the view, such as Save. */
   footer?: ReactNode;
@@ -45,7 +48,10 @@ export function DetailView({
       <div
         className={cn(
           'flex shrink-0 items-center gap-1',
-          pane ? 'justify-between pb-3' : ['pt-3 pr-3 pl-5', subtitle ? 'pb-1' : 'pb-3'],
+          pane
+            ? 'justify-between pb-3'
+            : // With large text the name would be left a few letters a line: the buttons then go above it.
+              ['flex-wrap-reverse pt-3 pr-3 pl-5', subtitle ? 'pb-1' : 'pb-3'],
         )}
       >
         {pane && (
@@ -54,20 +60,22 @@ export function DetailView({
           </div>
         )}
         {!pane && (
-          <h2 id={DETAIL_TITLE_ID} className={SHEET_TITLE}>
+          <h2 id={DETAIL_TITLE_ID} className={cn(SHEET_TITLE, 'basis-[min(5rlh,100%)]')}>
             {title}
           </h2>
         )}
-        <div
-          className={cn(
-            'flex',
-            !actions && 'hidden',
-            pane && 'glass rounded-[var(--dock-radius)] p-0.5',
-          )}
-        >
-          {actions}
+        <div className="ml-auto flex shrink-0 gap-1">
+          <div
+            className={cn(
+              'flex',
+              !actions && 'hidden',
+              pane && 'glass rounded-[var(--dock-radius)] p-0.5',
+            )}
+          >
+            {actions}
+          </div>
+          {!pane && <CloseButton />}
         </div>
-        {!pane && <CloseButton />}
       </div>
       <div
         className={cn(
@@ -102,6 +110,22 @@ export function DetailView({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The red bin of an open view, first among its `actions`: away from Close, and with some room before
+ * the pencil, which stays in its place when there is nothing to delete.
+ */
+export function DeleteButton({ label, onDelete }: { label: string; onDelete: () => void }) {
+  return (
+    <IconButton
+      label={label}
+      className="mr-2 text-destructive hover:text-destructive"
+      onClick={onDelete}
+    >
+      <Trash2 />
+    </IconButton>
   );
 }
 

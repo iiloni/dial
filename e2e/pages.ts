@@ -111,6 +111,12 @@ export const PAGES: Audited[] = [
   { name: 'Keyboard shortcuts', ...BAR, open: [key('?'), 'Close what is open'] },
   { name: 'Beans', ...BEANS },
   { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}`, shows: 'Finish bag' },
+  {
+    name: 'A question',
+    path: ({ ids }) => `/cellar?bag=${ids[2]}`,
+    shows: 'Finish bag',
+    open: [press('Delete bag'), 'To put it away and keep it'],
+  },
   { name: 'New bag', ...BEANS, open: [press('New bag'), 'Which coffee?'] },
   {
     name: 'Freeze',
@@ -125,7 +131,7 @@ export const PAGES: Audited[] = [
   { name: 'What do you brew with?', ...GEAR, open: [press('New brewer'), 'Kalita Wave'] },
   { name: 'Caffeine', path: '/insights', shows: 'Active caffeine' },
   { name: 'History', ...HISTORY },
-  { name: 'A brew', ...HISTORY, open: [press(/Kenya.*Harbor/), 'Delete brew'] },
+  { name: 'A brew', ...HISTORY, open: [press(/Kenya.*Harbor/), 'Made with'] },
   { name: 'History filters', ...HISTORY, open: [press('Filter'), 'Not tasted'] },
   { name: 'Drift', path: '/insights?view=drift', shows: 'Niche' },
   {

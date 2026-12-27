@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { ButtonRow } from '@/components/FormParts/FormParts';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -44,15 +43,15 @@ export function ConfirmDialog({
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
         {/* The safe choice first, where the focus starts. */}
-        <ButtonRow className="pt-2">
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
           <DialogClose asChild>
-            <Button variant="secondary" className="rounded-xl">
+            <Button variant="ghost" className="rounded-full">
               {cancel}
             </Button>
           </DialogClose>
           <Button
             variant={destructive ? 'destructive' : 'default'}
-            className="rounded-xl"
+            className="rounded-full"
             onClick={() => {
               if (destructive) haptics.warning();
               else haptics.toggle();
@@ -62,7 +61,7 @@ export function ConfirmDialog({
           >
             {confirm}
           </Button>
-        </ButtonRow>
+        </div>
       </DialogContent>
     </Dialog>
   );
