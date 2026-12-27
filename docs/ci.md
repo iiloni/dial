@@ -77,9 +77,8 @@ an hour at most, so agents run it in the background. Without repeats it starts a
   refused before any stack starts ([`check-e2e.ts`](../scripts/check-e2e.ts)), never left out.
 - [The script](../scripts/chosen-e2e.ts) divides either the repeats or the files over the
   machines, whichever is done sooner. It never starts a machine without work.
-- Some tests are written in a helper, such as those of `testEverySize` in `e2e/sizes.ts`, and the script
-  doesn't know which spec they belong to. A choice that would leave them out is refused before any
-  stack starts. Choose whole specs then, without a `name`, on one machine; repeats can be divided.
+- Tests written in a helper, such as those of `testEverySize` in `e2e/sizes.ts`, count for the spec
+  that runs them. A run in which a planned test never ran fails.
 - Tests tagged `@api` need no layout. They run once per repeat with any `layout`, also `both`.
 - The run fails before any stack starts on a bad input, a spec that doesn't exist or has no test
   to run, or a name that matches nothing. It fails afterwards when the layout skipped all
