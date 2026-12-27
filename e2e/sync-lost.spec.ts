@@ -432,3 +432,39 @@ test('what was deleted stays away after a restart offline though the answer was 
   await reconnect();
   await expectAgreement(reopened, account, COLLECTIONS);
 });
+
+for (const isLost of [false, true])
+  test(`what was added before the first sync is there after a restart offline${isLost ? ' though all answers were lost' : ''}`, async ({
+    page,
+    context,
+    isMobile,
+  }) => {
+    test.skip(isMobile, NOT_LAYOUT);
+    // Nothing has streamed when the server takes them, nor does it afterwards.
+    const stream = await holdStreams(context);
+    const account = await signUp(page);
+    if (isLost) await loseAnswers(context);
+    const lib = await libOf(page);
+    await lib.evaluate((lib) => {
+      const id = lib.addCoffee({ name: 'Kenya' });
+      lib.updateCoffee(id, { name: 'Kenya AA' });
+      const consumedAt = new Date().toISOString();
+      lib.addCaffeineEntry({ source: 'custom', label: 'Tea', caffeineMg: 47, consumedAt });
+    });
+    // Each waits half a minute for its stream.
+    await expect.poll(() => queuedCount(page, account), { timeout: 90_000 }).toBe(0);
+    await expect.poll(() => takenCount(page, account)).toBe(3);
+    const before = await shown(page);
+    expect(before.coffees).toEqual([expect.objectContaining({ name: 'Kenya AA' })]);
+    expect(before.caffeineEntries).toEqual([expect.objectContaining({ label: 'Tea' })]);
+
+    const { page: reopened, reconnect } = await reopenOffline(page, account);
+    await expectOnlyShown(reopened, before);
+    // Also on the page after that. The server's own rows take their place in the end.
+    await reopened.reload();
+    await expectOnlyShown(reopened, before);
+    await stream();
+    await reconnect();
+    await expectSettled(reopened, account);
+    expect(await shown(reopened)).toEqual(before);
+  });
