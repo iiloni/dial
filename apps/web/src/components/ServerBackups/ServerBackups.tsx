@@ -17,7 +17,6 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
-import { ButtonRow } from '@/components/FormParts/FormParts';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { ManagementSurface } from '@/components/ManagementSurface/ManagementSurface';
 import { SettingsRow, SettingsSection } from '@/components/SettingsSection/SettingsSection';
@@ -354,13 +353,13 @@ function RestoreSurface({
       title="Restore this backup?"
       onClose={onClose}
       footer={
-        <ButtonRow>
-          <Button variant="secondary" className="rounded-xl" onClick={onClose}>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" className="rounded-full" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="destructive"
-            className="rounded-xl"
+            className="rounded-full"
             onClick={() => {
               if (!backup) return;
               haptics.warning();
@@ -369,7 +368,7 @@ function RestoreSurface({
           >
             Restore
           </Button>
-        </ButtonRow>
+        </div>
       }
     >
       {shown && (
