@@ -20,15 +20,11 @@ async function drag(
   path: { down?: number; across?: number }[],
   { rest = 0, held }: { rest?: number; held?: () => Promise<unknown> } = {},
 ) {
-  // A page transition draws over the screen until it ends, and takes no touches meanwhile.
+  // A page transition draws over the screen and takes the touches until it ends. Who has just changed
+  // the page waits for its content first (`settingsPage`), or this looks before one has begun.
   await expect
-    .poll(() =>
-      page.evaluate(
-        ({ x, y }) => document.elementFromPoint(x, y) !== document.documentElement,
-        from,
-      ),
-    )
-    .toBe(true);
+    .poll(() => page.evaluate(() => document.documentElement.matches(':active-view-transition')))
+    .toBe(false);
   const session = await page.context().newCDPSession(page);
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', point?: Point) =>
     session.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
@@ -183,8 +179,18 @@ test('beside the page there is nothing to pull', async ({ page }) => {
   await expect(page).toHaveURL(/bag=/);
 });
 
+/**
+ * Something in the content of each page of Settings. The address, the dock and the title change
+ * before it does, while the page that is left still has the touches.
+ */
+const SETTINGS_CONTENT = { Bar: 'Time zone', Appearance: 'Theme', Caffeine: 'Your day' };
+const settingsPage = (page: Page, name: keyof typeof SETTINGS_CONTENT) =>
+  page
+    .locator('[data-page-body]')
+    .getByRole('heading', { name: SETTINGS_CONTENT[name], exact: true });
+
 /** Opens a page of Settings from the Cellar. */
-async function openSettingsPage(page: Page, name: string) {
+async function openSettingsPage(page: Page, name: keyof typeof SETTINGS_CONTENT) {
   await signUp(page, undefined, '/cellar');
   await page.getByRole('link', { name: 'Settings', exact: true }).tap();
   await page.getByRole('button', { name: /^Settings page/ }).tap();
@@ -192,7 +198,7 @@ async function openSettingsPage(page: Page, name: string) {
     .getByRole('navigation', { name: 'Settings pages' })
     .getByRole('button', { name, exact: true })
     .tap();
-  await expect(title(page, name)).toBeVisible();
+  await expect(settingsPage(page, name)).toBeVisible();
   await expect(page.locator('[data-settings-tabs]')).toHaveCount(0);
 }
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
@@ -270,7 +276,7 @@ test('with reduced motion a pull closes a bag and Settings too', async ({ page }
 
   await page.getByRole('link', { name: 'Settings', exact: true }).tap();
   await expect(page).toHaveURL(/\/settings\//);
-  await expect(title(page, 'Bar')).toBeVisible();
+  await expect(settingsPage(page, 'Bar')).toBeVisible();
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   await drag(page, { x: width / 2, y: height * 0.15 }, [{ down: 200 }]);
   await expect(page).not.toHaveURL(/\/settings\//);
