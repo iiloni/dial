@@ -81,16 +81,21 @@ back ends that wait. So does the server, which can be away while the device keep
 - a shape that had itself failed gets through, as after a restore or while the database was away: the check is answered
   all along then
 
-The outbox is woken once for each return, and adds no request to a server that is still away.
+The outbox is woken once for a return, and adds no request to a server that is still away.
 
 - **A shape that synced all along does not wake it**, or a change that a proxy refuses would be sent over and over while
-  another shape keeps failing. Shapes can also fail now and then, so they wake it at most every 30 seconds (a
-  later return counts once that time is over), and not at all while a proxy refuses the change or answers it itself. The
-  check always does.
+  another shape keeps failing. While a proxy refuses the change or answers it itself, only the check wakes it, since
+  shapes can also fail now and then.
+- **The shapes wake it at most every 30 seconds, and so does the check**, for a server that comes and goes. Otherwise a
+  change that cannot get through would be sent far more often than its own waits allow. A return too soon after the last
+  counts once that time is over: a shape's with its next answer, the check's by itself if the server is still there and no
+  shape has told of it sooner. Only a return while changes wait starts the time, or one lost request could delay what is
+  sent after an outage.
 - **It does not make shapes try again**, for the same reason. The check does that itself, once.
 - It does not say that the device is online: a change that gets through does, or a shape once nothing waits.
 - A change on its way as the server comes back may have been sent before that. If it fails, there is one more try at
-  once. A try whose own check found the server back has sent nothing yet, and gets no second one.
+  once. A try whose own check found the server back has sent nothing yet, and gets no second one. Nor does the next
+  change, if the one on its way got through.
 - **While the account is signing out it wakes nothing**: what waits is about to be deleted, as the user was told. If the
   sign-out is cut short, the changes are still there and go out at the outbox's own next try, or from the next page.
 

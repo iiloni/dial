@@ -359,14 +359,17 @@ function reportUnsaved(reason: string) {
   toast.error('A change could not be saved', { description: reason });
 }
 
-/** Sends what waits, after a try that is under way, which can end in another wait. */
+/** Has the change that is under way sent once more right after this try, if that fails. */
 async function sendAgain() {
   // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to send before the wait is over.
   const sender = executor['executor'];
+  const [trying] = queuedWrites();
   // One that could not store its next try has set no timer for it either.
   await sender?.executeAll().catch(() => {});
+  // The ones after it are first sent once it is through, to a server that is back.
+  const isStillFirst = queuedWrites()[0]?.id === trying?.id;
   // What waits is about to be deleted. If that is cut short, it goes out at its own next try.
-  if (!isSigningOut()) sender?.resetRetryDelays();
+  if (isStillFirst && !isSigningOut()) sender?.resetRetryDelays();
   await sender?.executeAll();
 }
 
