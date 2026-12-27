@@ -28,7 +28,7 @@ export function syncedTables(shapes: Record<string, { table: string; where: stri
  */
 export async function setReplicaIdentities(sql: Sql, tables = syncedTables()) {
   try {
-    // As one text: the server's client does not know arrays (`client.ts`).
+    // As one text: the server's client does not know arrays (`connect.ts`).
     const missing = await sql<{ name: string }[]>`
       SELECT oid::regclass::text AS name FROM pg_class
       WHERE oid IN (SELECT to_regclass(name) FROM string_to_table(${tables.join(' ')}, ' ') AS name)

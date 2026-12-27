@@ -4,8 +4,9 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import postgres from 'postgres';
+import type postgres from 'postgres';
 import { z } from 'zod';
+import { connect as openConnection } from '../db/connect';
 import type { DatabaseInfo } from './archive';
 import { BackupError, CommandError, RolledBackError } from './errors';
 import { ANSWER_TIMEOUT_MS, LOCK_TIMEOUT_MS } from './lockTimeout';
@@ -51,12 +52,9 @@ async function connect(url: string, name = 'dial-backup') {
   const target = new URL(url);
   // One in the URL would win over the name given here.
   target.searchParams.delete('application_name');
-  const sql = postgres(target.href, {
+  const sql = openConnection(target.href, {
     max: 1,
     max_lifetime: null,
-    // Nothing here reads arrays. The library asks for their types by itself as it connects, and a
-    // connection cut off just then would throw where nobody catches it, and stop the server.
-    fetch_types: false,
     onnotice: () => {},
     connection: { application_name: name },
   });
