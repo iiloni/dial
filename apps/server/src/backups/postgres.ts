@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import type postgres from 'postgres';
@@ -117,13 +119,19 @@ function run(
   command: string,
   args: string[],
   url: string,
-  { name, onOutput }: { name?: string; onOutput?: (chunk: Buffer) => void } = {},
+  {
+    name,
+    onOutput,
+    input,
+  }: { name?: string; onOutput?: (chunk: Buffer) => void; input?: Readable } = {},
 ) {
   return new Promise<void>((resolve, reject) => {
     const child = spawn(command, args, {
       env: { ...connectionEnv(url), ...(name ? { PGAPPNAME: name } : {}) },
-      stdio: ['ignore', onOutput ? 'pipe' : 'ignore', 'pipe'],
+      stdio: [input ? 'pipe' : 'ignore', onOutput ? 'pipe' : 'ignore', 'pipe'],
     });
+    // The command says itself what is wrong when it gets less than it needs, or stops reading.
+    if (input) pipeline(input, child.stdin!).catch(() => {});
     if (onOutput) child.stdout?.on('data', onOutput);
     let stderr = '';
     child.stderr?.on('data', (chunk: Buffer) => {
@@ -243,9 +251,10 @@ export async function dumpDatabase(url: string, file: string) {
  * The size of a dump's rows as text, which is counted and not written anywhere. The dump is
  * compressed, and so is long text in the database: either can hold far more than its own size.
  */
-export async function rowsAsText(url: string, file: string) {
+export async function rowsAsText(url: string, dump: Readable) {
   let bytes = 0;
-  await run('pg_restore', ['--data-only', '--file', '-', file], url, {
+  await run('pg_restore', ['--data-only', '--file', '-'], url, {
+    input: dump,
     onOutput: (chunk) => {
       bytes += chunk.byteLength;
     },
@@ -461,18 +470,17 @@ export async function restoreDatabase(
         : error;
     });
   } finally {
-    // What went wrong with it shows in the next statement, which says what it leaves behind.
-    await applySettings(live).catch(() => {});
-    await live
-      .unsafe(`DROP DATABASE IF EXISTS "${scratchName}" WITH (FORCE)`)
-      .catch((error: unknown) => console.error(`Could not drop ${scratchName}`, error));
-    if (sandboxed) {
-      // Again, as it may have been cut off just now.
-      await applySettings(live).catch(() => {});
-      await live
-        .unsafe(`DROP ROLE IF EXISTS "${scratchName}"`)
-        .catch((error: unknown) => console.error(`Could not drop role ${scratchName}`, error));
-    }
+    // Each only after an answer: behind a proxy that has no Postgres, a statement could wait for good.
+    // The first try for one may only find out that the connection was cut off before.
+    const drop = (what: string, how = '') =>
+      applySettings(live)
+        .catch(() => applySettings(live))
+        .then(() => live.unsafe(`DROP ${what} IF EXISTS "${scratchName}"${how}`))
+        .catch((error: unknown) =>
+          console.error(`Could not drop ${what.toLowerCase()} ${scratchName}`, error),
+        );
+    await drop('DATABASE', ' WITH (FORCE)');
+    if (sandboxed) await drop('ROLE');
     await close(live);
   }
 }

@@ -107,8 +107,8 @@ goes to Postgres itself.
 
 A restore needs free space for a while, about seven times the size of the database: for copies of the data, and
 for what Postgres logs meanwhile. Long notes that repeat themselves take less room in the database than written out as text,
-which a restore does once. So it counts that text first, and asks for more where it is larger than the database. Another
-64 MB always stay free. It does not start without that, and the message that
+which a restore does once. So it counts that text first, without writing anything, and asks for more where it is larger
+than the database. Another 64 MB always stay free. It does not start without that, and the message that
 refuses it names all that has to be free. The server cannot see the database's disk, so it looks for all of it where the
 backups are, also when that is another disk.
 
