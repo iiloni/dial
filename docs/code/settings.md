@@ -10,7 +10,7 @@ Paths are in `apps/web/src`.
 | --- | --- | --- |
 | Bar | `BarSettings`, its long lists in `pickers.tsx` | `lib/userSettings.ts` (mode, temperature unit, currency), `lib/bars.ts` (time zone) |
 | Caffeine | `CaffeineSettings`, with `CaffeinePresets` and `PresetSheet` | `lib/userSettings.ts`, `lib/caffeinePresets.ts` |
-| Appearance | `AppearanceSettings` | `lib/theme.ts`, `lib/hapticsSetting.ts`, `lib/userSettings.ts` (sound) |
+| Appearance | `AppearanceSettings` | `lib/theme.ts`, `lib/clock.ts` (time format), `lib/hapticsSetting.ts`, `lib/userSettings.ts` (sound) |
 | Account | `AccountSettings`, with a file for each thing to change | `lib/account.ts`, and Better Auth's client in `lib/auth.ts` for the name and password |
 | Update | `AppUpdate` | `lib/serverVersion.ts`, `lib/webUpdates.ts`, `lib/androidUpdate.ts` |
 
@@ -24,6 +24,8 @@ Paths are in `apps/web/src`.
   list, a change would replace it with one made from the defaults.
 - **Outside React:** `getUserSettings()`. What makes a sound asks `soundOn()` (`lib/soundSetting.ts`) and what vibrates goes through
   `lib/haptics.ts`, so that neither opens the account's data. `SyncHost` keeps `soundOn` at the user's row.
+- **A time of day:** the functions in `lib/clock.ts`, or `timeText` and `hourText` (`lib/caffeineText.ts`) in the bar's zone. A component that
+  shows one calls `useHour12()`, to be drawn again when the format changes. A field for a time is the browser's own and follows the system instead.
 - `isAwaited` is true while the account's own settings may still be on the way. A control waits for it; a page that only reads does not.
 
 ## Writing one
@@ -35,7 +37,7 @@ list as it is then.
 A control that passes through values, such as a held stepper, takes `useSettledValue` (`lib/settledValue.ts`): it writes the one it
 rests on, and when the page goes away.
 
-Theme and haptics belong to the device and are in `localStorage`. The Haptics row shows only where the device can vibrate.
+Theme, time format and haptics belong to the device and are in `localStorage`. The Haptics row shows only where the device can vibrate.
 
 ## Account
 

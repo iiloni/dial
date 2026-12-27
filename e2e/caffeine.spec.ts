@@ -236,3 +236,54 @@ test.describe('“Now” and “Bedtime” stay apart at any time', () => {
           });
       });
 });
+
+/** Texts of the chart that lie over each other, or off the page. */
+const crowdedLabels = (page: Page) =>
+  curve(page).evaluate((svg) => {
+    const labels = [...svg.querySelectorAll('text')].map((label) => ({
+      text: label.textContent,
+      box: label.getBoundingClientRect(),
+    }));
+    const problems = labels
+      .filter(({ box }) => box.left < 0 || box.right > document.documentElement.clientWidth)
+      .map(({ text }) => `${text} is off the page`);
+    for (const [index, a] of labels.entries())
+      for (const b of labels.slice(index + 1))
+        if (
+          Math.min(a.box.right, b.box.right) > Math.max(a.box.left, b.box.left) &&
+          // A line's box is taller than its letters.
+          Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > a.box.height * 0.3
+        )
+          problems.push(`${a.text} and ${b.text} overlap`);
+    return { problems, texts: labels.map(({ text }) => text?.replace(/\s/g, ' ')) };
+  });
+
+test('the labels of the chart have room in either time format', async ({ page }) => {
+  test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
+  await setDate(page, '2026-12-16T15:00:00Z');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await zoomText(page, 1);
+  await signUp(page, 'UTC', '/insights');
+  await button(page, 'Add Matcha, 70 mg').click({ timeout: APP_LOAD_TIMEOUT });
+  await expect(curve(page)).toBeVisible();
+  for (const [format, midnight] of [
+    ['12', '12 AM'],
+    ['24', '00:00'],
+  ] as const) {
+    await page.evaluate(async (format) => {
+      const { writePreference } = await import(/* @vite-ignore */ '/src/lib/storage.ts');
+      writePreference('dial-clock', format);
+    }, format);
+    for (const zoom of [1, 1.3, 2]) {
+      await setTextZoom(page, zoom);
+      await expect(page.locator('html')).toHaveCSS('--text-zoom', String(zoom));
+      for (const [pose, size] of Object.entries(POSES))
+        await test.step(`${format} hours, ${zoom}×, ${pose}`, async () => {
+          await resizeTo(page, size);
+          const { problems, texts } = await crowdedLabels(page);
+          expect(texts).toContain(midnight);
+          expect(problems).toEqual([]);
+        });
+    }
+  }
+});

@@ -10,6 +10,7 @@ import {
   usersResponseSchema,
 } from '@dial/shared';
 import { endExpiredSession, getAuthToken } from './auth';
+import { formatDateTime } from './clock';
 import { ServerRequestError, serverRequest } from './serverRequest';
 
 /**
@@ -80,11 +81,4 @@ export const formatDay = (value: string) =>
     year: 'numeric',
   });
 
-export const formatMoment = (value: string) =>
-  new Date(value).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+export const formatMoment = (value: string) => formatDateTime(new Date(value));
