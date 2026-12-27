@@ -39,7 +39,7 @@ import { databaseInfo, dropLeftScratch, dumpDatabase, restoreDatabase } from './
 import { type BackupConfig, listBackups, readUpdateState, writeUpdateState } from './store';
 
 // Long enough for the tests that let go of a table once something waits for it.
-vi.mock('./lockTimeout', () => ({ LOCK_TIMEOUT_MS: 5000 }));
+vi.mock('./lockTimeout', () => ({ LOCK_TIMEOUT_MS: 5000, ANSWER_TIMEOUT_MS: 5000 }));
 vi.mock('node:fs/promises', async (actual) => {
   const fs = await actual<typeof import('node:fs/promises')>();
   return { ...fs, statfs: vi.fn(fs.statfs) };
@@ -628,28 +628,63 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     expect(await scratch()).toEqual([]);
   }, 30_000);
 
-  it('ends when Postgres goes away in the middle, and leaves a copy that can be cleared', async () => {
-    await change();
-    const changed = await everything();
+  /**
+   * Another way to the server's database, which can be cut without touching Postgres itself: when
+   * told to, or once a client sends `cutAt`. One that still `listens` takes connections all the
+   * same, and closes them at once.
+   */
+  async function proxied({ listens = false, cutAt }: { listens?: boolean; cutAt?: string } = {}) {
     const real = new URL(config.databaseUrl);
     const sockets: Socket[] = [];
+    let away = false;
+    const cut = () => {
+      away = true;
+      if (!listens) proxy.close();
+      for (const socket of sockets) socket.destroy();
+    };
     const proxy = createServer((client) => {
+      client.on('error', () => {});
+      if (away) return void client.destroy();
       const postgres = createConnection(Number(real.port || 5432), real.hostname);
-      for (const socket of [client, postgres]) sockets.push(socket.on('error', () => {}));
+      sockets.push(
+        client,
+        postgres.on('error', () => {}),
+      );
+      client.on('data', (sent) => {
+        if (cutAt && sent.includes(cutAt)) cut();
+      });
       client.pipe(postgres).pipe(client);
     }).listen(0, '127.0.0.1');
     await once(proxy, 'listening');
     const url = new URL(real);
     url.hostname = '127.0.0.1';
     url.port = String((proxy.address() as AddressInfo).port);
+    /** Turns connections away for good, which ends whatever still tries. */
+    const close = () => {
+      cut();
+      proxy.close();
+    };
+    return { url: url.href, cut, close };
+  }
+  /** What nobody could clear up after a restore that lost Postgres, the next look does. */
+  const untilCleared = () =>
+    expect
+      .poll(async () => {
+        await dropLeftScratch(config.databaseUrl);
+        return scratch();
+      })
+      .toEqual([]);
 
+  it('ends when Postgres goes away in the middle, and leaves a copy that can be cleared', async () => {
+    await change();
+    const changed = await everything();
+    const { url, cut } = await proxied();
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const holder = await hold('LOCK TABLE drizzle.__drizzle_migrations');
     try {
-      const restore = restoreDatabaseThrough(url.href);
+      const restore = restoreDatabaseThrough(url);
       await untilWaiting();
-      proxy.close();
-      for (const socket of sockets) socket.destroy();
+      cut();
       expect(await restore).toBeInstanceOf(Error);
     } finally {
       await holder.end();
@@ -657,13 +692,65 @@ describe.skipIf(!available)('backing up and restoring a Dial server', { timeout:
     }
     expect(await everything()).toEqual(changed);
     expect(await scratch()).toHaveLength(2);
-    await expect
-      .poll(async () => {
-        await dropLeftScratch(config.databaseUrl);
-        return scratch();
-      })
-      .toEqual([]);
+    await untilCleared();
   }, 30_000);
+
+  /** Restores as the app does, through a proxy, and says whether that came to an end. */
+  async function restoreInApp(url: string) {
+    const { backupConfig } = await import('./config');
+    const { runRestore } = await import('./service');
+    const own = { ...backupConfig };
+    Object.assign(backupConfig, config, { databaseUrl: url });
+    const restore = runRestore(backup, null).finally(() => Object.assign(backupConfig, own));
+    const ended = () => {
+      const never = new Promise((resolve) => setTimeout(resolve, 20_000, 'still running'));
+      return Promise.race([restore.then(() => 'ended'), never]);
+    };
+    return { restore, ended };
+  }
+  const answers = async () => (await server.request('auth/get-session')).status;
+
+  it('gives up when a proxy closes each new connection, and the server answers again', async () => {
+    await change();
+    const changed = await everything();
+    const { url, cut, close } = await proxied({ listens: true });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reader = await hold('SELECT 1 FROM bags');
+    const { restore, ended } = await restoreInApp(url);
+    try {
+      await untilWaiting();
+      expect(await answers()).toBe(503);
+      cut();
+      expect(await ended()).toBe('ended');
+      expect(await answers()).toBe(200);
+    } finally {
+      close();
+      await reader.end();
+      await restore;
+      logged.mockRestore();
+    }
+    const { backupOverview } = await import('./service');
+    expect((await backupOverview()).lastRestore?.error).toBeTruthy();
+    expect(await everything()).toEqual(changed);
+    await untilCleared();
+  }, 60_000);
+
+  it('gives up too when that begins as it clears up, with the backup in place', async () => {
+    await change();
+    const { url, close } = await proxied({ listens: true, cutAt: 'DROP DATABASE' });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { restore, ended } = await restoreInApp(url);
+    try {
+      expect(await ended()).toBe('ended');
+      expect(await answers()).toBe(200);
+    } finally {
+      close();
+      await restore;
+      logged.mockRestore();
+    }
+    expect(await everything()).toEqual(original);
+    await untilCleared();
+  }, 60_000);
 
   /** Up to the step where the restore's own connection asks for the migrations. */
   async function restoreDatabaseThrough(url: string) {

@@ -75,13 +75,16 @@ If any step fails, the server goes on with the data it had. The `pre-restore` ba
 is certain that all of that data is back, so that it does not take the place of an older one. After a lost
 connection to Postgres, or on a database that was migrated for the restore, it stays.
 
-A restore that is killed halfway changes nothing either, but leaves copies of the data: a scratch database and
-files in `.tmp/`. Postgres can take a minute to notice the kill, and until then it keeps the tables locked and the
-scratch database counts as in use. So the server looks for one five times, a minute apart, after it starts and after
-each restore of its own, and never while it makes or restores a backup. A time that it cannot reach Postgres does not
-count. Each restore looks as well, before it begins. Another Dial server on the same Postgres looks too, and leaves alone
-a copy that any connection of a restore still works for. The files go once nothing has worked on them for five minutes, by a
-running server or the next restore.
+A restore that loses its connection to Postgres ends in about a minute at most, also when a proxy in front of Postgres
+still takes connections and closes them. The server then answers again.
+
+A restore that is killed halfway changes nothing either, but leaves copies of the data: a scratch database and files in
+`.tmp/`. Postgres can take a minute to notice the kill, and until then it keeps the tables locked and the scratch
+database counts as in use. So the server looks for one five times, a minute apart, after it starts and after each
+restore of its own, and never while it makes or restores a backup. A time that it cannot reach Postgres does not count,
+one that Postgres refuses does. Each restore looks as well, before it begins. Another Dial server on the same Postgres
+looks too, and leaves alone a copy that any connection of a restore still works for. The files go once nothing has
+worked on them for five minutes, by a running server or the next restore.
 
 While it restores, it answers `503` to everything but its health and compatibility checks.
 
