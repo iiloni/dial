@@ -104,8 +104,12 @@ None starts with a pull request or a push to `main`. Tags made by a workflow sta
 Release.
 
 Release checks the version, the notes and the secrets before it builds. It then needs CI to have passed: a full pass on the tagged commit,
-or [the approved pull request](ci.md#what-gets-merged) that brought the same files to `main`. Finding neither, it starts CI on the tag and
-waits up to 30 minutes. CI that failed there has to be run again by hand.
+or on [the approved pull request](ci.md#what-gets-merged) that brought the same files to `main`. A pull request that ran only the tests
+its change needed is not enough. Finding neither, it starts CI on the tag and waits up to 2 hours. CI that failed there has to be run
+again by hand.
+
+While the last [full run on `main`](ci.md#full-runs-on-main) is red, nothing older than its commit can be released, and that includes
+promoting a preview. The commit itself or a later one can, once it passes a full run of its own.
 
 The APK and the image are built side by side. When both are done, and the tag still points at the commit they came from, Release uploads
 the APK to a draft, moves the channel's image tags and publishes the draft. A preview is never GitHub's latest release.
@@ -114,7 +118,8 @@ the APK to a draft, moves the channel's image tags and publishes the draft. A pr
 
 | What happened | Do |
 | --- | --- |
-| Release failed | Open that run and choose **Re-run failed jobs**. It picks up its draft and keeps its version. |
+| Release says that the last full run on `main` failed | [Look at that run](ci.md#full-runs-on-main), then release its commit or a later one. |
+| Release failed otherwise | Open that run and choose **Re-run failed jobs**. It picks up its draft and keeps its version. |
 | Tag or Promote release made the tag, but Release did not start | `gh workflow run release.yml -R iiloni/dial --ref v0.1.0-preview` |
 | `Resource not accessible by integration` | See below. No tag was made. |
 | The release is published, but wrong | Make a new version. Nothing overwrites a published one. |
