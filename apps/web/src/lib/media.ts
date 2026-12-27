@@ -31,7 +31,7 @@ export function useDesktop() {
 /**
  * An element's width as it changes, in CSS pixels, padding included; 0 until it is measured.
  */
-export function useElementWidth(element: RefObject<HTMLElement | null>) {
+export function useElementWidth(element: RefObject<Element | null>) {
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const target = element.current;

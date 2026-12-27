@@ -34,7 +34,11 @@ which keeps its own.
 `components/Chart` has the frame, both axes and the table for screen readers, and `lib/chartScale.ts` the scale, the ticks and the path
 of a line. They know nothing of caffeine. A chart draws its own marks, as `CaffeineCurve` does.
 
+"Now" goes on a row of its own while it would lie over "Bedtime". `CaffeineCurve` decides that from the width both are drawn with
+(`useElementWidth`), since a width guessed from the number of letters is up to a fifth too small for "Now".
+
 ## Tests
 
 `Caffeine.test.tsx` has the days around a clock change, a drink before midnight and a bedtime after it. `e2e/caffeine.spec.ts` adds,
-changes and undoes drinks offline, folds the phone with a form open and goes through every size.
+changes and undoes drinks offline, folds the phone with a form open, goes through every size, and steps the clock by the minute across
+bedtime to see that the names on the curve stay apart.
