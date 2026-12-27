@@ -234,7 +234,7 @@ describe('deleting the account', () => {
     expect(api.delete).toHaveBeenCalledExactlyOnceWith('secret');
     // Unsent changes went with the account: nothing is asked about them.
     expect(signOutRequest.get()).toBeNull();
-    expect(dialog.getByRole('button', { name: 'One moment…' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
     expect(isUpdateReloadBlocked()).toBe(true);
   });
 
