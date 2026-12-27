@@ -35,11 +35,16 @@ let unreachable = false;
 /** The shapes whose last request failed, by path, unless the server has come back since. */
 const awayShapes = new Set<string>();
 /**
- * The least between two returns that a shape tells of. A change that the server fails on would
- * otherwise be sent again each time one of the shapes loses a request.
+ * The least between two returns that shapes tell of, and between two that the check does. A change
+ * that cannot get through would otherwise be sent again each time that a server which comes and
+ * goes is back, or that one of the shapes loses a request.
  */
-const SHAPE_RETURNS_APART_MS = 30_000;
+const RETURNS_APART_MS = 30_000;
+/** When each last told of one while changes waited. Without any, nothing was sent again. */
 let shapeReturnedAt = Number.NEGATIVE_INFINITY;
+let checkReturnedAt = Number.NEGATIVE_INFINITY;
+/** Whether a return by the check came too soon after the last, and waits to be told of. */
+let isHeldBack = false;
 /** Something in front of the server refused the last write, as it may refuse the next. */
 let writeRefused = false;
 /** The requests that change something and are on their way, past the check before them. */
@@ -47,9 +52,9 @@ let writesUnderWay = 0;
 const backListeners = new Set<() => void>();
 
 /**
- * Calls `listener` once each time the server is back: it answers the check after it had not, or
- * else a shape gets through that had itself failed, unless a proxy refused the last write. One that
- * synced all along says nothing new, or it would keep saying so for as long as another fails.
+ * Calls `listener` once the server is back: it answers the check after it had not, or else a shape
+ * gets through that had itself failed, unless a proxy refused the last write. One that synced all
+ * along says nothing new, or it would keep saying so for as long as another fails.
  */
 export function onServerBack(listener: () => void) {
   backListeners.add(listener);
@@ -70,14 +75,30 @@ export const isWriteUnderWay = () => writesUnderWay > 0;
 function shapeIsBack(shape: string) {
   if (writeRefused) awayShapes.delete(shape);
   // Still counted as away, so that its next answer tells once the time is over.
-  if (!awayShapes.has(shape) || performance.now() < shapeReturnedAt + SHAPE_RETURNS_APART_MS)
+  if (!awayShapes.has(shape) || performance.now() < shapeReturnedAt + RETURNS_APART_MS) return;
+  if (getSyncStatus().pending > 0) shapeReturnedAt = performance.now();
+  awayShapes.clear();
+  serverIsBack();
+}
+
+/** The check works after it had not. It may never fail again, so one too soon is told of later. */
+function checkIsBack() {
+  const wait = checkReturnedAt + RETURNS_APART_MS - performance.now();
+  if (wait > 0) {
+    if (isHeldBack) return;
+    isHeldBack = true;
+    setTimeout(() => {
+      isHeldBack = false;
+      // Away again, the next return tells.
+      if (!unreachable) checkIsBack();
+    }, wait);
     return;
-  shapeReturnedAt = performance.now();
+  }
+  if (getSyncStatus().pending > 0) checkReturnedAt = performance.now();
   serverIsBack();
 }
 
 function serverIsBack() {
-  awayShapes.clear();
   for (const listener of backListeners) listener();
 }
 
@@ -109,8 +130,9 @@ export function checkCompatibility(force = false): Promise<void> {
     checkedUntil = Date.now() + 60_000;
     if (unreachable) {
       unreachable = false;
+      awayShapes.clear();
       tryAgainSoon();
-      serverIsBack();
+      checkIsBack();
     }
   })()
     .catch((error: unknown) => {

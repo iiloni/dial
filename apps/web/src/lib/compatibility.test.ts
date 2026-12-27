@@ -246,6 +246,7 @@ describe('client compatibility transport', () => {
       vi.useFakeTimers();
       try {
         const { answers, back, ask } = await listen();
+        (await import('./syncStatus')).addPendingWrite('queued');
         const comeBack = async (url: string, name: 'bars' | 'settings') => {
           answers[name] = noAnswer;
           await ask(url);
@@ -272,6 +273,66 @@ describe('client compatibility transport', () => {
         answers.check = async () => json(compatible);
         await ask(shape);
         expect(back).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('at once over a shape, though one had come back shortly before while nothing waited', async () => {
+      const { answers, back, ask } = await listen();
+      const comeBack = async () => {
+        answers.bars = noAnswer;
+        await ask(shape);
+        answers.bars = async () => rows();
+        await ask(shape);
+      };
+      await comeBack();
+      expect(back).toHaveBeenCalledOnce();
+      (await import('./syncStatus')).addPendingWrite('queued');
+      await comeBack();
+      expect(back).toHaveBeenCalledTimes(2);
+      // That one had a change sent.
+      await comeBack();
+      expect(back).toHaveBeenCalledTimes(2);
+    });
+
+    it('at most every half minute over a check that fails now and then, but in the end', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back } = await listen();
+        const { checkCompatibility } = await import('./compatibility');
+        const works = answers.check;
+        /** Away in every other second, and there in the last if they are even. */
+        const comeAndGo = async (seconds: number) => {
+          for (let second = 0; second < seconds; second += 1) {
+            answers.check = second % 2 === 0 ? noAnswer : works;
+            await checkCompatibility(true).catch(() => {});
+            await vi.advanceTimersByTimeAsync(1000);
+          }
+        };
+        // Without a change that waits, nothing was sent.
+        await comeAndGo(2);
+        expect(back).toHaveBeenCalledOnce();
+        (await import('./syncStatus')).addPendingWrite('queued');
+        await comeAndGo(2);
+        expect(back).toHaveBeenCalledTimes(2);
+        await comeAndGo(20);
+        expect(back).toHaveBeenCalledTimes(2);
+        // The last return, which nothing else would tell of.
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(back).toHaveBeenCalledTimes(3);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(back).toHaveBeenCalledTimes(3);
+
+        // One held back is not told of while the server is away again.
+        await comeAndGo(4);
+        expect(back).toHaveBeenCalledTimes(4);
+        await comeAndGo(1);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(back).toHaveBeenCalledTimes(4);
+        answers.check = works;
+        await checkCompatibility(true);
+        expect(back).toHaveBeenCalledTimes(5);
       } finally {
         vi.useRealTimers();
       }

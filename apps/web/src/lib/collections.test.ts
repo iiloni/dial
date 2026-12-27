@@ -870,6 +870,30 @@ describe('a server that comes back while the device keeps its connection', () =>
     expect(sent()).toEqual(['create Kitchen', 'create Kitchen', 'create Garden']);
   });
 
+  it('sends the next change once when the try under way got through, also if that fails', async () => {
+    await waitLong();
+    let answer = () => {};
+    const unavailable = async () => new Response('{"error":"x"}', { status: 503 });
+    sendForReal(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(new Response(JSON.stringify(done)));
+        }),
+      unavailable,
+      unavailable,
+    );
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(sent()).toEqual(['create Kitchen']);
+    failing.add('compatibility');
+    await check();
+    failing.clear();
+    await check();
+    answer();
+    // By itself the outbox tries it again after a second or more.
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+  });
+
   it('does not try twice when the try itself finds it back, and fails', async () => {
     failing.add('compatibility');
     await waitLong();
@@ -935,6 +959,50 @@ describe('a server that comes back while the device keeps its connection', () =>
     await check();
     await vi.advanceTimersByTimeAsync(5000);
     expect(sent()).toEqual(['create Kitchen']);
+  });
+
+  it.each([
+    ['a shape', 'shelves', () => ask('shelves')],
+    ['the check', 'compatibility', check],
+  ])(
+    'gets the waiting changes at once although %s had failed and worked again before them',
+    async (_, name, askAgain) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      failing.add(name);
+      await askAgain();
+      failing.clear();
+      await askAgain();
+      mocks.send.mockImplementation(lost);
+      failing.add(name);
+      ignore(create('1', 'Kitchen'));
+      // After tries at 0, 1, 3 and 7 seconds, the next is at 15.
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(sent()).toHaveLength(4);
+      await askAgain();
+      mocks.send.mockReset().mockResolvedValue(done);
+      failing.clear();
+      await askAgain();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(sent()).toEqual(['create Kitchen']);
+    },
+  );
+
+  it.each([
+    ['a proxy refuses', () => new errors.ApiError(403, 'Forbidden')],
+    ['the server fails on', () => new errors.ApiError(500, '{"error":"x"}', true)],
+  ])('hardly hurries a change that %s while it comes and goes', async (_, answer) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    mocks.send.mockImplementation(() => Promise.reject(answer()));
+    ignore(create('1', 'Kitchen'));
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    for (let second = 0; second < 60; second += 1) {
+      if (second % 2 === 0) failing.add('compatibility');
+      else failing.delete('compatibility');
+      await check();
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    // Six by itself, and one for each half minute in which the server came back.
+    expect(sent().length).toBeLessThanOrEqual(8);
   });
 
   it.each([
