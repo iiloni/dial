@@ -338,6 +338,62 @@ describe('client compatibility transport', () => {
       }
     });
 
+    it('by a shape that gets through when the check worked again too soon, and only once', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back, ask } = await listen();
+        const { checkCompatibility } = await import('./compatibility');
+        (await import('./syncStatus')).addPendingWrite('queued');
+        const works = answers.check;
+        const checkComesBack = async () => {
+          answers.check = noAnswer;
+          await checkCompatibility(true).catch(() => {});
+          answers.check = works;
+          await checkCompatibility(true);
+        };
+        await checkComesBack();
+        expect(back).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(10_000);
+        answers.bars = noAnswer;
+        await ask(shape);
+        await checkComesBack();
+        expect(back).toHaveBeenCalledOnce();
+        answers.bars = async () => rows();
+        await ask(shape);
+        expect(back).toHaveBeenCalledTimes(2);
+        // The check's return was the same one.
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(back).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('again by a shape that had failed before a return of the check was told of late', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back, ask } = await listen();
+        const { checkCompatibility } = await import('./compatibility');
+        (await import('./syncStatus')).addPendingWrite('queued');
+        const works = answers.check;
+        for (const answer of [noAnswer, works, noAnswer, works]) {
+          answers.check = answer;
+          await checkCompatibility(true).catch(() => {});
+        }
+        // The server answers, but its database is still away.
+        answers.bars = async () => json({ error: 'No database' }, 500);
+        await vi.advanceTimersByTimeAsync(28_000);
+        await ask(shape);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(back).toHaveBeenCalledTimes(2);
+        answers.bars = async () => rows();
+        await ask(shape);
+        expect(back).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('never over a shape that syncs while another keeps failing', async () => {
       const { answers, back, ask } = await listen();
       answers.settings = noAnswer;

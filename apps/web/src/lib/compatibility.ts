@@ -43,8 +43,8 @@ const RETURNS_APART_MS = 30_000;
 /** When each last told of one while changes waited. Without any, nothing was sent again. */
 let shapeReturnedAt = Number.NEGATIVE_INFINITY;
 let checkReturnedAt = Number.NEGATIVE_INFINITY;
-/** Whether a return by the check came too soon after the last, and waits to be told of. */
-let isHeldBack = false;
+/** Tells later of a return by the check that came too soon after the last. */
+let heldBack: ReturnType<typeof setTimeout> | undefined;
 /** Something in front of the server refused the last write, as it may refuse the next. */
 let writeRefused = false;
 /** The requests that change something and are on their way, past the check before them. */
@@ -84,21 +84,28 @@ function shapeIsBack(shape: string) {
 /** The check works after it had not. It may never fail again, so one too soon is told of later. */
 function checkIsBack() {
   const wait = checkReturnedAt + RETURNS_APART_MS - performance.now();
-  if (wait > 0) {
-    if (isHeldBack) return;
-    isHeldBack = true;
-    setTimeout(() => {
-      isHeldBack = false;
-      // Away again, the next return tells.
-      if (!unreachable) checkIsBack();
-    }, wait);
+  if (wait <= 0) {
+    awayShapes.clear();
+    tellOfCheck();
     return;
   }
+  // The shapes that failed still count as away meanwhile, so that one of them can tell sooner. Also
+  // after this: the database may not be back yet.
+  heldBack ??= setTimeout(() => {
+    heldBack = undefined;
+    // Away again, the next return tells.
+    if (!unreachable) tellOfCheck();
+  }, wait);
+}
+
+function tellOfCheck() {
   if (getSyncStatus().pending > 0) checkReturnedAt = performance.now();
   serverIsBack();
 }
 
 function serverIsBack() {
+  clearTimeout(heldBack);
+  heldBack = undefined;
   for (const listener of backListeners) listener();
 }
 
@@ -130,7 +137,6 @@ export function checkCompatibility(force = false): Promise<void> {
     checkedUntil = Date.now() + 60_000;
     if (unreachable) {
       unreachable = false;
-      awayShapes.clear();
       tryAgainSoon();
       checkIsBack();
     }
