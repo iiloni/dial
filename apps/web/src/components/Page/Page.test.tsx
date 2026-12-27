@@ -1,5 +1,6 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { settingsDragY } from '@/lib/settingsSwipe';
 import { PaneGeometryContext, paneReveal } from '@/lib/splitView';
 import { Page } from './Page';
 
@@ -15,6 +16,30 @@ it('puts the title over the content', () => {
   );
   expect(screen.getByRole('heading', { name: 'Insights' })).toBeInTheDocument();
   expect(screen.getByText('The content')).toBeInTheDocument();
+});
+
+it('is pulled away only where it can be closed, and comes to rest for the next page', () => {
+  const onPull = vi.fn();
+  const pull = () => {
+    const content = screen.getByText('The content');
+    fireEvent.touchStart(content, { touches: [{ clientX: 100, clientY: 200 }] });
+    fireEvent.touchMove(content, { touches: [{ clientX: 100, clientY: 350 }] });
+    const moved = settingsDragY.get();
+    fireEvent.touchEnd(content, { touches: [] });
+    return moved;
+  };
+  const page = (title: string, close?: () => void) => (
+    <Page title={title} onPull={close}>
+      <p>The content</p>
+    </Page>
+  );
+  const view = render(page('Bar'));
+  expect(pull()).toBe(0);
+  view.rerender(page('Bar', onPull));
+  expect(pull()).toBeGreaterThan(100);
+  expect(onPull).toHaveBeenCalledOnce();
+  view.rerender(page('Caffeine', onPull));
+  expect(settingsDragY.get()).toBe(0);
 });
 
 it('glides to its place beside the pane with the pane, and is left alone at rest', () => {

@@ -27,6 +27,8 @@ paths:
 - Controls appear only when they are usable. Do not add UI that advertises capability.
 - Feature components go in `apps/web/src/components/<Name>/<Name>.tsx` with a `<Name>.test.tsx` next to
   them.
+- **An open view and Settings are pulled down to close** (`lib/useSwipeToDismiss.ts`). Fields keep their touches by themselves; a control
+  there with a drag or a hold of its own needs `touch-none` or `data-no-pull`, and what opens over the page without a dialog's or a menu's role `data-blocks-pull`.
 - Motion uses the presets in `apps/web/src/lib/motion.ts` and respects reduced motion.
 - The production server's content security policy (`apps/server/src/lib/securityHeaders.ts`) blocks
   scripts, frames and requests to other origins that work on the dev server.
