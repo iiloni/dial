@@ -38,6 +38,18 @@ A try brought forward comes no sooner than a second after the stream's last one.
 
 The outbox waits by itself: see [when the server is back](#when-the-server-is-back).
 
+**A start asks only for what has changed.** A page goes on from the place saved with the device's rows. Electric's own
+collection would not: it takes all rows again on every start of a shape whose filter has a subquery, as all but
+`userSettings` and `caffeineEntries` have. Electric gives each such row "tags", which say what let it in, and names those when rows move out, as
+when a user no longer belongs to a bar. The collection does not save them. So `Stream` (`lib/shapeLog.ts`) tells it that
+none are needed, and takes all rows from the server only when the log
+
+- says that rows have moved out. The rows of a bar that the user has left go at the next start, or at once on an open page.
+- changes a row that the device does not have.
+
+The device's rows stay on screen until the server's are in. The saved place goes on saying that the rows had tags, so an
+older build on the same device, which does not look for rows that move out, still takes all of them.
+
 ### Up
 
 `write()` (`lib/collections.ts`) changes the collections at once and stores the change in the account's outbox,
@@ -486,6 +498,9 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - `e2e/blocked-changes.spec.ts` has a proxy refuse changes: keeping, discarding, what waits behind, tabs and accounts.
   `lib/blockedWrites.test.ts` checks what each collection says of itself.
 - `e2e/proxy-sign-in.spec.ts` has a proxy answer 401 to the shapes, to everything and in place of the server's own.
+- `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts` cover that a start asks only for what has changed, and that the
+  rows of a bar go once its user no longer belongs to it. The second takes the user out in the database, since nothing in
+  the app does.
 - `e2e/sync-return.spec.ts` covers a server that is away for so long that the outbox waits, and comes back without an
   `online` event.
 - `e2e/shared-database.spec.ts` ends a tab halfway through a save and reads the database in another. It fails without the
