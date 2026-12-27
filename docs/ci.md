@@ -58,7 +58,8 @@ gh run download <run id>
 ```
 
 It prints the link of the run. With a `repeat` above 1 it first waits until GitHub has room, for
-an hour at most, so agents run it in the background. Without repeats it starts at once.
+an hour at most, so agents run it in the background. If GitHub's limit of requests then refuses the
+start, it waits for that limit, up to an hour, and once more for room. Without repeats it starts at once.
 
 | Input | Meaning | Default |
 | --- | --- | --- |
@@ -86,8 +87,8 @@ an hour at most, so agents run it in the background. Without repeats it starts a
 - Each machine that fails uploads its Playwright report, screenshots and traces for 7 days. Every
   test records a trace here, unlike in CI, which makes tests about a fifth slower.
 - Several runs on one branch don't cancel each other, or CI. The owner's repositories share 40
-  machines, so ask for more than one only when a run would take long. A machine stops after
-  60 minutes.
+  machines, so ask for more than one only when a run would take long. The tests of a
+  machine stop after 50 minutes, which fails the run but keeps its report. Its job has 60.
 - A run on the newest commit of a PR adds its jobs to that PR's checks. A failure there doesn't
   block the merge, but `gh pr checks --watch` reports it, so add `--required` or repeat a flaky test
   on a branch of its own.
