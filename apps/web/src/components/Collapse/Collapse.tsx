@@ -57,6 +57,11 @@ export function Collapse({
   }
   const growing = useRef<{ to: number; controls: AnimationPlaybackControls } | null>(null);
   const handled = useRef(open);
+  /** Until the user scrolls or presses something meanwhile. */
+  const following = useRef(false);
+  const follow = useCallback(() => {
+    if (following.current) keepInSight?.current?.scrollIntoView({ block: 'nearest' });
+  }, [keepInSight]);
   /** Not for one that is open from the start. */
   const mounted = useRef(false);
 
@@ -67,7 +72,7 @@ export function Collapse({
         to,
         controls: animate(height, to, {
           ...springs.pane,
-          onUpdate: () => keepInSight?.current?.scrollIntoView({ block: 'nearest' }),
+          onUpdate: follow,
           onComplete: () => {
             growing.current = null;
             setMoving(false);
@@ -75,8 +80,23 @@ export function Collapse({
         }),
       };
     },
-    [height, keepInSight],
+    [height, follow],
   );
+
+  // Before the effect that starts to grow.
+  useLayoutEffect(() => {
+    if (!open || !keepInSight) return;
+    following.current = true;
+    const listening = new AbortController();
+    const letGo = () => {
+      following.current = false;
+      listening.abort();
+    };
+    const options = { capture: true, passive: true, signal: listening.signal };
+    for (const type of ['wheel', 'touchmove', 'pointerdown'])
+      window.addEventListener(type, letGo, options);
+    return () => listening.abort();
+  }, [open, keepInSight]);
 
   // While open the height tracks the content: at rest, so a close starts from the right
   // place, and while growing, so content that lays out late is not cut short.
@@ -132,10 +152,9 @@ export function Collapse({
   // The last step of the height is laid out only now.
   const atRest = !moving;
   useLayoutEffect(() => {
-    if (open && atRest && mounted.current)
-      keepInSight?.current?.scrollIntoView({ block: 'nearest' });
+    if (open && atRest && mounted.current) follow();
     mounted.current = true;
-  }, [open, atRest, keepInSight]);
+  }, [open, atRest, follow]);
 
   useLayoutEffect(() => () => growing.current?.controls.stop(), []);
 

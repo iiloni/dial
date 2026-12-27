@@ -90,10 +90,13 @@ export const HistoryList = memo(function HistoryList({
   // ones below would be drawn at their old places first, and could not slide from there.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `days` is what changes them.
   useLayoutEffect(() => {
-    const heights = [...(list.current?.children ?? [])].map(
-      (day) => [virtualizer.indexFromElement(day), (day as HTMLElement).offsetHeight] as const,
-    );
-    for (const [index, height] of heights) virtualizer.resizeItem(index, height);
+    // Not in the effect itself: the virtualizer may render at once, which React refuses there.
+    queueMicrotask(() => {
+      const heights = [...(list.current?.children ?? [])].map(
+        (day) => [virtualizer.indexFromElement(day), (day as HTMLElement).offsetHeight] as const,
+      );
+      for (const [index, height] of heights) virtualizer.resizeItem(index, height);
+    });
   }, [virtualizer, days]);
 
   const openIndex = openId

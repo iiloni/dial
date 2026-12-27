@@ -34,8 +34,9 @@ export class SlidingList extends Component<SlidingListProps> {
     was: ReturnType<typeof lookBefore>,
   ) {
     const root = this.root.current;
-    // A long list measures its new rows in layout effects, and places the others after them.
-    if (was && root) queueMicrotask(() => slideFrom(root, was));
+    // Still before the browser paints, but after a long list has measured its new rows in a
+    // microtask of its own and placed the others after them.
+    if (was && root) queueMicrotask(() => queueMicrotask(() => slideFrom(root, was)));
   }
 
   override render() {

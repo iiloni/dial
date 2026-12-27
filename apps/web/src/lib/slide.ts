@@ -10,7 +10,7 @@ import { type Place, planSlide } from './slidePlan';
  */
 
 type Seen = Place & { element: HTMLElement; left: number; width: number };
-type Running = { animation: Animation; values: number[] };
+type Running = { animation: Animation; values: number[]; delay: number };
 
 const FRAME_MS = 1000 / 60;
 /** No spring here takes longer. */
@@ -90,8 +90,10 @@ function springTo0(from: number, velocity: number) {
 
 /** How fast something still moves, in pixels a second. */
 function velocityOf(element: HTMLElement) {
-  const [{ animation, values } = { animation: null, values: [] }] = running.get(element) ?? [];
-  const at = Math.floor(Number(animation?.currentTime ?? 0) / FRAME_MS);
+  const [{ animation, values, delay } = { animation: null, values: [], delay: 0 }] =
+    running.get(element) ?? [];
+  const at = Math.floor((Number(animation?.currentTime ?? 0) - delay) / FRAME_MS);
+  if (at < 0) return 0;
   return (((values[at + 1] ?? 0) - (values[at] ?? 0)) / FRAME_MS) * 1000;
 }
 
@@ -111,7 +113,7 @@ function run(
     delay,
     fill: 'backwards',
   });
-  const one = { animation, values };
+  const one = { animation, values, delay };
   running.set(element, [...(running.get(element) ?? []), one]);
   const done = () => {
     const left = (running.get(element) ?? []).filter((each) => each !== one);
@@ -132,9 +134,10 @@ const px = (values: number[]) => values.map((value) => `${value.toFixed(2)}px`);
  * difference, so that nothing around it is laid out anew.
  */
 function resize(card: HTMLElement, higher: number, delay: number) {
-  const values = springTo0(higher, 0);
   const room = parseFloat(getComputedStyle(card).paddingBottom);
   const height = card.offsetHeight;
+  // The spring goes a little past the end. A card has no room to give there, so its margin may not either.
+  const values = springTo0(higher, 0).map((value) => (higher > 0 ? Math.max(-room, value) : value));
   run(
     card,
     values,
@@ -142,7 +145,7 @@ function resize(card: HTMLElement, higher: number, delay: number) {
       marginBottom: px(values.map((value) => -value)),
       // As room under its rows it follows them, also when a pane that closes makes them wider.
       ...(higher > 0
-        ? { paddingBottom: px(values.map((value) => Math.max(0, room + value))) }
+        ? { paddingBottom: px(values.map((value) => room + value)) }
         : { height: px(values.map((value) => height + value)) }),
     },
     delay,
@@ -190,13 +193,20 @@ function holdWhilePressed() {
   };
   window.addEventListener(
     'pointerdown',
-    () => {
-      for (const { animation } of all()) animation.pause();
+    ({ button }) => {
+      // The menu of a right click can take its release.
+      if (button === 0) for (const { animation } of all()) animation.pause();
     },
     options,
   );
   window.addEventListener('pointerup', goOn, options);
   window.addEventListener('pointercancel', goOn, options);
+  // A mouse that was let go outside the window says so only as it comes back.
+  window.addEventListener(
+    'pointermove',
+    ({ pointerType, buttons }) => pointerType === 'mouse' && buttons === 0 && goOn(),
+    options,
+  );
   return () => listening.abort();
 }
 let release: (() => void) | null = null;
@@ -208,8 +218,11 @@ export function slideFrom(root: HTMLElement, was: Map<string, Seen>) {
   const drawn = look(root);
   if (!planSlide(was, drawn, options)) return;
   // Measured as laid out: what still moves is where it `was`, and sets off from there.
+  // Another list on the page goes on by itself.
   const speeds = new Map<HTMLElement, number>();
+  const measured = new Set([...drawn.values()].map(({ element }) => element));
   for (const element of [...running.keys()]) {
+    if (!measured.has(element) && !root.contains(element)) continue;
     speeds.set(element, velocityOf(element));
     stop(element);
   }

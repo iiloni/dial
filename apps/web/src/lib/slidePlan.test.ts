@@ -144,4 +144,13 @@ describe('planSlide', () => {
     ]);
     expect(plan(was, is, ['b', 'today'])?.leaving).toEqual([]);
   });
+
+  it('fades a row out of one day and into another', () => {
+    const is = page([
+      ['today', 'a', 'b'],
+      ['yesterday', 'c', 'd'],
+    ]);
+    expect(plan(was, is, ['c'])).toMatchObject({ arriving: ['c'], leaving: ['c'] });
+    expect(plan(was, is, ['c'])?.shifts).not.toContainEqual(['c', expect.anything()]);
+  });
 });

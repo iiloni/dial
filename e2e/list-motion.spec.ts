@@ -88,7 +88,9 @@ test('the rows below slide up behind a deleted brew, and down again for Undo', a
 test('what another device deletes is gone at once', async ({ page }) => {
   const { brews } = await openHistory(page, 4);
   const seen = await tops(rows(page).filter({ hasText: '3 g → 36 g' }), async () => {
-    await sql(`update brew_logs set deleted_at = now(), deducted_grams = 0 where id = '${brews[1]}'`);
+    await sql(
+      `update brew_logs set deleted_at = now(), deducted_grams = 0 where id = '${brews[1]}'`,
+    );
     await expect(rows(page)).toHaveCount(3, { timeout: APP_LOAD_TIMEOUT });
   });
   expect(seen[0]).toBeGreaterThan((seen.at(-1) ?? 0) + 50);

@@ -92,7 +92,10 @@ export function planSlide(
   const isSeen = ({ top, bottom }: Place, by = 0) => bottom + by > 0 && top + by < height;
   const plan: SlidePlan = { shifts: new Map(), cards: new Map(), arriving: [], leaving: [] };
 
-  const isNew = (key: string) => !was.has(key) && isOfChange(key, is);
+  // Its card would hide it on the way from another one, so it goes there and comes here.
+  const isRegrouped = (key: string) =>
+    was.has(key) && is.has(key) && was.get(key)?.parent !== is.get(key)?.parent;
+  const isNew = (key: string) => isRegrouped(key) || (!was.has(key) && isOfChange(key, is));
   const distance = distances(was, is, isNew);
   for (const place of is.values()) {
     const { key, parent } = place;
@@ -111,8 +114,8 @@ export function planSlide(
     // A group that is gone has it in its own copy, and one that moves would leave it behind.
     const goesWithGroup =
       parent !== null && (!is.has(parent) || Math.abs(distance(parent)) >= LEAST_PX);
-    if (!is.has(key) && !goesWithGroup && isOfChange(key, was) && isSeen(place))
-      plan.leaving.push(key);
+    const isGone = isRegrouped(key) || (!is.has(key) && isOfChange(key, was));
+    if (isGone && !goesWithGroup && isSeen(place)) plan.leaving.push(key);
   }
   return plan;
 }
