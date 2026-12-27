@@ -1,3 +1,4 @@
+import type { BrewLog } from '@dial/shared';
 import { localDate } from '@dial/shared/engine/days';
 import { Coffee, CupSoda, RotateCcw, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -89,6 +90,9 @@ function moveFocusFrom(button: HTMLElement) {
   target?.focus({ preventScroll: true });
 }
 
+/** Beside a button a long recipe has little room, so it also breaks after an arrow or a plus. */
+const recipeLines = (brew: BrewLog) => unbroken(recipeText(brew)).replace(/([→+])\u00a0/g, '$1 ');
+
 /** A brew's are from its snapshots, so they stay whatever became of its bag and gear. */
 function wordsOf(item: Trashed) {
   if (item.kind === 'drink') {
@@ -102,7 +106,7 @@ function wordsOf(item: Trashed) {
     name: brew.snapshotCoffeeName,
     roaster: brew.snapshotRoaster,
     at: brew.brewedAt,
-    facts: `${brew.snapshotBrewerName} · ${unbroken(recipeText(brew))}`,
+    facts: `${brew.snapshotBrewerName} · ${recipeLines(brew)}`,
   };
 }
 

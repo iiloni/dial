@@ -161,7 +161,7 @@ export const PAGES: Audited[] = [
   { name: 'Settings, Bar', path: '/settings/bar', shows: 'Temperature' },
   { name: 'Settings, Caffeine', path: '/settings/caffeine', shows: 'Bedtime cutoff' },
   { name: 'Settings, Appearance', path: '/settings/appearance', shows: 'Only on this device.' },
-  { name: 'Settings, Trash', path: '/settings/trash', shows: 'Deleted today' },
+  { name: 'Settings, Trash', path: '/settings/trash', shows: 'goes for good only when' },
   {
     name: 'Settings, Trash, empty',
     path: '/settings/trash',
