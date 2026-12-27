@@ -51,6 +51,8 @@ export function AppearanceSettings() {
           options={CLOCKS}
           value={clock}
           onChange={setClock}
+          // "Automatic" is one word: its text grows only as far as a third of a phone has room.
+          className="*:data-segment:text-[calc(min(0.875rem*var(--text-zoom),1.25rem)/var(--text-zoom))]"
         />
       </SettingsSection>
       {hasMouse && (
