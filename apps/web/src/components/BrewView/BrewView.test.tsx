@@ -7,6 +7,7 @@ import { deleteBrew, updateBrew } from '@/lib/brews';
 import { updateCaffeineEntry } from '@/lib/caffeine';
 import { openedDetail } from '@/lib/detailView';
 import { addBurrZeroEvent } from '@/lib/grinders';
+import { haptics } from '@/lib/haptics';
 import { bags } from '@/lib/synced/bags';
 import { brewLogs } from '@/lib/synced/brewLogs';
 import { caffeineEntries } from '@/lib/synced/caffeineEntries';
@@ -107,7 +108,11 @@ it('deletes at once, and Undo brings back the weight and the caffeine', async ()
   const id = pull(bagId, machine);
   await show(id);
   expect(bags.get(bagId)?.remainingWeightGrams).toBe(232);
+  const warning = vi.spyOn(haptics, 'warning');
+  const success = vi.spyOn(haptics, 'success');
   act(() => screen.getByRole('button', { name: 'Delete brew' }).click());
+  expect(warning).toHaveBeenCalledOnce();
+  expect(success).not.toHaveBeenCalled();
   expect(bags.get(bagId)?.remainingWeightGrams).toBe(250);
   expect(caffeineEntries.get(id)?.deletedAt).not.toBeNull();
   const [said, options] = vi.mocked(toast).mock.lastCall ?? [];
@@ -149,6 +154,6 @@ it('opens the logger to brew it again or to edit it', async () => {
   const { machine } = gear();
   const id = pull(bagOf('Kenya'), machine);
   const { address } = await show(id);
-  await act(async () => screen.getByRole('button', { name: 'Edit' }).click());
+  await act(async () => screen.getByRole('button', { name: 'Edit brew' }).click());
   expect(address()).toEqual({ path: '/brew', search: { edit: id } });
 });

@@ -9,13 +9,12 @@ import {
   Scale,
   Snowflake,
   Thermometer,
-  Trash2,
 } from 'lucide-react';
 import { bagStatusText, FreshnessBadge } from '@/components/BagRow/BagRow';
 import type { DetailViewProps } from '@/components/DetailHost/detailViews';
 import { MissingDetail } from '@/components/DetailHost/detailViews';
 import { DetailRows, NotesCard } from '@/components/DetailRows/DetailRows';
-import { DetailView } from '@/components/DetailView/DetailView';
+import { DeleteButton, DetailView } from '@/components/DetailView/DetailView';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { LatestBrews } from '@/components/LatestBrews/LatestBrews';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
@@ -46,7 +45,7 @@ type Shown = { facts: BagFacts; zone: string; today: string };
 export default function BagView({ id }: DetailViewProps) {
   const { bags, zone, isRowAwaited } = useCellar();
   const today = useToday();
-  const { brews } = useBrewsWith('bagId', id);
+  const { brews, isAwaited: brewsAwaited } = useBrewsWith('bagId', id);
   const facts = useOpenRow(
     id,
     bags.find(({ bag }) => bag.id === id),
@@ -72,9 +71,17 @@ export default function BagView({ id }: DetailViewProps) {
         </button>
       }
       actions={
-        <IconButton label="Edit bag" onClick={() => openCellarSheet({ kind: 'editBag', id })}>
-          <Pencil />
-        </IconButton>
+        <>
+          {!brewsAwaited && brews.length === 0 && (
+            <DeleteButton
+              label="Delete bag"
+              onDelete={() => openCellarSheet({ kind: 'deleteBag', id })}
+            />
+          )}
+          <IconButton label="Edit bag" onClick={() => openCellarSheet({ kind: 'editBag', id })}>
+            <Pencil />
+          </IconButton>
+        </>
       }
     >
       <section aria-label="What is left" className="flex flex-col gap-3">
@@ -103,29 +110,18 @@ export default function BagView({ id }: DetailViewProps) {
         ]}
       />
       <NotesCard>{bag.notes}</NotesCard>
-      <Delete bag={bag} hasBrews={brews.length > 0} />
+      {brews.length > 0 && <WhyItStays bag={bag} />}
     </DetailView>
   );
 }
 
-/** Deletes a bag that nothing was brewed from, or says why it stays. */
-function Delete({ bag: { id, status }, hasBrews }: { bag: Bag; hasBrews: boolean }) {
-  if (hasBrews)
-    return (
-      <p className="text-balance px-4 text-center text-muted-foreground text-sm">
-        This bag has brews, so it can't be deleted.
-        {status !== 'finished' && ' Finish it to put it away.'}
-      </p>
-    );
+/** Why a bag that something was brewed from has no Delete. */
+function WhyItStays({ bag: { status } }: { bag: Bag }) {
   return (
-    <Button
-      variant="ghost"
-      className="self-center text-muted-foreground"
-      onClick={() => openCellarSheet({ kind: 'deleteBag', id })}
-    >
-      <Trash2 aria-hidden />
-      Delete bag
-    </Button>
+    <p className="text-balance px-4 text-center text-muted-foreground text-sm">
+      This bag has brews, so it can't be deleted.
+      {status !== 'finished' && ' Finish it to put it away.'}
+    </p>
   );
 }
 

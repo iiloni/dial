@@ -1,15 +1,17 @@
 import { defaultBrewer } from '@dial/shared';
-import { Pencil } from 'lucide-react';
 import type { DetailViewProps } from '@/components/DetailHost/detailViews';
 import { MissingDetail } from '@/components/DetailHost/detailViews';
 import { DetailRows } from '@/components/DetailRows/DetailRows';
 import { DetailView } from '@/components/DetailView/DetailView';
-import { ArchivedCard, DefaultMark, PutAway } from '@/components/GearActions/GearActions';
-import { IconButton } from '@/components/IconButton/IconButton';
+import {
+  ArchiveButton,
+  ArchivedCard,
+  DefaultMark,
+  GearTools,
+} from '@/components/GearActions/GearActions';
 import { LatestBrews } from '@/components/LatestBrews/LatestBrews';
 import { useBrewers } from '@/lib/brewers';
 import { useBrewsWith } from '@/lib/brews';
-import { openCellarSheet } from '@/lib/cellarSheets';
 import { gramsText } from '@/lib/cellarText';
 import { makeDefaultBrewer } from '@/lib/gearActions';
 import { ARCHETYPE_NAMES, extractionText, ratioText } from '@/lib/gearText';
@@ -35,11 +37,7 @@ export default function BrewerView({ id }: DetailViewProps) {
     <DetailView
       title={brewer.name}
       subtitle={kind}
-      actions={
-        <IconButton label="Edit brewer" onClick={() => openCellarSheet({ kind: 'editBrewer', id })}>
-          <Pencil />
-        </IconButton>
-      }
+      actions={<GearTools kind="brewer" id={id} canDelete={!brewsAwaited && brews.length === 0} />}
     >
       {archived ? (
         <ArchivedCard kind="brewer" id={id} />
@@ -67,12 +65,7 @@ export default function BrewerView({ id }: DetailViewProps) {
       />
       <DetailRows title="Caffeine" rows={[['It gets out of the beans', extractionText(brewer)]]} />
       <LatestBrews brews={brews} filters={{ brewers: [id] }} />
-      <PutAway
-        kind="brewer"
-        id={id}
-        archived={archived}
-        canDelete={!brewsAwaited && brews.length === 0}
-      />
+      {!archived && <ArchiveButton kind="brewer" id={id} />}
     </DetailView>
   );
 }

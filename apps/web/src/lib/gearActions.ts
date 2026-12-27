@@ -146,7 +146,7 @@ export function removeLogEntry(id: string) {
   const { grinderId, eventType, occurredAt, zeroOffsetDelta, burrLabel, note } = entry;
   const values = { grinderId, eventType, occurredAt, zeroOffsetDelta, burrLabel, note };
   deleteBurrZeroEvent(id);
-  haptics.success();
+  haptics.warning();
   offerUndo(grinderId, `Took “${logged(values)}” out of the log`, () => {
     // Back as a new entry: the server has forgotten the old one.
     if (grinders.has(grinderId)) addBurrZeroEvent(values);

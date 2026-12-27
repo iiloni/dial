@@ -1,10 +1,11 @@
 import type { BrewLog, CaffeineEntry } from '@dial/shared';
 import { localDate } from '@dial/shared/engine/days';
-import { Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { Pencil, RotateCcw } from 'lucide-react';
 import type { DetailViewProps } from '@/components/DetailHost/detailViews';
 import { MissingDetail } from '@/components/DetailHost/detailViews';
 import { DetailRows, NotesCard } from '@/components/DetailRows/DetailRows';
-import { DetailView } from '@/components/DetailView/DetailView';
+import { DeleteButton, DetailView } from '@/components/DetailView/DetailView';
+import { IconButton } from '@/components/IconButton/IconButton';
 import { Rating } from '@/components/Rating/Rating';
 import { TASTE_LABELS, TasteMark } from '@/components/TasteMark/TasteMark';
 import { Button } from '@/components/ui/button';
@@ -46,6 +47,11 @@ export default function BrewView({ id }: DetailViewProps) {
   const brew = useOpenRow(id, row && row.deletedAt === null ? row : undefined);
   const zone = useBarZone();
   const today = useToday();
+  const openBrew = useOpenBrew();
+  const open = (search: { from: string } | { edit: string }) => {
+    haptics.toggle();
+    openBrew(search);
+  };
   if (!brew) return isAwaited ? null : <MissingDetail kind="brew" />;
   const { snapshotRoaster, brewedAt, tasteBucket, rating } = brew;
   const when = `${dayText(localDate(brewedAt, zone), today)}, ${timeText(brewedAt, zone)}`;
@@ -53,6 +59,14 @@ export default function BrewView({ id }: DetailViewProps) {
     <DetailView
       title={brew.snapshotCoffeeName}
       subtitle={[snapshotRoaster, when].filter(Boolean).join(' · ')}
+      actions={
+        <>
+          <DeleteButton label="Delete brew" onDelete={() => removeBrew(id)} />
+          <IconButton label="Edit brew" onClick={() => open({ edit: id })}>
+            <Pencil />
+          </IconButton>
+        </>
+      }
     >
       <section aria-label="The brew" className="flex flex-col gap-2">
         <p className="text-balance font-semibold text-2xl tabular-nums leading-tight">
@@ -79,43 +93,14 @@ export default function BrewView({ id }: DetailViewProps) {
           {rating !== null && <Rating rating={rating} />}
         </p>
       </section>
-      <Actions brew={brew} />
+      <Button className="rounded-xl" onClick={() => open({ from: id })}>
+        <RotateCcw aria-hidden />
+        {`${brewVerb(brew.archetype)} again`}
+      </Button>
       <BrewSession key={id} brew={brew} zone={zone} today={today} />
       <Details brew={brew} />
       <NotesCard>{brew.notes}</NotesCard>
-      <Button
-        variant="ghost"
-        className="self-center text-muted-foreground"
-        onClick={() => removeBrew(id)}
-      >
-        <Trash2 aria-hidden />
-        Delete brew
-      </Button>
     </DetailView>
-  );
-}
-
-function Actions({ brew: { id, archetype } }: { brew: BrewLog }) {
-  const openBrew = useOpenBrew();
-  const open = (search: { from: string } | { edit: string }) => {
-    haptics.toggle();
-    openBrew(search);
-  };
-  return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(5.7rlh,100%),1fr))] gap-2">
-      <Button className="min-w-0 rounded-xl px-3" onClick={() => open({ from: id })}>
-        <RotateCcw aria-hidden />
-        {`${brewVerb(archetype)} again`}
-      </Button>
-      <Button
-        variant="secondary"
-        className="min-w-0 rounded-xl px-3"
-        onClick={() => open({ edit: id })}
-      >
-        <Pencil aria-hidden />
-        Edit
-      </Button>
-    </div>
   );
 }
 

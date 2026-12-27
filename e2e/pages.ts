@@ -91,6 +91,12 @@ export const PAGES: Audited[] = [
   { name: 'Keyboard shortcuts', ...BAR, open: [key('?'), 'Close what is open'] },
   { name: 'Beans', ...BEANS },
   { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}`, shows: 'Finish bag' },
+  {
+    name: 'A question',
+    path: ({ ids }) => `/cellar?bag=${ids[2]}`,
+    shows: 'Finish bag',
+    open: [press('Delete bag'), 'To put it away and keep it'],
+  },
   { name: 'New bag', ...BEANS, open: [press('New bag'), 'Which coffee?'] },
   {
     name: 'Freeze',
@@ -105,7 +111,7 @@ export const PAGES: Audited[] = [
   { name: 'What do you brew with?', ...GEAR, open: [press('New brewer'), 'Kalita Wave'] },
   { name: 'Caffeine', path: '/insights', shows: 'Active caffeine' },
   { name: 'History', ...HISTORY },
-  { name: 'A brew', ...HISTORY, open: [press(/Kenya.*Harbor/), 'Delete brew'] },
+  { name: 'A brew', ...HISTORY, open: [press(/Kenya.*Harbor/), 'Made with'] },
   { name: 'History filters', ...HISTORY, open: [press('Filter'), 'Not tasted'] },
   { name: 'Drift', path: '/insights?view=drift', shows: 'Niche' },
   {
@@ -205,7 +211,7 @@ async function fillBar(page: Page, as: Audited['as']) {
 }
 
 /** What opens over a page, or beside it: a sheet, the pane with an open bag, or the first question. */
-const OPENED = '[role="dialog"], [data-detail-pane], [data-mode-question]';
+const OPENED = '[role="dialog"], [role="alertdialog"], [data-detail-pane], [data-mode-question]';
 const ANYWHERE = `main, ${OPENED}`;
 
 /** Where this is said in sight of the user, and not by the shell around the page. */
