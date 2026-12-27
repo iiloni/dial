@@ -10,7 +10,7 @@ import {
 } from './brewWrites';
 import { roundTo } from './engine/rounding';
 import type { Archetype, BagStatus, CaffeineClass } from './lists';
-import { seededRandom } from './testRandom';
+import { seededRandom, seedParts } from './testRandom';
 import { bagAfter, freezeFromCounter, frozenWeight, movePortion, splitPortion } from './weights';
 
 const ids = (digit: number) =>
@@ -472,72 +472,82 @@ describe('editing a brew', () => {
   });
 });
 
-// It checks every bag and brew after each of up to 5,000 writes. `expect` took most of its time, so
-// the checks compare plainly. The limit is for a slow, busy machine.
-it('keeps every gram through any writes, each sent once or twice', { timeout: 30_000 }, () => {
-  const random = seededRandom(15);
-  const { int, pick, chance } = random;
-  for (let round = 0; round < 200; round++) {
-    const { log, edit, freeze, thaw, beans, bags, portions, brews, entries, total } = bar();
-    freeze(JAR, BAG, int(1, 2000) / 10);
-    freeze(TIN, OTHER, int(1, 2500) / 10);
-    for (let step = 0; step < 25; step++) {
-      const at = `round ${round}, step ${step}`;
-      const same = (what: string, id: string, found: unknown, wanted: unknown) => {
-        if (!Object.is(found, wanted))
-          expect.fail(`${at}: ${what} of ${id} is ${found}, not ${wanted}`);
-      };
-      const within = (what: string, id: string, found: number, min: number, max: number) => {
-        if (!(found >= min && found <= max))
-          expect.fail(`${at}: ${what} of ${id} is ${found}, not from ${min} to ${max}`);
-      };
-      const place = pick([
-        {},
-        { groundFrozen: false, freezeIntervalId: null },
-        frozenFrom(null),
-        { bagId: BAG, ...frozenFrom(JAR) },
-        { bagId: OTHER, ...frozenFrom(TIN) },
-        { bagId: pick([BAG, OTHER, UNOPENED]) },
-      ]);
-      const dose = { doseGrams: int(1, 900) / 10 };
-      if (chance(0.1)) thaw(pick([JAR, TIN]));
-      const id = pick(ids(6));
-      if (!brews.has(id)) {
-        log(id, { ...dose, bagId: BAG, ...place, servings: int(0, 4) / 4 });
-      } else {
-        const sent: UpdateBrew = {
-          ...(chance(0.5) && dose),
-          ...place,
-          ...(chance(0.4) && { deleted: chance(0.5) }),
-          ...(chance(0.3) && { rating: int(1, 5) }),
+// Together they check every bag and brew after each of up to 5,000 writes. `expect` took most of the
+// time, so the checks compare plainly.
+it.each(seedParts(15, 10))(
+  'keeps every gram through any writes, each sent once or twice (seed %d)',
+  (seed) => {
+    const random = seededRandom(seed);
+    const { int, pick, chance } = random;
+    for (let round = 0; round < 20; round++) {
+      const { log, edit, freeze, thaw, beans, bags, portions, brews, entries, total } = bar();
+      freeze(JAR, BAG, int(1, 2000) / 10);
+      freeze(TIN, OTHER, int(1, 2500) / 10);
+      for (let step = 0; step < 25; step++) {
+        const at = `round ${round}, step ${step}`;
+        const same = (what: string, id: string, found: unknown, wanted: unknown) => {
+          if (!Object.is(found, wanted))
+            expect.fail(`${at}: ${what} of ${id} is ${found}, not ${wanted}`);
         };
-        // A portion of the bag it is in by then, as both sides check.
-        const { bagId } = { ...brews.get(id)!, ...sent };
-        if (sent.freezeIntervalId && portions.get(sent.freezeIntervalId)!.bagId !== bagId) continue;
-        if (Object.keys(sent).length === 0) continue;
-        const { servings } = entries.get(id)!;
-        edit(id, sent);
-        const after = structuredClone({ bags, portions, brews, entries });
-        edit(id, sent);
-        expect({ bags, portions, brews, entries }, `${at}: ${id} sent twice`).toEqual(after);
-        same('servings', id, entries.get(id)!.servings, servings);
-      }
-      for (const each of [BAG, OTHER, UNOPENED]) {
-        same('total', each, total(each), 250);
-        const [counter, frozen, status] = beans(each) as [number, number, BagStatus];
-        within('counter', each, counter, 0, Number.POSITIVE_INFINITY);
-        within('freezer', each, frozen, 0, Number.POSITIVE_INFINITY);
-        const held = [...portions.values()].filter((p) => p.bagId === each);
-        same('status', each, status, bagAfter(bags.get(each)!, held).status);
-      }
-      for (const [each, brew] of brews) {
-        const entry = entries.get(each)!;
-        same('entry caffeineMg', each, entry.caffeineMg, brew.snapshotEstimatedCaffeineMg);
-        same('entry consumedAt', each, entry.consumedAt, brew.brewedAt);
-        same('entry deletedAt', each, entry.deletedAt, brew.deletedAt);
-        if (brew.deletedAt) same('deductedGrams', each, brew.deductedGrams, 0);
-        within('deductedGrams', each, brew.deductedGrams, Number.NEGATIVE_INFINITY, brew.doseGrams);
+        const within = (what: string, id: string, found: number, min: number, max: number) => {
+          if (!(found >= min && found <= max))
+            expect.fail(`${at}: ${what} of ${id} is ${found}, not from ${min} to ${max}`);
+        };
+        const place = pick([
+          {},
+          { groundFrozen: false, freezeIntervalId: null },
+          frozenFrom(null),
+          { bagId: BAG, ...frozenFrom(JAR) },
+          { bagId: OTHER, ...frozenFrom(TIN) },
+          { bagId: pick([BAG, OTHER, UNOPENED]) },
+        ]);
+        const dose = { doseGrams: int(1, 900) / 10 };
+        if (chance(0.1)) thaw(pick([JAR, TIN]));
+        const id = pick(ids(6));
+        if (!brews.has(id)) {
+          log(id, { ...dose, bagId: BAG, ...place, servings: int(0, 4) / 4 });
+        } else {
+          const sent: UpdateBrew = {
+            ...(chance(0.5) && dose),
+            ...place,
+            ...(chance(0.4) && { deleted: chance(0.5) }),
+            ...(chance(0.3) && { rating: int(1, 5) }),
+          };
+          // A portion of the bag it is in by then, as both sides check.
+          const { bagId } = { ...brews.get(id)!, ...sent };
+          if (sent.freezeIntervalId && portions.get(sent.freezeIntervalId)!.bagId !== bagId)
+            continue;
+          if (Object.keys(sent).length === 0) continue;
+          const { servings } = entries.get(id)!;
+          edit(id, sent);
+          const after = structuredClone({ bags, portions, brews, entries });
+          edit(id, sent);
+          expect({ bags, portions, brews, entries }, `${at}: ${id} sent twice`).toEqual(after);
+          same('servings', id, entries.get(id)!.servings, servings);
+        }
+        for (const each of [BAG, OTHER, UNOPENED]) {
+          same('total', each, total(each), 250);
+          const [counter, frozen, status] = beans(each) as [number, number, BagStatus];
+          within('counter', each, counter, 0, Number.POSITIVE_INFINITY);
+          within('freezer', each, frozen, 0, Number.POSITIVE_INFINITY);
+          const held = [...portions.values()].filter((p) => p.bagId === each);
+          same('status', each, status, bagAfter(bags.get(each)!, held).status);
+        }
+        for (const [each, brew] of brews) {
+          const entry = entries.get(each)!;
+          same('entry caffeineMg', each, entry.caffeineMg, brew.snapshotEstimatedCaffeineMg);
+          same('entry consumedAt', each, entry.consumedAt, brew.brewedAt);
+          same('entry deletedAt', each, entry.deletedAt, brew.deletedAt);
+          if (brew.deletedAt) same('deductedGrams', each, brew.deductedGrams, 0);
+          within(
+            'deductedGrams',
+            each,
+            brew.deductedGrams,
+            Number.NEGATIVE_INFINITY,
+            brew.doseGrams,
+          );
+        }
       }
     }
-  }
-});
+  },
+);
