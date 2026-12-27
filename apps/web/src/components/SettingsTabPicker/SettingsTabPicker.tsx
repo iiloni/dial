@@ -79,6 +79,7 @@ export function SettingsTabPicker({
           key="settings-tabs"
           aria-label="Settings pages"
           data-settings-tabs=""
+          data-blocks-pull=""
           className="glass absolute inset-x-0 bottom-[calc(100%+0.5rem)] z-10 flex max-h-[calc(100dvh-var(--safe-top)-var(--dock-space))] origin-bottom touch-pan-y select-none flex-col gap-1 overflow-y-auto overscroll-contain rounded-[var(--dock-radius)] p-1 [-webkit-touch-callout:none]"
           initial={{ opacity: 0, y: 16, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}

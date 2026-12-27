@@ -1,6 +1,7 @@
 import { motion, useTransform } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { dockScrollProgress } from '@/lib/dockScroll';
+import { useSettingsSwipeY } from '@/lib/settingsSwipe';
 
 /**
  * Fades the page into the phone's dock only while there is more content below the viewport.
@@ -8,9 +9,11 @@ import { dockScrollProgress } from '@/lib/dockScroll';
  */
 export function PageBottomBlur() {
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
+  // It rides a pull that closes Settings, with the dock (`Page`'s `onPull`).
+  const pullY = useSettingsSwipeY();
   const y = useTransform(
-    dockScrollProgress,
-    (progress) => `calc(${progress} * (var(--dock-height) + var(--safe-bottom) + 3rem))`,
+    () =>
+      `calc(${pullY.get()}px + ${dockScrollProgress.get()} * (var(--dock-height) + var(--safe-bottom) + 3rem))`,
   );
 
   useEffect(() => {

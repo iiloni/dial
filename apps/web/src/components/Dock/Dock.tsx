@@ -54,6 +54,7 @@ import { useOpenTab } from '@/lib/openTab';
 import { usePageBack } from '@/lib/pageBack';
 import { remInPixels } from '@/lib/rem';
 import { isSettingsPath, type SettingsPath, settingsPageFor, useAdminAccess } from '@/lib/settings';
+import { useSettingsSwipeY } from '@/lib/settingsSwipe';
 import { useStartBrew } from '@/lib/startBrew';
 import { cn } from '@/lib/utils';
 
@@ -157,11 +158,15 @@ export function Dock() {
     // Moving between pages of Settings replaces history, so Back leaves it in one step.
     void navigate({ to: path, replace: true });
   }
-  const dockY = useTransform(dockScrollProgress, (progress) =>
-    progress === 0
-      ? '0px'
-      : `calc(${progress} * (var(--dock-height) + var(--dock-bottom) + 1.5rem))`,
-  );
+  // A pull that closes Settings moves the whole of it, the dock too (`Page`'s `onPull`).
+  const pullY = useSettingsSwipeY();
+  const dockY = useTransform(() => {
+    const y = `${pullY.get()}px`;
+    const progress = dockScrollProgress.get();
+    return progress === 0
+      ? y
+      : `calc(${y} + ${progress} * (var(--dock-height) + var(--dock-bottom) + 1.5rem))`;
+  });
 
   return (
     <motion.div

@@ -25,6 +25,10 @@ opens another page beside it; Back then closes it and returns to the page it was
 details, where Bounce covers the screen for a tracker's long one. 644 px is both panes at their narrowest: 280 for the page, 340 for the view and 24
 between them. The siblings split from 672, which leaves out an iPhone Duo unfolded and held upright, at 669.
 
+**On a phone a pull down closes an open view and Settings**, from anywhere in it while it is scrolled to the top, as in the siblings (2026-12-27). It
+closes them as Close and Back do. What began as a scroll or a sideways swipe never turns into a pull. The siblings also close on a pull up at the bottom, which Dial
+leaves out: its views are sheets that come from there. Forms and other small sheets are pulled at their grip alone, where nothing typed is under the finger.
+
 **The size of the page decides the layout, in one place** (`lib/layout.ts`). It never asks for the device, its posture, a hinge or `screen`, which
 browsers report differently or not at all, and which would say nothing about half a screen. Three things follow from it: whether the page splits,
 whether the dock stands at the side, and whether the page is *short*. **Height decides that one**: with less than 640 px between the system's bars, the title
