@@ -72,6 +72,9 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | Nothing to show yet | `EmptyState`, in the spec's words, with the button that fills it |
 | One subject of a page or a view | `SectionCard`; `flush` for rows or a chart |
 | A row in a list | `ListRow`; in Settings, `SettingsRow` in a `SettingsSection`, `roomy` when its control needs a line of its own on a phone |
+| A row or a card that is pressed as a whole | `ListRow`, or `PressButton` for one of another shape: it shrinks under a finger |
+| A list that the user adds to and deletes from | `SlidingList` around it, with `data-slide` on each row's wrapper and each group. Only their own changes move it |
+| A part that folds | `Collapse`, with its line or space inside it. Its content is not mounted while closed |
 | A form in a sheet | `Field` around each input, `useDraft` for what is typed, `FormError`, and `FormActions` in `footer` (`FormParts`) |
 | A number | `Stepper`, `large` in the brew logger, `signed` for a difference; `OptionalStepper` where it can be left empty |
 | A sheet whose form starts afresh each time | `EachOpening` around it, and `useOnce` (`lib/useOnce.ts`) for what finishes it |
