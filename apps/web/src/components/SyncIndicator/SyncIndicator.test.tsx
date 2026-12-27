@@ -7,11 +7,15 @@ import { SyncIndicator } from './SyncIndicator';
 const mocks = vi.hoisted(() => ({
   prepare: vi.fn<() => Promise<void>>(),
   endExpiredSession: vi.fn(),
+  discard: vi.fn<(id: string) => Promise<void>>(),
+  toastError: vi.fn(),
 }));
 vi.mock('@/lib/leavePage', async (original) => ({
   ...(await original<typeof import('@/lib/leavePage')>()),
   prepareToLeavePage: mocks.prepare,
 }));
+vi.mock('@/lib/collections', () => ({ discardBlockedWrite: mocks.discard }));
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 vi.mock('@/lib/auth', () => ({ endExpiredSession: mocks.endExpiredSession }));
 
 const synced = {
@@ -20,7 +24,9 @@ const synced = {
   signedOut: false,
   incompatibility: null,
   sharedTab: false,
+  blocked: null,
 };
+const brew = { id: 'one', title: 'the brew of House Espresso', kind: 'made' } as const;
 afterEach(() => {
   act(() => updateSyncStatus(synced));
   vi.clearAllMocks();
@@ -44,6 +50,17 @@ it.each([
     'a newer version of Dial',
   ],
   [{ incompatibility: 'server-too-old' }, 'Update the server to sync', 'needs a newer server'],
+  [{ blocked: brew, pending: 1 }, 'Blocked · 1 unsaved', 'refuses the brew of House Espresso.'],
+  [{ blocked: brew, pending: 2 }, 'Blocked · 2 unsaved', '1 change waits behind it.'],
+  [{ blocked: brew, pending: 3 }, 'Blocked · 3 unsaved', '2 changes wait behind it.'],
+  // None of these sends anything, so nothing says that the change is still blocked.
+  [{ blocked: brew, pending: 1, offline: true }, 'Offline · 1 unsaved', '1 change is kept'],
+  [{ blocked: brew, pending: 1, signedOut: true }, 'Signed out · 1 unsaved', 'Sign in again'],
+  [
+    { blocked: brew, pending: 1, incompatibility: 'client-too-old' },
+    'Update the app to sync · 1 unsaved',
+    'a newer version of Dial',
+  ],
 ] as const)('says %j, and more when pressed', (changes, words, more) => {
   updateSyncStatus(changes);
   render(<SyncIndicator />);
@@ -115,4 +132,60 @@ it('has no way to sign in while the session stands', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Update the app to sync' }));
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeInTheDocument();
+});
+
+/** Opens the question about the blocked change. */
+function askToDiscard() {
+  fireEvent.click(screen.getByRole('button', { name: /^Blocked/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard change…' }));
+  return screen.getByRole('alertdialog');
+}
+
+it.each([
+  ['made', 'It was never saved on your server'],
+  ['changed', 'This change is undone.'],
+  ['deleted', 'What you deleted comes back.'],
+] as const)('asks before it discards a change, and says what goes: %s', async (kind, text) => {
+  mocks.discard.mockResolvedValue();
+  updateSyncStatus({ blocked: { ...brew, kind }, pending: 2 });
+  render(<SyncIndicator />);
+  const question = askToDiscard();
+  expect(question).toHaveAccessibleName('Discard the brew of House Espresso?');
+  expect(question).toHaveTextContent(text);
+  expect(question).toHaveTextContent("This can't be undone.");
+  fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(mocks.discard).not.toHaveBeenCalled();
+  askToDiscard();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(mocks.discard).toHaveBeenCalledExactlyOnceWith('one'));
+  expect(mocks.toastError).not.toHaveBeenCalled();
+});
+
+it('says so when a change could not be discarded', async () => {
+  vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
+  mocks.discard.mockRejectedValueOnce(new Error('Nothing can be sent now.'));
+  updateSyncStatus({ blocked: brew, pending: 1 });
+  render(<SyncIndicator />);
+  askToDiscard();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  await waitFor(() =>
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
+      'The change could not be discarded',
+      expect.anything(),
+    ),
+  );
+});
+
+it('takes the question back once the change gets through, also when the next one is blocked', () => {
+  updateSyncStatus({ blocked: brew, pending: 2 });
+  render(<SyncIndicator />);
+  askToDiscard();
+  // Tried again, and blocked again.
+  act(() => updateSyncStatus({ blocked: { ...brew } }));
+  expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  act(() => updateSyncStatus({ blocked: { ...brew, id: 'two' }, pending: 1 }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  act(() => updateSyncStatus({ blocked: brew }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 });

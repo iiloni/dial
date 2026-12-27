@@ -1,4 +1,4 @@
-import type { TxidResponse } from '@dial/shared';
+import { moveWeight, type TxidResponse } from '@dial/shared';
 import {
   BroadcastChannelLeader,
   NonRetriableError,
@@ -12,7 +12,15 @@ import { z } from 'zod';
 import { ApiError, UnexpectedAnswer } from './api';
 import { isSigningOut } from './auth';
 import {
+  BlockedError,
+  describeChange,
+  forgetGone,
+  type IsGone,
+  isLostWithout,
+} from './blockedWrites';
+import {
   CompatibilityError,
+  isServerThere,
   isWriteUnderWay,
   noteWriteRefused,
   onServerBack,
@@ -187,6 +195,7 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
   const accepted = new Set<PendingMutation>();
   if (!executor.isOfflineEnabled) sentDirectly.add(transaction.id);
   try {
+    if (discarded.has(transaction.id)) throw new NonRetriableError('Discarded');
     // In the order they were made, also when a retry follows one that got halfway.
     for (const request of requestsOf(transaction)) {
       const [own] = request.mutations;
@@ -229,16 +238,22 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
     }
   } catch (error) {
     noteWriteRefused(isProxyRefusal(error));
-    const classified = classifyWriteError(error);
-    const refused = classified instanceof NonRetriableError;
     const left = transaction.mutations.filter((mutation) => !accepted.has(mutation));
     await splitTaken(transaction, taken);
+    const classified = classifyWriteError(
+      isProxyRefusal(error) && !error.isServers && (await isServerThere())
+        ? new BlockedError()
+        : error,
+    );
+    const refused = classified instanceof NonRetriableError;
+    noteBlocked(transaction, classified instanceof BlockedError ? left : []);
     // Before it leaves the outbox: a page that closes in between finds both, and sends it again.
     if (refused || sentDirectly.has(transaction.id)) await undo(left);
     if (refused) settlePendingWrite(transaction.id);
     throw classified;
   }
   noteWriteRefused(false);
+  noteBlocked(transaction, []);
   updateSyncStatus({ offline: false, signedOut: false });
   unstoredWrites.delete(transaction.id);
   // Out of the outbox now rather than once it streams back: a page that closed in between would
@@ -317,6 +332,10 @@ function classifyWriteError(error: unknown): Error {
   // Already reported.
   if (error instanceof NonRetriableError) return error;
   if (error instanceof z.ZodError) return reject('Invalid change');
+  if (error instanceof BlockedError) {
+    updateSyncStatus({ offline: false });
+    return error;
+  }
   if (error instanceof ApiError) {
     // `compatibleFetch` has said so, unless the token was replaced: the retry sends the new one.
     if (error.status === 401) return new Error('Waiting for sign-in');
@@ -343,12 +362,103 @@ const mayHaveArrived = (error: unknown) =>
   !(error instanceof ApiError && error.status < 500 && error.status !== 408);
 
 /** Whether something in front of the server kept a write, rather than being unable to pass it on. */
-const isProxyRefusal = (error: unknown) =>
+const isProxyRefusal = (error: unknown): error is UnexpectedAnswer | ApiError =>
   error instanceof UnexpectedAnswer ||
   (error instanceof ApiError &&
     !error.refused &&
     error.status < 500 &&
     ![401, 408, 429].includes(error.status));
+
+/** Writes the user gave up on, which are dropped in place of their next try. */
+const discarded = new Set<string>();
+
+/**
+ * Notes that the first write in the outbox is held up on its way, by what is left of it to send, or
+ * with nothing left that it is not. What was sent directly is undone, so it holds nothing up.
+ */
+function noteBlocked({ id, metadata }: QueuedWrite, left: PendingMutation[]) {
+  if (sentDirectly.has(id)) return;
+  const [request] = requestsOf({ id, metadata, mutations: left });
+  const change = request?.mutations[0];
+  if (!change) return updateSyncStatus({ blocked: null });
+  const next = { id, ...describeChange(change, syncedOf(change)) };
+  const { blocked } = getSyncStatus();
+  if (!blocked || !isSame(blocked, next)) updateSyncStatus({ blocked: next });
+}
+
+/**
+ * Drops the change that something in front of the server keeps refusing, and undoes it here, with
+ * the later ones that need what it would have made. The rest is then sent. One that gets through
+ * after all before then stays. Throws when nothing can be dropped now.
+ */
+export async function discardBlockedWrite(id: string) {
+  // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to send before the wait is over.
+  const sender = executor['executor'];
+  // It may be on its way.
+  await sender?.executeAll().catch(() => {});
+  if (getSyncStatus().blocked?.id !== id || isSigningOut()) return;
+  if (!onlineDetector.isOnline()) throw new Error('Nothing can be sent now.');
+  discarded.add(id);
+  await dropDependants(id);
+  sender?.resetRetryDelays();
+  await sender?.executeAll();
+}
+
+/**
+ * Takes out of the outbox what was built on the rows that a discarded write would have made: the
+ * server would refuse it, change by change, and say that they were deleted on another device. What
+ * it takes without them stays. A change goes with all that it predicts. Stored before the discarded
+ * one leaves, so that no page sends them without it.
+ */
+async function dropDependants(id: string) {
+  const queue = queuedWrites();
+  const place = queue.findIndex((write) => write.id === id);
+  const write = queue[place];
+  if (!write) return;
+  const nameOf = (collectionId: string, key: unknown) => JSON.stringify([collectionId, key]);
+  const gone = new Set<string>();
+  const isGone: IsGone = (collectionId, key) => gone.has(nameOf(collectionId, key));
+  const lose = (mutations: readonly PendingMutation[]) => {
+    for (const mutation of mutations) {
+      undone.add(mutation);
+      const { type, collection, key } = mutation;
+      // An earlier try may have got through though its answer was lost.
+      if (type === 'insert' && !streamedRow(collection, key)) gone.add(nameOf(collection.id, key));
+    }
+  };
+  lose(write.mutations);
+  const changed = new Set<string>();
+  const out: { from: QueuedWrite; rows: Set<string> }[] = [];
+  for (const later of queue.slice(place + 1)) {
+    const rows = new Set<string>();
+    for (const { mutations } of requestsOf(later)) {
+      const [own, ...predicted] = mutations;
+      const synced = own && syncedCollections.get(own.collection.id);
+      if (!synced) continue;
+      const isLost = isLostWithout(own, synced, isGone);
+      const lost = isLost
+        ? mutations
+        : predicted.filter(({ type, collection, key }) => {
+            return type !== 'insert' && isGone(collection.id, key);
+          });
+      lose(lost);
+      for (const { globalKey } of lost) rows.add(globalKey);
+      if (!isLost && forgetGone(own, synced, isGone)) changed.add(later.id);
+    }
+    if (rows.size === 0) continue;
+    changed.add(later.id);
+    out.push({ from: later, rows });
+  }
+  // While they are still there, so that what they did comes out of the rows of the others.
+  const corrected = showThroughNewer();
+  for (const { from, rows } of out) takeOut(from, rows);
+  // Nothing is left of these to send.
+  const emptied = out.map(({ from }) => from).filter(({ mutations }) => mutations.length === 0);
+  for (const each of emptied) discarded.add(each.id);
+  await corrected;
+  await storeAgain(changed);
+  for (const each of emptied) settlePendingWrite(each.id);
+}
 
 function reject(reason: string) {
   reportUnsaved(reason);
@@ -404,7 +514,9 @@ const executor = startOfflineExecutor({
   leaderElection:
     leader ?? (outbox.durable ? new BroadcastChannelLeader(leaderName) : soleLeader()),
   onlineDetector,
-  onLeadershipChange: (isLeader) => updateSyncStatus({ sharedTab: !isLeader }),
+  onLeadershipChange: (isLeader) =>
+    // The tab that has the outbox now finds out for itself what is blocked.
+    updateSyncStatus({ sharedTab: !isLeader, ...(!isLeader && { blocked: null }) }),
   // Called with the writes an earlier visit, or the tab that had the outbox before this one,
   // left in it. They show as pending until they sync.
   beforeRetry: (queued) => {
@@ -523,6 +635,7 @@ const isSame = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b)
  */
 function showThroughNewer() {
   const corrected = new Set<string>();
+  const queued = new Map(queuedWrites().map((write) => [write.id, write]));
   for (const synced of syncedCollections.values()) {
     const collection = synced.collection as unknown as PendingMutation['collection'];
     const { _state: state } = collection;
@@ -549,6 +662,10 @@ function showThroughNewer() {
         } else if (type === 'delete') {
           older.set(globalKey, { fields: before?.fields ?? {}, deleted: !failed });
         } else {
+          if (before && !failed) {
+            const { predicted } = metadataOf(queued.get(transaction.id) ?? transaction);
+            if (predicted.includes(globalKey)) moveWeights(synced, mutation, before.fields);
+          }
           let set: object = appliedChanges(synced, mutation);
           if (before) {
             const original = { ...mutation.original, ...before.fields };
@@ -584,6 +701,23 @@ function showThroughNewer() {
     if (changed) state.recomputeOptimisticState(true);
   }
   return storeAgain(corrected);
+}
+
+/**
+ * Has a predicted change take its grams from what the changes before it leave, as the server will.
+ * Without this, a bag would go on missing the dose of a brew that was undone before a later one.
+ */
+function moveWeights({ weights = [] }: Synced, mutation: PendingMutation, before: object) {
+  const [had, left]: object[] = [mutation.original, mutation.modified];
+  for (const field of weights) {
+    if (!(field in mutation.changes)) continue;
+    const [held, from, to] = [before, had, left].map(
+      (row) => z.number().safeParse(row && Reflect.get(row, field)).data,
+    );
+    if (held === undefined || from === undefined || to === undefined || held === from) continue;
+    const moved = { [field]: moveWeight(held, from, to) };
+    Object.assign(mutation, { changes: { ...mutation.changes, ...moved } });
+  }
 }
 
 /**
@@ -787,9 +921,11 @@ export function write(mutate: (predict: Predict) => void): Transaction {
     if (!(error instanceof NonRetriableError)) {
       reportUnsaved(
         // Not whether another tab has the outbox now: this one may have taken it over since.
-        sentDirectly.has(transaction.id)
-          ? 'Dial is open in another tab, and only that tab can save changes offline.'
-          : 'It could not be stored on this device.',
+        !sentDirectly.has(transaction.id)
+          ? 'It could not be stored on this device.'
+          : error instanceof BlockedError
+            ? 'Something between this device and your server refused it.'
+            : 'Dial is open in another tab, and only that tab can save changes offline.',
       );
     }
   });

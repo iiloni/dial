@@ -1,18 +1,37 @@
 import { CloudAlert, CloudOff, CloudUpload } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { endExpiredSession } from '@/lib/auth';
 import { prepareToLeavePage, StayError } from '@/lib/leavePage';
-import { type SyncStatus, useSyncStatus } from '@/lib/syncStatus';
+import { type BlockedChange, type SyncStatus, useSyncStatus } from '@/lib/syncStatus';
 
 /** Most changes arrive well within this, and nothing should blink for each of them. */
 const SLOW_MS = 1000;
 
 const changesAre = (count: number) => (count === 1 ? '1 change is' : `${count} changes are`);
 
+const waitingBehind = (count: number) =>
+  count < 1 ? '' : count === 1 ? ' 1 change waits behind it.' : ` ${count} changes wait behind it.`;
+
+/** What discarding a change does here (`discardBlockedWrite`). */
+const LOSES: Record<BlockedChange['kind'], string> = {
+  made: 'It was never saved on your server, so it goes from this device too, with what you did since that needs it.',
+  changed: 'This change is undone. What you changed after it stays.',
+  deleted: 'What you deleted comes back.',
+};
+
 /** Why changes do not reach the server, or null when they do. */
-function problemOf({ pending, offline, signedOut, incompatibility, sharedTab }: SyncStatus) {
+function problemOf({
+  pending,
+  offline,
+  signedOut,
+  incompatibility,
+  sharedTab,
+  blocked,
+}: SyncStatus) {
   const kept = pending > 0 ? ` ${changesAre(pending)} kept on this device until then.` : '';
   if (signedOut)
     return {
@@ -32,6 +51,14 @@ function problemOf({ pending, offline, signedOut, incompatibility, sharedTab }: 
       title: 'Update the server to sync',
       body: `This version of Dial needs a newer server.${kept}`,
     };
+  if (blocked && !offline)
+    return {
+      icon: CloudAlert,
+      title: 'Blocked',
+      body: `Something between this device and your server, such as a firewall, refuses ${blocked.title}. It is kept on this device and tried again.${waitingBehind(pending - 1)}`,
+      // Not in the cases above, where nothing is sent.
+      discards: blocked,
+    };
   if (!offline) return null;
   return {
     icon: CloudOff,
@@ -50,8 +77,30 @@ function problemOf({ pending, offline, signedOut, incompatibility, sharedTab }: 
  */
 export function SyncIndicator() {
   const status = useSyncStatus();
-  const { pending, signedOut } = status;
+  const { pending, signedOut, blocked } = status;
   const [open, setOpen] = useState(false);
+  /** The change the question is about, which stays there while the question closes. */
+  const [asked, setAsked] = useState<BlockedChange | null>(null);
+  const [asking, setAsking] = useState(false);
+  /** By its id: the next one may be blocked before the rest of them is sent. */
+  const [discarding, setDiscarding] = useState<string | null>(null);
+  const blockedId = blocked?.id;
+  // It got through, or is gone. The question must not come back with the next change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resets whenever the change does.
+  useEffect(() => setAsking(false), [blockedId]);
+  async function discard() {
+    if (!asked) return;
+    setDiscarding(asked.id);
+    try {
+      const { discardBlockedWrite } = await import('@/lib/collections');
+      await discardBlockedWrite(asked.id);
+    } catch (reason) {
+      console.warn('A blocked change could not be discarded.', reason);
+      toast.error('The change could not be discarded', { description: 'Try again in a moment.' });
+    } finally {
+      setDiscarding((id) => (id === asked.id ? null : id));
+    }
+  }
   const problem = problemOf(status);
   const saving = !problem && pending > 0;
   const slow = useLasting(saving, SLOW_MS);
@@ -100,9 +149,36 @@ export function SyncIndicator() {
             <p className="font-semibold">{title}</p>
             <p className="text-muted-foreground text-sm">{body}</p>
             {signedOut && <SignInAgain />}
+            {problem?.discards && (
+              <Button
+                variant="outline"
+                className="mt-1 self-end rounded-full"
+                disabled={discarding === problem.discards.id}
+                onClick={() => {
+                  setOpen(false);
+                  setAsked(problem.discards);
+                  setAsking(true);
+                }}
+              >
+                Discard change…
+              </Button>
+            )}
           </PopoverContent>
         </Popover>
       )}
+      <ConfirmDialog
+        open={asking && blocked?.id === asked?.id}
+        onOpenChange={setAsking}
+        title={`Discard ${asked?.title}?`}
+        description={
+          asked &&
+          `${LOSES[asked.kind]} This can't be undone.${pending > 1 ? ' The other changes are then sent.' : ''}`
+        }
+        confirm="Discard"
+        cancel="Keep it"
+        destructive
+        onConfirm={() => void discard()}
+      />
     </span>
   );
 }

@@ -31,6 +31,13 @@ export const brewLogs = syncedCollection({
     servings: servingsSchema.optional(),
   }),
   key: (brew) => brew.id,
+  title: ({ snapshotCoffeeName }) => `the brew of ${snapshotCoffeeName}`,
+  needs: { bagId: 'bags', brewerId: 'brewers' },
+  mentions: {
+    grinderId: 'grinders',
+    freezeIntervalId: 'freezeIntervals',
+    previousBrewId: 'brewLogs',
+  },
   requests: {
     insert: (row) => {
       const body = changedFields(createBrewSchema, row);

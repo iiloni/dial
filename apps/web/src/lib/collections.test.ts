@@ -49,6 +49,8 @@ const mocks = vi.hoisted(() => ({
   signingOut: false,
   toast: vi.fn(),
   send: vi.fn(),
+  /** What the open page's jars are to the engine besides. */
+  jarRules: {} as Partial<import('./syncedCollection').WriteRules>,
   /** Answers the stream of a collection that is waiting for one. */
   streams: new Map<string, { live: boolean; answer: (answer: Response) => void }>(),
 }));
@@ -218,18 +220,22 @@ async function makeCollections() {
     grams: z.number(),
     unit: z.enum(['g', 'oz']),
     size: z.number(),
+    /** The shelf it stands on, and one it only mentions. */
+    on: z.string().optional(),
+    near: z.string().nullable().optional(),
   });
   const make = <T extends z.ZodRawShape>(
     id: string,
     fields: z.ZodObject<T>,
-    together?: readonly (readonly string[])[],
+    rules: Partial<import('./syncedCollection').WriteRules> = {},
   ) =>
     syncedCollection({
       id,
       version: 1,
       schema: row.extend(fields.shape),
       key: (each) => (each as { id: string }).id,
-      together,
+      title: (each) => `the ${(each as unknown as { name: string }).name}`,
+      ...rules,
       requests: {
         insert: (each) => {
           const { name } = z.object({ name: z.string().min(1) }).parse(each);
@@ -242,7 +248,10 @@ async function makeCollections() {
         delete: (key) => send(`delete ${key}`),
       },
     });
-  return { shelves: make('shelves', shelf), jars: make('jars', jar, [['unit', 'size']]) };
+  return {
+    shelves: make('shelves', shelf),
+    jars: make('jars', jar, { together: [['unit', 'size']], ...mocks.jarRules }),
+  };
 }
 
 /** Loads the page: what the outbox stored is all that is left of the last one. */
@@ -366,6 +375,11 @@ afterEach(() => {
 });
 
 describe('what the outbox keeps', () => {
+  // The check gets no answer either: nothing here says that the server is there.
+  beforeEach(() => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+  });
+  afterEach(() => vi.unstubAllGlobals());
   const gate = () => new compatibility.CompatibilityError('client-too-old');
   it.each([
     ['a lost connection', () => new TypeError('Failed to fetch'), { offline: true }],
@@ -426,6 +440,351 @@ describe('what the outbox keeps', () => {
     expect(sent().length).toBeGreaterThan(20);
     expect(mocks.stored.size).toBe(1);
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe('a change that something in front of the server refuses', () => {
+  const range = { min: API_PROTOCOL_VERSION, max: API_PROTOCOL_VERSION };
+  const page403 = () => new errors.ApiError(403, '<h1>Forbidden</h1>');
+  const lost = () => new TypeError('Failed to fetch');
+  const never = () => new Promise<TxidResponse>(() => {});
+  /** What answers the compatibility check. */
+  let check = async () => new Response(JSON.stringify(range));
+  let checks = 0;
+  beforeEach(() => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    check = async () => new Response(JSON.stringify(range));
+    checks = 0;
+    vi.stubGlobal('fetch', () => {
+      checks += 1;
+      return check();
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const blocked = () => status.getSyncStatus().blocked;
+  const waitBlocked = (title: string) =>
+    vi.waitFor(() => expect(blocked()).toMatchObject({ title }));
+  const discard = () => collections.discardBlockedWrite(blocked()?.id ?? '');
+
+  it.each([
+    ['a 403', page403],
+    ['a 404', () => new errors.ApiError(404, 'Not Found')],
+    ['a 400 that is worded as the server’s', () => new errors.ApiError(400, '{"error":"x"}')],
+    ['a 413', () => new errors.ApiError(413, 'Too large')],
+    ['a page in place of an answer', () => new errors.UnexpectedAnswer()],
+  ])('is blocked over %s, and sent once it is let through', async (_, answer) => {
+    mocks.send.mockRejectedValueOnce(answer());
+    ignore(create('1', 'Kitchen'));
+    ignore(create('2', 'Garden'));
+    await waitBlocked('the Kitchen');
+    expect(status.getSyncStatus()).toMatchObject({
+      offline: false,
+      pending: 2,
+      blocked: { kind: 'made' },
+    });
+    expect(names()).toEqual(['Kitchen', 'Garden']);
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+    expect(sent()).toEqual(['create Kitchen', 'create Kitchen', 'create Garden']);
+    expect(status.getSyncStatus()).toMatchObject({ offline: false, pending: 0, blocked: null });
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'the check gets no answer',
+      page403,
+      () => {
+        check = () => Promise.reject(lost());
+      },
+    ],
+    [
+      'a proxy whose server restarts answers the check too',
+      () => new errors.ApiError(404, 'Not Found'),
+      () => {
+        check = async () => new Response('404 page not found', { status: 404 });
+      },
+    ],
+    [
+      'a network’s sign-in page answers everything',
+      () => new errors.UnexpectedAnswer(),
+      () => {
+        check = async () => new Response('<h1>Sign in to the hotel</h1>');
+      },
+    ],
+    ['a proxy says the server is away', () => new errors.ApiError(502, 'Bad Gateway'), () => {}],
+    ['a proxy is asked too often', () => new errors.ApiError(429, 'Slow down'), () => {}],
+    ['the request is lost', lost, () => {}],
+    [
+      'the server does not know the route',
+      () => new errors.ApiError(404, '404 Not Found', false, true),
+      () => {},
+    ],
+    ['the server’s own answer is odd', () => new errors.UnexpectedAnswer(true), () => {}],
+  ])('is not said to be blocked, but offline, when %s', async (_, answer, set) => {
+    set();
+    mocks.send.mockImplementation(() => Promise.reject(answer()));
+    ignore(create('1', 'Kitchen'));
+    await vi.waitFor(() => expect(status.getSyncStatus().offline).toBe(true));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(status.getSyncStatus()).toMatchObject({ offline: true, pending: 1, blocked: null });
+    expect(names()).toEqual(['Kitchen']);
+  });
+
+  it('is not blocked over an ended session, or over what the server refuses itself', async () => {
+    mocks.send.mockRejectedValueOnce(new errors.ApiError(401, '{"error":"x"}', true));
+    ignore(create('1', 'Kitchen'));
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(blocked()).toBeNull();
+    mocks.send.mockRejectedValueOnce(new errors.ApiError(403, '{"error":"x"}', true));
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.waitFor(() => expect(mocks.toast).toHaveBeenCalledOnce());
+    expect(blocked()).toBeNull();
+    expect(names()).toEqual([]);
+  });
+
+  it('is sent no more often than any that fails, with one check for each try', async () => {
+    mocks.send.mockImplementation(() => Promise.reject(page403()));
+    ignore(create('1', 'Kitchen'));
+    await waitBlocked('the Kitchen');
+    await vi.advanceTimersByTimeAsync(59_000);
+    // After 0, 1, 3, 7, 15 and 31 seconds.
+    expect(sent()).toHaveLength(6);
+    expect(checks).toBe(6);
+  });
+
+  it('stays blocked, not offline, once a shape that failed gets through', async () => {
+    mocks.send.mockImplementation(() => Promise.reject(page403()));
+    ignore(create('1', 'Kitchen'));
+    await waitBlocked('the Kitchen');
+    status.updateSyncStatus({ offline: true });
+    check = async () =>
+      new Response(JSON.stringify(range), { headers: { 'electric-handle': 'l' } });
+    await compatibility.compatibleShapeFetch('https://dial.example/api/shapes/shelves');
+    expect(status.getSyncStatus()).toMatchObject({ offline: false, blocked: { kind: 'made' } });
+  });
+
+  it('is found again after a reload, and by the tab that takes the outbox over', async () => {
+    mocks.send.mockImplementation(() => Promise.reject(page403()));
+    ignore(create('1', 'Kitchen'));
+    await waitBlocked('the Kitchen');
+    await load();
+    await waitBlocked('the Kitchen');
+    mocks.follows = true;
+    await load();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(blocked()).toBeNull();
+    mocks.handOver();
+    await vi.advanceTimersByTimeAsync(RELOAD_MS);
+    await waitBlocked('the Kitchen');
+  });
+
+  it('is undone and reported in a tab without the outbox, which blocks nothing', async () => {
+    mocks.follows = true;
+    await load();
+    mocks.send.mockRejectedValueOnce(page403());
+    ignore(create('1', 'Kitchen'));
+    await vi.waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith('A change could not be saved', {
+        description: 'Something between this device and your server refused it.',
+      }),
+    );
+    expect(names()).toEqual([]);
+    expect(blocked()).toBeNull();
+    expect(status.getSyncStatus().offline).toBe(false);
+  });
+
+  describe('once it is discarded', () => {
+    const kitchen = sampleShelf('1', 'Kitchen');
+    const garden = sampleShelf('2', 'Garden');
+    const rename = (id: string, name: string) =>
+      ignore(
+        collections.write(() =>
+          made.shelves.update(id, (draft) => {
+            draft.name = name;
+          }),
+        ),
+      );
+    /** The proxy refuses what is about these, and nothing else gets an answer. */
+    const refuse = (...whats: string[]) =>
+      mocks.send.mockImplementation((what: string) =>
+        whats.includes(what) ? Promise.reject(page403()) : Promise.resolve({ txid: null }),
+      );
+
+    it.each([false, true])(
+      'is undone without a word, and the others are sent at once (reloaded: %s)',
+      async (reloads) => {
+        mocks.rows = { shelves: [kitchen, garden] };
+        await load();
+        refuse(`update ${kitchen.id}`);
+        rename(kitchen.id, 'Pantry');
+        rename(garden.id, 'Yard');
+        await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+        if (reloads) await load();
+        await waitBlocked('the Pantry');
+        expect(blocked()?.kind).toBe('changed');
+        await vi.advanceTimersByTimeAsync(20_000);
+        mocks.send.mockClear();
+        await discard();
+        expect(sent()).toEqual([`update ${garden.id}`]);
+        expect(names()[0]).toBe('Kitchen');
+        expect(status.getSyncStatus()).toMatchObject({ pending: 0, blocked: null });
+        expect(mocks.stored.size).toBe(0);
+        expect(mocks.toast).not.toHaveBeenCalled();
+        await load();
+        expect(names()[0]).toBe('Kitchen');
+      },
+    );
+
+    it('brings back what it deleted', async () => {
+      mocks.rows = { shelves: [kitchen] };
+      await load();
+      refuse(`delete ${kitchen.id}`);
+      ignore(collections.write(() => made.shelves.delete(kitchen.id)));
+      await waitBlocked('the Kitchen');
+      expect(blocked()?.kind).toBe('deleted');
+      await discard();
+      expect(names()).toEqual(['Kitchen']);
+    });
+
+    it('makes way for the next one that is refused', async () => {
+      refuse('create Kitchen', 'create Garden');
+      ignore(create('1', 'Kitchen'));
+      ignore(create('2', 'Garden'));
+      await waitBlocked('the Kitchen');
+      await discard();
+      expect(blocked()).toMatchObject({ title: 'the Garden' });
+      expect(names()).toEqual(['Garden']);
+    });
+
+    it('stays when it got through before that', async () => {
+      mocks.send.mockRejectedValueOnce(page403()).mockResolvedValue({ txid: 8 });
+      ignore(create('1', 'Kitchen'));
+      await waitBlocked('the Kitchen');
+      const { id = '' } = blocked() ?? {};
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(sent()).toHaveLength(2);
+      await stream('shelves', [{ ...kitchen }], { txid: 8, operation: 'insert' });
+      await collections.discardBlockedWrite(id);
+      expect(names()).toEqual(['Kitchen']);
+      expect(sent()).toHaveLength(2);
+    });
+
+    it('stays while the device has no connection, and that is said', async () => {
+      refuse('create Kitchen');
+      ignore(create('1', 'Kitchen'));
+      await waitBlocked('the Kitchen');
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      await expect(discard()).rejects.toThrow();
+      expect(names()).toEqual(['Kitchen']);
+      expect(mocks.stored.size).toBe(1);
+      online.mockRestore();
+    });
+
+    describe('with what was built on it', () => {
+      const box = { ...jar, id: '019bd4c0-0000-7000-8000-0000000000b1', name: 'Box' };
+      const lid = { ...jar, id: '019bd4c0-0000-7000-8000-0000000000b2', name: 'Lid' };
+      beforeEach(async () => {
+        mocks.jarRules = { needs: { on: 'shelves' }, mentions: { near: 'shelves' } };
+        mocks.rows = { shelves: [garden], jars: [jar] };
+        await load();
+      });
+      afterEach(() => {
+        mocks.jarRules = {};
+      });
+
+      it.each([false, true])(
+        'takes along what the server would refuse, and only that (reloaded: %s)',
+        async (reloads) => {
+          refuse('create Kitchen');
+          ignore(create('1', 'Kitchen'));
+          rename(kitchen.id, 'Pantry');
+          // On the shelf that goes, with what it does to another row, and what is done to it then.
+          ignore(
+            collections.write((predict) => {
+              made.jars.insert({ ...box, on: kitchen.id });
+              predict(() =>
+                made.jars.update(beans, (draft) => {
+                  draft.name = 'Moved';
+                }),
+              );
+            }),
+          );
+          ignore(collections.write(() => made.jars.delete(box.id)));
+          // One that only mentions the shelf, and one that has nothing to do with it.
+          ignore(collections.write(() => made.jars.insert({ ...lid, near: kitchen.id })));
+          rename(garden.id, 'Yard');
+          await vi.waitFor(() => expect(mocks.stored.size).toBe(6));
+          if (reloads) await load();
+          await waitBlocked('the Kitchen');
+          expect(status.getSyncStatus().pending).toBe(6);
+          mocks.send.mockClear();
+          await discard();
+          expect(sent()).toEqual(['create Lid', `update ${garden.id}`]);
+          expect(mocks.send.mock.calls[0]?.[1]).toMatchObject({ near: null });
+          expect(made.shelves.has(kitchen.id)).toBe(false);
+          expect(made.jars.has(box.id)).toBe(false);
+          expect(made.jars.get(beans)?.name).toBe('Beans');
+          expect(status.getSyncStatus()).toMatchObject({ pending: 0, blocked: null });
+          expect(mocks.stored.size).toBe(0);
+          expect(mocks.toast).not.toHaveBeenCalled();
+        },
+      );
+
+      it('keeps that when the server has the row after all', async () => {
+        refuse('create Kitchen');
+        ignore(create('1', 'Kitchen'));
+        rename(kitchen.id, 'Pantry');
+        await waitBlocked('the Kitchen');
+        // An earlier try had got through, and nobody heard.
+        await stream('shelves', [{ ...kitchen }], { txid: 7, operation: 'insert' });
+        mocks.send.mockReset().mockImplementation(async (what: string) => {
+          if (what === 'create Kitchen') throw page403();
+          return { txid: 8 };
+        });
+        void discard();
+        await vi.waitFor(() => expect(sent()).toEqual([`update ${kitchen.id}`]));
+        expect(made.shelves.get(kitchen.id)?.name).toBe('Pantry');
+      });
+    });
+
+    it.each([false, true])(
+      'gives its grams back under the changes after it (reloaded: %s)',
+      async (reloads) => {
+        mocks.jarRules = { weights: ['grams'] };
+        mocks.rows = { shelves: [kitchen, garden], jars: [jar] };
+        await load();
+        const take = (id: string, name: string, taken: number) =>
+          ignore(
+            collections.write((predict) => {
+              made.shelves.update(id, (draft) => {
+                draft.name = name;
+              });
+              predict(() =>
+                made.jars.update(beans, (draft) => {
+                  draft.grams -= taken;
+                }),
+              );
+            }),
+          );
+        refuse(`update ${kitchen.id}`);
+        take(kitchen.id, 'Pantry', 18);
+        take(garden.id, 'Yard', 20.5);
+        take(garden.id, 'Lawn', 10);
+        await vi.waitFor(() => expect(mocks.stored.size).toBe(3));
+        if (reloads) await load();
+        await waitBlocked('the Pantry');
+        expect(made.jars.get(beans)?.grams).toBe(201.5);
+        mocks.send.mockImplementation(never);
+        void discard();
+        await vi.waitFor(() => expect(made.jars.get(beans)?.grams).toBe(219.5));
+        await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+        await load();
+        expect(made.jars.get(beans)?.grams).toBe(219.5);
+        mocks.jarRules = {};
+      },
+    );
   });
 });
 

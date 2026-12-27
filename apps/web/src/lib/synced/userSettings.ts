@@ -12,6 +12,7 @@ export const userSettings = syncedCollection({
   version: 1,
   schema: userSettingsSchema,
   key: (settings) => settings.userId,
+  title: () => 'your settings',
   requests: {
     // The server makes the row on the first write, so a device's first change is a create.
     insert: (row) => {

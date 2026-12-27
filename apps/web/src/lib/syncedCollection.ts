@@ -96,6 +96,17 @@ export interface WriteRules {
     update?: (key: string, changes: object) => Request;
     delete?: (key: string, row: object) => Request;
   };
+  /** What a row is called in the middle of a sentence: "the brew of House Espresso". */
+  title: (row: object) => string;
+  /**
+   * The fields that name a row the server refuses a change without (404), each with the collection
+   * that row is in. A dot leads into a field.
+   */
+  needs?: Readonly<Record<string, string>>;
+  /** Those that name one it can do without: it stores null for a row that is gone. */
+  mentions?: Readonly<Record<string, string>>;
+  /** Fields in grams, which the server changes by difference where a change is only predicted. */
+  weights?: readonly string[];
   /** The groups of fields that are always sent and stored as one. */
   together?: readonly (readonly string[])[];
   /**
@@ -111,7 +122,7 @@ export type SyncedCollection<TRow extends object = Record<string, unknown>> = Co
   ElectricCollectionUtils<TRow & ShapeRow<unknown>>
 >;
 
-interface Definition<TSchema extends z.ZodObject> extends WriteRules {
+interface Definition<TSchema extends z.ZodObject> extends Omit<WriteRules, 'title'> {
   /** Its name in the server's `SHAPES`. Queued writes name it too, so it never changes. */
   id: string;
   /**
@@ -122,6 +133,7 @@ interface Definition<TSchema extends z.ZodObject> extends WriteRules {
   version: number;
   schema: TSchema;
   key: (row: z.output<TSchema>) => string;
+  title: (row: z.output<TSchema>) => string;
 }
 
 export interface Synced extends WriteRules {
@@ -142,6 +154,7 @@ export function syncedCollection<TSchema extends z.ZodObject>({
   version,
   schema,
   key,
+  title,
   ...rules
 }: Definition<TSchema>) {
   type Row = z.output<TSchema>;
@@ -157,6 +170,10 @@ export function syncedCollection<TSchema extends z.ZodObject>({
     gcTime: 0,
   });
   const collection = createCollection(persisted(options, version)) as unknown;
-  registry.set(id, { ...rules, collection: collection as SyncedCollection });
+  registry.set(id, {
+    ...rules,
+    title: (row) => title(row as Row),
+    collection: collection as SyncedCollection,
+  });
   return collection as SyncedCollection<Row>;
 }

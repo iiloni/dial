@@ -42,6 +42,13 @@ export const takeWeight = (held: number, wanted: number) =>
   grams(Math.max(0, Math.min(held, wanted)));
 
 /**
+ * What a balance of `held` is once the same is done to it as took another one from `before` to
+ * `after`: weights change by difference (ADR 0003).
+ */
+export const moveWeight = (held: number, before: number, after: number) =>
+  grams(Math.max(0, held + after - before));
+
+/**
  * The bag once weight has moved: by how much each of its two places changed. A brew takes from one
  * of them, and a freeze or thaw takes from one what it adds to the other. Give the bag with its
  * other changes, such as a new `openedDate`, and all its portions as they were before.

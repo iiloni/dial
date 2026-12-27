@@ -9,6 +9,7 @@ export const bars = syncedCollection({
   version: 1,
   schema: barSchema,
   key: (bar) => bar.id,
+  title: () => 'your bar’s time zone',
   requests: {
     update: (_id, changes) => {
       const body = changedFields(updateBarSchema, changes);
