@@ -1,4 +1,5 @@
 import { FreshnessBadge } from '@/components/BagRow/BagRow';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { Button } from '@/components/ui/button';
 import { BagWeight } from '@/components/WeightBar/WeightBar';
@@ -15,10 +16,9 @@ export function RestingBags({ bags }: { bags: readonly BagFacts[] }) {
         const { bag, coffee } = facts;
         return (
           <div key={bag.id} className="flex items-center gap-3 py-2 pr-3 pl-4">
-            <button
-              type="button"
+            <PressButton
               onClick={() => openDetail({ kind: 'bag', id: bag.id })}
-              className="-ml-2 flex min-h-11 min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-2 py-1 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60"
+              className="-ml-2 flex min-h-11 min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-2 py-1"
             >
               <span className="wrap-anywhere line-clamp-2 font-medium leading-snug">
                 {coffee.name}
@@ -27,7 +27,7 @@ export function RestingBags({ bags }: { bags: readonly BagFacts[] }) {
                 <BagWeight facts={facts} />
                 <FreshnessBadge facts={facts} />
               </span>
-            </button>
+            </PressButton>
             <Button
               variant={index === 0 ? 'default' : 'secondary'}
               className="min-w-20 rounded-xl"

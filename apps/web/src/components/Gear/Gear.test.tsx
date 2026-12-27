@@ -179,7 +179,7 @@ it('fills in a brewer by its kind, and keeps a name of its own', async () => {
   ]);
 });
 
-it('folds what is archived at the end', () => {
+it('folds what is archived at the end', async () => {
   act(() => {
     niche();
     const id = niche({ name: 'Old' });
@@ -192,7 +192,7 @@ it('folds what is archived at the end', () => {
   show();
   expect(screen.queryByText('Old')).toBeNull();
   press('1 archived');
-  expect(button(/^Old/)).toBeVisible();
+  await vi.waitFor(() => expect(button(/^Old/)).toBeVisible());
 });
 
 it('shows how an old setting reads before a zero is adjusted, and leaves the brew alone', async () => {

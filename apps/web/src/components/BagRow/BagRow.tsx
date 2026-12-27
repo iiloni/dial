@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/Badge/Badge';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { BagWeight, WeightBar } from '@/components/WeightBar/WeightBar';
 import type { BagFacts } from '@/lib/bagFacts';
 import { dateText, instantText, STATUS_NAMES } from '@/lib/cellarText';
@@ -59,13 +60,12 @@ export function BagRow({
     .filter(Boolean)
     .join(' · ');
   return (
-    <button
-      type="button"
+    <PressButton
       data-bag={bag.id}
       aria-current={isOpen || undefined}
       onClick={() => openDetail({ kind: 'bag', id: bag.id })}
       className={cn(
-        'flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset',
+        'flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-3 focus-visible:ring-inset',
         isOpen && 'bg-foreground/[0.05]',
       )}
     >
@@ -78,6 +78,6 @@ export function BagRow({
         <span className="text-muted-foreground text-sm tabular-nums">{line}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-    </button>
+    </PressButton>
   );
 }

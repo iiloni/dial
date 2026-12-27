@@ -47,6 +47,10 @@ Brew button, within reach of a thumb. Its draft and timer are kept on the device
 One that changes height, as a sheet does while the keyboard opens, stays still. Reduced
 motion turns movement into short fades.
 
+**A list moves only for what its user does.** Rows slide to their places when somebody adds, deletes or brings back one on this device (`SlidingList`,
+`lib/slide.ts`). The siblings' cards also move for what sync brings; Dial's do not, so that nothing slides away under a finger because of another device.
+Every write names its rows (`lib/ownChange.ts`), and only those can set a list in motion: not the first sync, a filter, a search or another page.
+
 **Pages are neutral.** No card, page or view takes a color from what it shows ([branding](../branding.md)).
 
 ## Alternatives

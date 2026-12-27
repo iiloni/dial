@@ -93,7 +93,7 @@ it('leads with one card in Guided, and has a line for each other', async () => {
   act(() => void freezeBag(brazil, { weightGrams: 100 }));
   expect(line).toHaveTextContent('Brazil150 g + 100 g frozen');
   fireEvent.click(line);
-  expect(button('Pull Brazil with Machine')).toBeVisible();
+  await vi.waitFor(() => expect(button('Pull Brazil with Machine')).toBeVisible());
   // Streamlined has all of them alike.
   act(() => setMode('streamlined'));
   expect(card('Brazil').queryByRole('button', { expanded: true })).toBeNull();

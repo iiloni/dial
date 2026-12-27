@@ -5,6 +5,7 @@ import { Coffee, CupSoda } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { ListRow } from '@/components/ListRow/ListRow';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
+import { SlidingList } from '@/components/SlidingList/SlidingList';
 import { Button } from '@/components/ui/button';
 import { mgText, servingsText, timeText } from '@/lib/caffeineText';
 import { type DrinkDay, drinkDays } from '@/lib/caffeineView';
@@ -30,12 +31,15 @@ export const DrinkTimeline = memo(function DrinkTimeline({
   const [count, setCount] = useState(DAYS);
   const { days, hasMore } = useMemo(() => drinkDays(entries, zone, count), [entries, zone, count]);
   return (
-    <>
+    <SlidingList of={days} className="flex flex-col gap-5">
       {days.map((day) => (
-        <Day key={day.date} day={day} zone={zone} today={today} onOpen={onOpen} />
+        <div key={day.date} data-slide={day.date}>
+          <Day day={day} zone={zone} today={today} onOpen={onOpen} />
+        </div>
       ))}
       {hasMore && (
         <Button
+          data-slide="earlier"
           variant="ghost"
           className="self-center"
           onClick={() => {
@@ -46,7 +50,7 @@ export const DrinkTimeline = memo(function DrinkTimeline({
           Show earlier days
         </Button>
       )}
-    </>
+    </SlidingList>
   );
 });
 
@@ -72,19 +76,20 @@ function Day({
       action={<span className="text-muted-foreground text-sm tabular-nums">{mgText(totalMg)}</span>}
     >
       {entries.map((entry) => (
-        <ListRow
-          key={entry.id}
-          icon={entry.source === 'brew' ? Coffee : CupSoda}
-          title={entry.label}
-          subtitle={[timeText(entry.consumedAt, zone), servingsText(entry)]
-            .filter(Boolean)
-            .join(' · ')}
-          trailing={mgText(entry.caffeineMg * entry.servings)}
-          onPress={() => {
-            haptics.toggle();
-            onOpen(entry);
-          }}
-        />
+        <div key={entry.id} data-slide={entry.id}>
+          <ListRow
+            icon={entry.source === 'brew' ? Coffee : CupSoda}
+            title={entry.label}
+            subtitle={[timeText(entry.consumedAt, zone), servingsText(entry)]
+              .filter(Boolean)
+              .join(' · ')}
+            trailing={mgText(entry.caffeineMg * entry.servings)}
+            onPress={() => {
+              haptics.toggle();
+              onOpen(entry);
+            }}
+          />
+        </div>
       ))}
     </SectionCard>
   );

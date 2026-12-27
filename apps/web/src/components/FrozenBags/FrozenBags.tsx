@@ -2,6 +2,8 @@ import { ChevronDown, Snowflake, Thermometer } from 'lucide-react';
 import { useId, useState } from 'react';
 import { FreshnessBadge } from '@/components/BagRow/BagRow';
 import { LastBrew } from '@/components/BarCard/BrewerRow';
+import { Collapse } from '@/components/Collapse/Collapse';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { Button } from '@/components/ui/button';
 import { BagWeight } from '@/components/WeightBar/WeightBar';
 import type { BarBag } from '@/lib/barView';
@@ -25,15 +27,14 @@ export function FrozenBags({ bags, alone }: { bags: readonly BarBag[]; alone: bo
       aria-label="In the freezer"
       className="@container min-w-0 overflow-hidden rounded-2xl border bg-card text-card-foreground"
     >
-      <button
-        type="button"
+      <PressButton
         aria-expanded={unfolded}
         aria-controls={unfolded ? id : undefined}
         onClick={() => {
           haptics.selection();
           setChosen(!unfolded);
         }}
-        className="flex min-h-14 w-full items-center gap-3 px-4 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset"
+        className="flex min-h-14 w-full items-center gap-3 px-4 focus-visible:ring-inset"
       >
         <Snowflake className="size-5 shrink-0 text-fresh-frozen" aria-hidden />
         <span className="min-w-0 flex-1 font-medium">In the freezer</span>
@@ -45,14 +46,14 @@ export function FrozenBags({ bags, alone }: { bags: readonly BarBag[]; alone: bo
           )}
           aria-hidden
         />
-      </button>
-      {unfolded && (
-        <ul id={id} className="divide-y border-t">
+      </PressButton>
+      <Collapse open={unfolded} id={id}>
+        <ul className="divide-y border-t">
           {bags.map((bag) => (
             <FrozenBag key={bag.facts.bag.id} bag={bag} />
           ))}
         </ul>
-      )}
+      </Collapse>
     </section>
   );
 }
@@ -64,10 +65,9 @@ function FrozenBag({ bag: { facts, rows } }: { bag: BarBag }) {
   const [row] = rows;
   return (
     <li className="flex flex-col gap-3 px-4 py-3 @min-[21.3rlh]:flex-row @min-[21.3rlh]:items-center">
-      <button
-        type="button"
+      <PressButton
         onClick={() => openDetail({ kind: 'bag', id: bag.id })}
-        className="-mx-2 flex min-w-0 flex-1 flex-col gap-1 rounded-xl px-2 py-1 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60"
+        className="-mx-2 flex min-w-0 flex-1 flex-col gap-1 rounded-xl px-2 py-1"
       >
         <span className="wrap-anywhere line-clamp-2 font-medium leading-snug">{coffee.name}</span>
         <span className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -80,7 +80,7 @@ function FrozenBag({ bag: { facts, rows } }: { bag: BarBag }) {
             <LastBrew row={row} />
           </span>
         )}
-      </button>
+      </PressButton>
       <span className="flex shrink-0 flex-wrap gap-2 *:flex-1">
         {portion && (
           <Button

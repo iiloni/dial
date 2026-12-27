@@ -32,6 +32,7 @@ import { StayError } from './leavePage';
 import { registerLocalData } from './localData';
 import { createOnlineDetector, outboxName } from './localStore';
 import { OutboxLeader } from './outboxLeader';
+import { noteOwnChange } from './ownChange';
 import { type LogPosition, logPositionSchema } from './shapeLog';
 import { tryAgainSoon } from './shapeRetry';
 import {
@@ -920,6 +921,7 @@ export function write(mutate: (predict: Predict) => void): Transaction {
     }
   });
   madeHere.add(transaction.id);
+  noteOwnChange(transaction.mutations.map(({ key }) => String(key)));
   for (const { collection } of transaction.mutations) {
     const { position } = shapeLogs.of(collection.id);
     if (position) metadata.places[collection.id] = position;

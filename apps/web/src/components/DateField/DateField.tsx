@@ -1,5 +1,6 @@
 import { Calendar, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { Collapse } from '@/components/Collapse/Collapse';
 import { DatePicker } from '@/components/DatePicker/DatePicker';
 import { IconButton } from '@/components/IconButton/IconButton';
 import { agoText, dateText } from '@/lib/cellarText';
@@ -34,10 +35,6 @@ export function DateField({
   const [open, setOpen] = useState(false);
   const id = useId();
   const field = useRef<HTMLDivElement>(null);
-  // The month opens below the field, which in a sheet is often out of sight.
-  useEffect(() => {
-    if (open) field.current?.scrollIntoView({ block: 'nearest' });
-  }, [open]);
   return (
     <div ref={field} className="flex min-w-0 scroll-my-2 flex-col gap-2">
       <p id={id} className="font-medium text-sm">
@@ -80,7 +77,8 @@ export function DateField({
             </IconButton>
           )}
         </div>
-        {open && (
+        {/* It opens below the field, which in a sheet is often out of sight. */}
+        <Collapse open={open} keepInSight={field}>
           <DatePicker
             value={value ?? ''}
             today={today}
@@ -90,9 +88,9 @@ export function DateField({
               onChange(date);
               setOpen(false);
             }}
-            className="fade-in-0 animate-in border-t p-1 duration-200"
+            className="border-t p-1"
           />
-        )}
+        </Collapse>
       </div>
     </div>
   );

@@ -50,6 +50,8 @@ for (const [name, size] of [
     await page.getByRole('button', { name: 'New bag', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'New bag', exact: true });
     await sheet.getByRole('button', { name: 'More about the bag' }).click();
+    // It unfolds over some frames, and this is about a sheet that has come to rest.
+    await expect(sheet.locator('[data-collapse]')).toHaveAttribute('data-collapse', 'open');
     await sheet.getByRole('textbox', { name: 'Notes' }).last().focus();
     const viewport = sheet.locator('[data-slot="scroll-area-viewport"]');
     // At its end, as someone who looks for the last field leaves it.

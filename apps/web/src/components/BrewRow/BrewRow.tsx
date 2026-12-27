@@ -1,5 +1,6 @@
 import type { BrewLog } from '@dial/shared';
 import { memo } from 'react';
+import { PressButton } from '@/components/PressButton/PressButton';
 import { Rating } from '@/components/Rating/Rating';
 import { TasteMark } from '@/components/TasteMark/TasteMark';
 import { recipeText } from '@/lib/brewText';
@@ -31,15 +32,14 @@ export const BrewRow = memo(function BrewRow({
 }) {
   const { snapshotCoffeeName, snapshotRoaster, snapshotBrewerName, rating } = brew;
   return (
-    <button
-      type="button"
+    <PressButton
       aria-current={isOpen || undefined}
       onClick={() => {
         haptics.toggle();
         openDetail({ kind: 'brew', id: brew.id });
       }}
       className={cn(
-        'flex w-full min-w-0 items-start gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:ring-inset',
+        'flex w-full min-w-0 items-start gap-3 px-4 py-3 focus-visible:ring-inset',
         isOpen && 'bg-foreground/[0.05]',
       )}
     >
@@ -73,6 +73,6 @@ export const BrewRow = memo(function BrewRow({
           {unbroken(brewFactsText(brew, currency))}
         </span>
       </span>
-    </button>
+    </PressButton>
   );
 });

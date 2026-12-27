@@ -19,6 +19,9 @@ same shape. It also holds what sync needs on every page, `SyncHost` ([sync.md](s
 | `lib/backButton.ts` | Android's Back: what is open closes first, newest first, and a main page leaves the app |
 | `lib/useSwipeToDismiss.ts`, `lib/settingsSwipe.ts` | The pull down that closes an open view (`SheetFrame`'s `pull`) and Settings (`Page`'s `onPull`) on a phone, from anywhere in it while it is scrolled to the top |
 | `lib/scrollBounce.ts` | The bounce of a page or a sheet that is flung into its top or bottom, and not of one that changes height |
+| `components/SlidingList`, `lib/slide.ts` | The movement of a list after a change of the user's own. `lib/slidePlan.ts` decides what moves, without a browser; `lib/ownChange.ts` knows whose change it was, from `write()` |
+| `components/PressButton`, `lib/press.ts` | How a row shrinks under a finger, and lets go once it scrolls or swipes |
+| `components/Collapse` | What folds, after Throw's |
 | `lib/shortcuts.ts`, `components/KeyboardShortcuts` | Keyboard shortcuts, which leave fields and dialogs alone; the ones that work on every page, and the list behind `?` |
 | `components/ModeQuestion` | Guided or Streamlined, asked before anything else |
 
