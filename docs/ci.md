@@ -58,7 +58,8 @@ gh run download <run id>
 ```
 
 It prints the link of the run. With a `repeat` above 1 it first waits until GitHub has room, for
-an hour at most, so agents run it in the background. Without repeats it starts at once.
+an hour at most, so agents run it in the background. If GitHub's limit of requests then refuses the
+start, it waits for that limit, up to an hour, and once more for room. Without repeats it starts at once.
 
 | Input | Meaning | Default |
 | --- | --- | --- |
@@ -77,9 +78,8 @@ an hour at most, so agents run it in the background. Without repeats it starts a
   refused before any stack starts ([`check-e2e.ts`](../scripts/check-e2e.ts)), never left out.
 - [The script](../scripts/chosen-e2e.ts) divides either the repeats or the files over the
   machines, whichever is done sooner. It never starts a machine without work.
-- Some tests are written in a helper, such as those of `testEverySize` in `e2e/sizes.ts`, and the script
-  doesn't know which spec they belong to. A choice that would leave them out is refused before any
-  stack starts. Choose whole specs then, without a `name`, on one machine; repeats can be divided.
+- Tests written in a helper, such as those of `testEverySize` in `e2e/sizes.ts`, count for the spec
+  that runs them. A run in which a planned test never ran fails.
 - Tests tagged `@api` need no layout. They run once per repeat with any `layout`, also `both`.
 - The run fails before any stack starts on a bad input, a spec that doesn't exist or has no test
   to run, or a name that matches nothing. It fails afterwards when the layout skipped all
@@ -87,8 +87,8 @@ an hour at most, so agents run it in the background. Without repeats it starts a
 - Each machine that fails uploads its Playwright report, screenshots and traces for 7 days. Every
   test records a trace here, unlike in CI, which makes tests about a fifth slower.
 - Several runs on one branch don't cancel each other, or CI. The owner's repositories share 40
-  machines, so ask for more than one only when a run would take long. A machine stops after
-  60 minutes.
+  machines, so ask for more than one only when a run would take long. The tests of a
+  machine stop after 50 minutes, which fails the run but keeps its report. Its job has 60.
 - A run on the newest commit of a PR adds its jobs to that PR's checks. A failure there doesn't
   block the merge, but `gh pr checks --watch` reports it, so add `--required` or repeat a flaky test
   on a branch of its own.

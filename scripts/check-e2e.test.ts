@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { areAlone, requireEveryTest } from './check-e2e.ts';
+import { promisify } from 'node:util';
+import { areAlone } from './check-e2e.ts';
+import { type PlannedShare, selection } from './chosen-e2e.ts';
 
 const suite = (file: string, ...tags: string[][]) => ({
   file,
-  specs: tags.map((each, index) => ({ title: `test ${index}`, tags: each, tests: [] })),
+  specs: tags.map((each, index) => ({ title: `test ${index}`, tags: each })),
 });
 
 test('tests that need the server to themselves never run with others', () => {
@@ -26,21 +28,6 @@ test('tests that need the server to themselves never run with others', () => {
       ]),
     refused,
   );
-});
-
-test('a plan that leaves a test out, or a machine idle, is refused', () => {
-  const suites = [
-    suite('a.spec.ts', []),
-    { ...suite('b.spec.ts'), suites: [suite('sizes.ts', [])] },
-  ];
-  const share = (number: number, repeat: number, ...specs: string[]) => ({ number, repeat, specs });
-  const both = ['a.spec.ts', 'b.spec.ts'];
-  requireEveryTest(suites, [share(1, 2, ...both), share(2, 1, ...both)], 3);
-  requireEveryTest(suites, [share(1, 3, 'a.spec.ts'), share(2, 3, 'b.spec.ts', 'sizes.ts')], 3);
-  const without = [share(1, 1, 'a.spec.ts', 'sizes.ts')];
-  assert.throws(() => requireEveryTest(suites, without, 1), /leaving out tests of b\.spec\.ts/);
-  const idle = [share(1, 1, ...both), share(2, 1, 'sizes.ts')];
-  assert.throws(() => requireEveryTest(suites, idle, 1), /nothing to run/);
 });
 
 /** Runs a step of the workflow's plan against the real specs, as GitHub does. */
@@ -88,18 +75,56 @@ test('the restore test is refused beside others', { timeout: 60_000 }, async (t)
   }
 });
 
+/** How many tests Playwright itself finds. */
+async function listed(specs: string[], name: string) {
+  const args = ['exec', 'playwright', 'test', ...selection(specs, name, 'desktop'), '--list'];
+  const { stdout } = await promisify(execFile)('pnpm', [...args, '--reporter=list'], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: { ...process.env, E2E_BASE_URL: 'http://localhost' },
+    maxBuffer: 64 * 1024 ** 2,
+  });
+  // The helpers they are written in count as files too, so only the tests say something.
+  const total = stdout.match(/^Total: (\d+) tests? in \d+ files?$/m)?.[1];
+  assert.ok(total, stdout);
+  return Number(total);
+}
+
 test('tests written in a helper are never left out', { timeout: 60_000 }, async (t) => {
-  const gear = 'e2e/gear.spec.ts';
-  const [byName, idle, whole] = await Promise.all([
-    step(t, ask, { NAME: 'reach' }),
-    step(t, ask, { SPECS: gear, MACHINES: '2' }),
-    step(t, ask, { SPECS: gear, MACHINES: '2', REPEAT: '4' }),
-  ]);
-  assert.ok(byName.failed);
-  assert.match(byName.stderr, /leaving out tests of .*gear\.spec\.ts/);
-  assert.ok(idle.failed);
-  assert.match(idle.stderr, /nothing to run/);
-  assert.ok(!whole.failed, whole.stderr);
+  const gear = 'gear.spec.ts';
+  const choices: { specs: string[]; name: string; divisions: Record<string, string>[] }[] = [
+    { specs: [], name: 'reach', divisions: [{}, { MACHINES: '3' }] },
+    { specs: [gear], name: '', divisions: [{ MACHINES: '2' }, { MACHINES: '2', REPEAT: '4' }] },
+  ];
+  await Promise.all(
+    choices.map(async ({ specs, name, divisions }) => {
+      const choice = { SPECS: specs.map((spec) => `e2e/${spec}`).join(' '), NAME: name };
+      const [all, asked, ...plans] = await Promise.all([
+        listed(specs, name),
+        step(t, ask, choice),
+        ...divisions.map((division) => step(t, plan, { ...choice, ...division })),
+      ]);
+      assert.ok(!asked.failed, asked.stderr);
+      assert.equal(asked.output, '');
+      for (const [index, { failed, stderr, output }] of plans.entries()) {
+        assert.ok(!failed, stderr);
+        const repeat = Number(divisions[index].REPEAT ?? 1);
+        const shares: PlannedShare[] = JSON.parse(output.replace('shares=', ''));
+        const times = new Map<string, number>();
+        for (const share of shares) {
+          assert.ok(share.runs > 0);
+          for (const spec of share.specs) times.set(spec, (times.get(spec) ?? 0) + share.repeat);
+        }
+        for (const [spec, count] of times) {
+          assert.match(spec, /\.spec\.ts$/);
+          assert.equal(count, repeat, spec);
+        }
+        assert.equal(
+          shares.reduce((sum, { runs }) => sum + runs, 0),
+          all * repeat,
+        );
+      }
+    }),
+  );
 });
 
 test('other tests are planned as usual', { timeout: 60_000 }, async (t) => {
