@@ -8,7 +8,7 @@ import postgres from 'postgres';
 import { z } from 'zod';
 import type { DatabaseInfo } from './archive';
 import { BackupError, CommandError, RolledBackError } from './errors';
-import { LOCK_TIMEOUT_MS } from './lockTimeout';
+import { ANSWER_TIMEOUT_MS, LOCK_TIMEOUT_MS } from './lockTimeout';
 
 /**
  * How soon Postgres lets go of a connection whose other end is gone. A container that is killed
@@ -29,8 +29,18 @@ const settings = (values: Record<string, number>, set = 'SET') =>
     .map(([name, value]) => `${set} ${name} = ${value};\n`)
     .join('');
 
-const applySettings = (sql: postgres.Sql) =>
-  sql.unsafe(settings({ lock_timeout: LOCK_TIMEOUT_MS, ...LOST_CLIENT }));
+/**
+ * Also finds out whether Postgres is there. A proxy that takes connections and closes them, as it has
+ * none to pass them on to, would be tried again without end. This gives the connection up instead.
+ */
+async function applySettings(sql: postgres.Sql) {
+  const unanswered = setTimeout(() => void sql.end({ timeout: 0 }), ANSWER_TIMEOUT_MS);
+  try {
+    await sql.unsafe(settings({ lock_timeout: LOCK_TIMEOUT_MS, ...LOST_CLIENT }));
+  } finally {
+    clearTimeout(unanswered);
+  }
+}
 
 // Each step opens its own connection instead of the server's pool: the CLI runs these with
 // no server, and a restore points one at a scratch database. It stays open until it is ended:
@@ -459,6 +469,8 @@ export async function restoreDatabase(
       .unsafe(`DROP DATABASE IF EXISTS "${scratchName}" WITH (FORCE)`)
       .catch((error: unknown) => console.error(`Could not drop ${scratchName}`, error));
     if (sandboxed) {
+      // Again, as it may have been cut off just now.
+      await applySettings(live).catch(() => {});
       await live
         .unsafe(`DROP ROLE IF EXISTS "${scratchName}"`)
         .catch((error: unknown) => console.error(`Could not drop role ${scratchName}`, error));
