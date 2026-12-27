@@ -366,7 +366,8 @@ bag's step skipped, the empty Bar has "Open a new bag" instead.
 ## Platform
 
 - **Offline.** Everything on every page works without a connection and syncs later, except accounts, users, backups and updates
-  ([ADR 0003](decisions/0003-offline-and-protocol.md)). The sync indicator says when changes are waiting.
+  ([ADR 0003](decisions/0003-offline-and-protocol.md)). The sync indicator says when changes are waiting, and offers to discard
+  one that a proxy or firewall keeps refusing.
 - **Devices.** A responsive web app and installable PWA, and an Android app from the same code. iPhones use the PWA in Safari. Supported
   devices include foldables, folded and unfolded, upright and sideways: the iPhone Duo, whose cover is short and wide, and the Galaxy Z Fold 7,
   whose cover is tall and narrow. The layout follows the size of the page, never the device.

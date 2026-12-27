@@ -63,6 +63,25 @@ describe('client compatibility transport', () => {
     expect((await compatibleFetch(bar, { method: 'POST' })).status).toBe(200);
   });
 
+  it.each([
+    ['answers', async () => json(compatible), true],
+    ['answers that it is newer', async () => json(newer), true],
+    ['is behind a proxy without it', async () => new Response('404', { status: 404 }), false],
+    ['is behind a sign-in page', async () => new Response('<h1>Sign in</h1>'), false],
+    ['is out of reach', () => Promise.reject(new TypeError('Failed to fetch')), false],
+  ] as const)('asks afresh whether the server is there, which %s', async (_, answer, there) => {
+    fetcher.mockResolvedValueOnce(json(compatible)).mockImplementation(answer);
+    const { checkCompatibility, compatibleFetch, isServerThere } = await import('./compatibility');
+    await checkCompatibility();
+    expect(await isServerThere()).toBe(there);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    if (there) return;
+    // Nothing is sent before it answers again.
+    await compatibleFetch(bar, { method: 'POST' }).catch(() => {});
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(String(fetcher.mock.lastCall?.[0])).toMatch(/\/compatibility$/);
+  });
+
   it('detects an upgrade that races a successful bootstrap check', async () => {
     fetcher
       .mockResolvedValueOnce(json(compatible))
@@ -497,6 +516,17 @@ describe('client compatibility transport', () => {
     expect(answer.headers.get('electric-handle')).toBe('handle');
     expect(await answer.json()).toEqual([]);
     onLine.mockRestore();
+  });
+
+  it('is not offline over a waiting write that is known to be blocked', async () => {
+    fetcher.mockResolvedValueOnce(json(compatible)).mockImplementation(async () => rows());
+    const { compatibleShapeFetch } = await import('./compatibility');
+    const { addPendingWrite, getSyncStatus, updateSyncStatus } = await import('./syncStatus');
+    addPendingWrite('blocked');
+    const blocked = { id: 'blocked', title: 'the brew of House Espresso', kind: 'made' } as const;
+    updateSyncStatus({ offline: true, blocked });
+    await compatibleShapeFetch(shape);
+    expect(getSyncStatus()).toMatchObject({ offline: false, blocked });
   });
 
   it('pauses a refused shape, keeps what is pending, and resumes after sign-in', async () => {

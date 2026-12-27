@@ -15,6 +15,7 @@ export const coffees = syncedCollection({
   version: 1,
   schema: coffeeSchema,
   key: (row) => row.id,
+  title: ({ name }) => `the coffee ${name}`,
   requests: {
     insert: (row) => {
       const body = changedFields(createCoffeeSchema, row);
@@ -28,3 +29,6 @@ export const coffees = syncedCollection({
   },
   together: COFFEE_FIELD_GROUPS,
 });
+
+/** For a sentence about what belongs to it, also when it is not on this device. */
+export const coffeeName = (id: string) => coffees.get(id)?.name ?? 'a coffee';

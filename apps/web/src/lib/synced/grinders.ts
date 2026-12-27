@@ -15,6 +15,7 @@ export const grinders = syncedCollection({
   version: 1,
   schema: grinderSchema,
   key: (row) => row.id,
+  title: ({ name }) => `the grinder ${name}`,
   requests: {
     insert: (row) => {
       const body = changedFields(createGrinderSchema, row);

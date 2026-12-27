@@ -17,6 +17,9 @@ export const caffeineEntries = syncedCollection({
   version: 1,
   schema: caffeineEntrySchema,
   key: (entry) => entry.id,
+  title: ({ source, label }) =>
+    source === 'brew' ? `the caffeine of ${label}` : `the drink ${label}`,
+  needs: { brewLogId: 'brewLogs' },
   requests: {
     insert: (row) => {
       const body = changedFields(createCaffeineEntrySchema, row);

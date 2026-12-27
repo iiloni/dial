@@ -56,7 +56,8 @@ it.each([
   compatibleFetch.mockResolvedValueOnce(response);
   const error = await failure(api.updateUserSettings({ sound: false }));
   expect(error).toBeInstanceOf(ApiError);
-  expect(error).toMatchObject({ status, refused });
+  // `isServers` also where the server says nothing of the write, such as for a route it lacks.
+  expect(error).toMatchObject({ status, refused, isServers: marked });
 });
 
 it.each([
@@ -67,7 +68,13 @@ it.each([
   compatibleFetch.mockResolvedValueOnce(answer());
   const error = await failure(api.updateUserSettings({ sound: false }));
   expect(error).not.toBeInstanceOf(ApiError);
-  expect(error).toHaveProperty('name', 'Error');
+  expect(error).toMatchObject({ name: 'Error', isServers: false });
+  const own = answer();
+  own.headers.set(API_PROTOCOL_HEADER, '1');
+  compatibleFetch.mockResolvedValueOnce(own);
+  expect(await failure(api.updateUserSettings({ sound: false }))).toMatchObject({
+    isServers: true,
+  });
 });
 
 it('gives up on a connection that hangs, so the writes behind it are not held up', async () => {
