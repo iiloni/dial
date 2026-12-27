@@ -344,6 +344,20 @@ export function pageAccountGone() {
   return pageUserId !== null && pageAccount() === null;
 }
 
+/**
+ * Whether this change by another tab took this page's account off the device, also if it is back by
+ * now: a tab that the browser had frozen hears of both at once.
+ */
+export function pageAccountLeftBy({ key, newValue }: StorageEvent) {
+  if (!pageUserId || key !== sessionKey(ACCOUNTS_KEY)) return false;
+  try {
+    const listed = z.array(accountSchema).safeParse(JSON.parse(newValue ?? '[]'));
+    return listed.success && !listed.data.some(({ user }) => user.id === pageUserId);
+  } catch {
+    return false;
+  }
+}
+
 /** Forgets an account's session on this device. Its data here is the caller's to remove. */
 export function forgetAccount(userId: string) {
   const wasActive = activeUser()?.id === userId;

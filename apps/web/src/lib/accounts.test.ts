@@ -285,6 +285,25 @@ describe('signing out', () => {
     }
   });
 
+  it('that was cut short does not cost a change that only this page has, without locks', async () => {
+    await signInBoth();
+    localStorage.setItem(auth.removedKey(second.id), 'true');
+    await load();
+    await accounts.finishSignOuts();
+    mocks.storing.mockRejectedValue(new Error('Not stored'));
+    vi.useFakeTimers();
+    try {
+      const stop = accounts.followAccountChanges();
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(localStorage.getItem(auth.removedKey(second.id))).toBeNull();
+      expect(mocks.storing).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('that begins to count is not dropped in place of one that was cut short, without locks', async () => {
     await signInBoth();
     const mark = auth.removedKey(second.id);
@@ -620,6 +639,44 @@ describe('following other tabs', () => {
     expect(mocks.storing).toHaveBeenCalledTimes(3);
     expect(mocks.clearLocalData).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
+    stop();
+  });
+
+  /** What a tab hears that the browser had frozen while the account left and came back. */
+  function thaw() {
+    const key = 'dial-accounts';
+    const listed = localStorage.getItem(key);
+    const without = JSON.stringify([{ user: first, token: 'first-token' }]);
+    for (const newValue of [without, listed])
+      window.dispatchEvent(
+        new StorageEvent('storage', { storageArea: localStorage, key, newValue }),
+      );
+  }
+
+  it('loads again though it hears that the account left only once it is back', async () => {
+    await signInBoth();
+    const stop = accounts.followAccountChanges();
+    thaw();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(assign).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('asks its user once whether to let go of what only this page has', async () => {
+    await signInBoth();
+    const stop = accounts.followAccountChanges();
+    const { StayError } = await import('./leavePage');
+    mocks.storing.mockRejectedValue(new StayError('Kept'));
+    thaw();
+    await vi.waitFor(() => expect(mocks.storing).toHaveBeenCalledOnce());
+    await vi.dynamicImportSettled();
+    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }));
+    await vi.dynamicImportSettled();
+    expect(mocks.storing).toHaveBeenCalledOnce();
+    // It leaves and comes back once more.
+    thaw();
+    await vi.waitFor(() => expect(mocks.storing).toHaveBeenCalledTimes(2));
+    expect(reload).not.toHaveBeenCalled();
     stop();
   });
 

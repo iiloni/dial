@@ -10,6 +10,7 @@ import {
   getSignedInUser,
   isSigningOut,
   pageAccountGone,
+  pageAccountLeftBy,
   removedKey,
   SWITCHED_KEY,
   withAccountStorage,
@@ -130,11 +131,14 @@ async function resolveInterruptedSignOut() {
         // Not that of a count which began since.
         if (isListed(userId)) dropLeftMark(userId, mark);
       }
-    // A draft is worth more than showing the queue, which the next load does.
-    if (openedMarked && isListed(userId) && !isHeld(userId) && !isUpdateReloadBlocked())
-      reloadPage();
+    if (openedMarked && isListed(userId) && !isHeld(userId)) {
+      // A draft, or a change that only this page has, is worth more than showing the queue, which the
+      // next load does.
+      await prepareToLeavePage();
+      if (!isUpdateReloadBlocked()) reloadPage();
+    }
   } catch {
-    // The page is going away; the next one to load tries again.
+    // The page is going away, or has something to keep; the next one to load tries again.
   } finally {
     resolving = false;
   }
@@ -162,6 +166,8 @@ export function followAccountChanges() {
       // Its user keeps the page for changes that are nowhere else.
       if (error instanceof StayError && !isUpdateReloadBlocked()) {
         leaving = false;
+        // Not asked again unless the account leaves once more.
+        wasGone = false;
         return;
       }
       // Another draft is open by now, or it is not stored in ten seconds. The page goes on trying.
@@ -194,6 +200,7 @@ export function followAccountChanges() {
   const onStorage = (event: StorageEvent) => {
     if (event.storageArea !== localStorage) return;
     followAccountNumber();
+    wasGone ||= pageAccountLeftBy(event);
     follow();
     void resolveInterruptedSignOut();
   };
