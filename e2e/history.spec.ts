@@ -19,6 +19,8 @@ const HISTORY = '/insights?view=history';
 const days = (page: Page) => page.getByRole('list', { name: 'Brews by day' });
 const rows = (page: Page) => days(page).getByRole('button');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+/** The filters that are on. */
+const chips = (page: Page) => page.getByRole('list', { name: 'Filters on' }).getByRole('listitem');
 const toast = (page: Page, text: string) =>
   page.locator('[data-sonner-toast]').filter({ hasText: text });
 
@@ -220,14 +222,21 @@ test('filters narrow the list, stay on the device, and a bag opens its own', asy
     .click();
   await sheet.getByRole('button', { name: 'Balanced' }).click();
   await sheet.getByRole('button', { name: 'Show 1 brew' }).click();
-  await expect(page.getByText('1 brew · Kenya · Balanced')).toBeVisible();
+  await expect(page.getByText('1 brew', { exact: true })).toBeVisible();
+  await expect(chips(page)).toHaveText(['Kenya', 'Balanced']);
   await expect(rows(page)).toHaveCount(1);
 
   await page.reload();
   await expectPageOf(page, account);
-  await expect(page.getByText('1 brew · Kenya · Balanced')).toBeVisible({
-    timeout: APP_LOAD_TIMEOUT,
-  });
+  await expect(chips(page)).toHaveText(['Kenya', 'Balanced'], { timeout: APP_LOAD_TIMEOUT });
+  // One comes off by itself, and from the keyboard the focus goes on to the other.
+  await button(page, 'Remove Balanced filter').press('Enter');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(button(page, 'Remove Kenya filter')).toBeFocused();
+  await button(page, 'Filter, 1 on').click();
+  await settled(sheet);
+  await sheet.getByRole('button', { name: 'Balanced' }).click();
+  await sheet.getByRole('button', { name: 'Show 1 brew' }).click();
   await button(page, 'Filter, 2 on').click();
   await settled(sheet);
   await sheet.getByRole('button', { name: 'Balanced' }).click();
@@ -241,7 +250,8 @@ test('filters narrow the list, stay on the device, and a bag opens its own', asy
   await button(page, 'All 2 brews in History').click({ timeout: APP_LOAD_TIMEOUT });
   await expect(page).toHaveURL(/\/insights\?view=history$/);
   const bag = await bagName(page, 'Kenya');
-  await expect(page.getByText(`2 brews · ${bag}`, { exact: true })).toBeVisible();
+  await expect(page.getByText('2 brews', { exact: true })).toBeVisible();
+  await expect(chips(page)).toHaveText([bag]);
   await expect(rows(page)).toHaveCount(2);
 });
 
@@ -414,7 +424,8 @@ test('a list of thousands draws what is in view, and folding keeps the place', a
   await button(page, 'Open its bag').click();
   await button(page, 'All 3,001 brews in History').click();
   const bag = await bagName(page, 'Kenya');
-  await expect(page.getByText(`3,001 brews · ${bag}`)).toBeVisible();
+  await expect(page.getByText('3,001 brews', { exact: true })).toBeVisible();
+  await expect(chips(page)).toHaveText([bag]);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 

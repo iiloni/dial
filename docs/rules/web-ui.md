@@ -87,7 +87,7 @@ In `apps/web/src/components`. [The app shell's map](../code/app-shell.md) says h
 | Some of several choices | `ChoicePills` |
 | A list of short texts | `ChipsField` |
 | Texts the bar has already, while typing | `Suggestions` |
-| Searching and filtering a list | `SearchBar`, or `FilterButton` where there is no search, `FilterSheet`, and `Narrowed` while either is on |
+| Searching and filtering a list | `SearchBar`, or `FilterButton` where there is no search, `FilterSheet`, and `Narrowed`, which says how much is shown and has a chip for each filter that is on |
 | Facts in an open view | `DetailRows`, `NotesCard` |
 | One of two to four choices | `SegmentedChoice` |
 | One of a long list | `SearchList` in a `BottomSheet` |

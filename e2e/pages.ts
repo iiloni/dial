@@ -69,6 +69,22 @@ async function findOne(page: Page) {
   await expect(page.getByText('admin@example.com', { exact: true })).toHaveCount(0);
 }
 
+/** Turns filters on, unless the device remembers them from the last time that the page was open. */
+const filterBy =
+  (...names: string[]) =>
+  async (page: Page) => {
+    if (await page.getByRole('button', { name: `Filter, ${names.length} on` }).isVisible()) return;
+    await press('Filter')(page);
+    const sheet = page.getByRole('dialog', { name: 'Filter' });
+    for (const name of names)
+      await sheet.getByRole('button', { name, exact: true }).first().click();
+    await sheet.getByRole('button', { name: /^Show / }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole('list', { name: 'Filters on' }).getByRole('listitem')).toHaveCount(
+      names.length,
+    );
+  };
+
 /** Has the header say that a change is blocked. `blocked-changes.spec.ts` has one that really is. */
 async function block(page: Page) {
   await page.evaluate(async () => {
@@ -110,6 +126,7 @@ export const PAGES: Audited[] = [
   { name: 'Discard it?', ...BAR, open: [askToDiscard, 'Keep it'] },
   { name: 'Keyboard shortcuts', ...BAR, open: [key('?'), 'Close what is open'] },
   { name: 'Beans', ...BEANS },
+  { name: 'Beans, filtered', ...BEANS, narrow: filterBy('Unopened', 'Harbor'), changes: true },
   { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}`, shows: 'Finish bag' },
   {
     name: 'A question',
@@ -131,6 +148,12 @@ export const PAGES: Audited[] = [
   { name: 'What do you brew with?', ...GEAR, open: [press('New brewer'), 'Kalita Wave'] },
   { name: 'Caffeine', path: '/insights', shows: 'Active caffeine' },
   { name: 'History', ...HISTORY },
+  {
+    name: 'History, filtered',
+    ...HISTORY,
+    narrow: filterBy('Balanced', 'Not tasted'),
+    changes: true,
+  },
   { name: 'A brew', ...HISTORY, open: [press(/Kenya.*Harbor/), 'Made with'] },
   { name: 'History filters', ...HISTORY, open: [press('Filter'), 'Not tasted'] },
   { name: 'Drift', path: '/insights?view=drift', shows: 'Niche' },

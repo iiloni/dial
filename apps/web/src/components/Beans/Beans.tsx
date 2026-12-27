@@ -4,7 +4,7 @@ import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { ChoicePills, toggled } from '@/components/ChoicePills/ChoicePills';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { FilterSheet } from '@/components/FilterSheet/FilterSheet';
-import { Narrowed, SearchBar } from '@/components/SearchBar/SearchBar';
+import { type ActiveFilter, Narrowed, SearchBar } from '@/components/SearchBar/SearchBar';
 import { SlidingList } from '@/components/SlidingList/SlidingList';
 import { Button } from '@/components/ui/button';
 import { getSignedInUser } from '@/lib/auth';
@@ -50,6 +50,7 @@ export function Beans() {
   );
   const field = useRef<HTMLInputElement>(null);
   useAskedSearch(field);
+  const filterButton = useRef<HTMLButtonElement>(null);
 
   if (isAwaited) return null;
   if (coffees.length === 0)
@@ -85,6 +86,7 @@ export function Beans() {
         inputRef={field}
         filters={count}
         onFilters={() => setFiltering(true)}
+        filterRef={filterButton}
       >
         <Button
           className="rounded-2xl px-4 @max-[13.3rlh]:w-11 @max-[13.3rlh]:px-0"
@@ -96,11 +98,14 @@ export function Beans() {
         </Button>
       </SearchBar>
       {isNarrowed && (
-        <Narrowed
-          shown={plural(groups.length, 'coffee')}
-          by={filterWords(filters, roasters)}
-          onClear={clear}
-        />
+        <div className="-my-2">
+          <Narrowed
+            shown={plural(groups.length, 'coffee')}
+            filters={activeFilters(filters, roasters, setFilters)}
+            onClear={clear}
+            clearedTo={filterButton}
+          />
+        </div>
       )}
       {groups.length === 0 ? (
         isNarrowed ? (
@@ -175,15 +180,39 @@ export function Beans() {
   );
 }
 
-/** What is on, in words. */
-function filterWords(filters: CellarFilters, roasters: readonly Roaster[]) {
+/** A chip for each filter that is on. */
+function activeFilters(
+  filters: CellarFilters,
+  roasters: readonly Roaster[],
+  onChange: (filters: CellarFilters) => void,
+): ActiveFilter[] {
   const { statuses, roastLevels, archived } = filters;
   return [
-    ...statuses.map((status) => STATUS_NAMES[status]),
-    ...roastLevels.map((level) => `${ROAST_LEVEL_NAMES[level]} roast`),
-    // One whose last coffee is gone has only its key left.
-    ...filters.roasters.map((key) => roasters.find((each) => each.key === key)?.name ?? key),
-    ...(archived ? ['Archived'] : []),
+    ...statuses.map((status) => ({
+      key: `status:${status}`,
+      label: STATUS_NAMES[status],
+      remove: () => onChange({ ...filters, statuses: toggled(statuses, status) }),
+    })),
+    ...roastLevels.map((level) => ({
+      key: `roast:${level}`,
+      label: `${ROAST_LEVEL_NAMES[level]} roast`,
+      remove: () => onChange({ ...filters, roastLevels: toggled(roastLevels, level) }),
+    })),
+    ...filters.roasters.map((key) => ({
+      key: `roaster:${key}`,
+      // One whose last coffee is gone has only its key left.
+      label: roasters.find((each) => each.key === key)?.name ?? key,
+      remove: () => onChange({ ...filters, roasters: toggled(filters.roasters, key) }),
+    })),
+    ...(archived
+      ? [
+          {
+            key: 'archived',
+            label: 'Archived',
+            remove: () => onChange({ ...filters, archived: false }),
+          },
+        ]
+      : []),
   ];
 }
 

@@ -1,6 +1,7 @@
 import { tasteBucketSchema } from '@dial/shared';
 import { ChoicePills, toggled } from '@/components/ChoicePills/ChoicePills';
 import { FilterSheet } from '@/components/FilterSheet/FilterSheet';
+import type { ActiveFilter } from '@/components/SearchBar/SearchBar';
 import { TASTE_LABELS } from '@/components/TasteMark/TasteMark';
 import {
   type HistoryFilters,
@@ -69,13 +70,25 @@ export function HistoryFilterSheet({
   );
 }
 
-/** What is on, in words. */
-export function filterWords(filters: HistoryFilters, options: HistoryOptions) {
+/** A chip for each filter that is on. */
+export function activeFilters(
+  filters: HistoryFilters,
+  options: HistoryOptions,
+  onChange: (filters: HistoryFilters) => void,
+): ActiveFilter[] {
   return [
     ...LISTS.flatMap(([list]) =>
-      // What has no brews left has no name here either.
-      filters[list].map((id) => options[list].find(({ value }) => value === id)?.label ?? 'Gone'),
+      filters[list].map((id) => ({
+        key: `${list}:${id}`,
+        // What has no brews left has no name here either.
+        label: options[list].find(({ value }) => value === id)?.label ?? 'Gone',
+        remove: () => onChange({ ...filters, [list]: toggled(filters[list], id) }),
+      })),
     ),
-    ...filters.tastes.map((taste) => TASTE_NAMES[taste]),
+    ...filters.tastes.map((taste) => ({
+      key: `taste:${taste}`,
+      label: TASTE_NAMES[taste],
+      remove: () => onChange({ ...filters, tastes: toggled(filters.tastes, taste) }),
+    })),
   ];
 }
