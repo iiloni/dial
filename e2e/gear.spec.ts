@@ -124,6 +124,10 @@ testEverySize('the list, a grinder and its log are', {
     await expect(amount).toBeInViewport({ ratio: 0.99 });
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+    // Beside the list, it lies over the view's Close for as long as it shows.
+    const discarded = toast(page, 'Discarded the entry');
+    await discarded.getByRole('button', { name: 'Close toast' }).click();
+    await expect(discarded).toHaveCount(0);
     await button(page, 'Close').click();
     await expect(page).toHaveURL(/\/cellar\?view=gear$/);
   },
