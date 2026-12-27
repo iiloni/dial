@@ -24,6 +24,7 @@ vi.mock('./localStore', () => ({
   countQueuedWrites: mocks.countQueuedWrites,
   deleteLocalDatabase: async () => {},
   deleteOutbox: async () => {},
+  isInUse: (error: unknown) => error instanceof DOMException,
 }));
 vi.mock('./pageLoad', () => ({ loadPage: mocks.assign, reloadPage: mocks.reload }));
 
@@ -281,6 +282,109 @@ describe('signing out', () => {
     expect(localStorage.getItem(auth.removedKey('gone'))).toBeNull();
     expect(mocks.clearLocalData.mock.calls).toEqual([['gone'], ['gone']]);
     warn.mockRestore();
+  });
+
+  describe('that left data still in use by a tab that is closing', () => {
+    const inUse = () => new DOMException('In use', 'NoModificationAllowedError');
+    const marked = (userId: string) => localStorage.getItem(auth.removedKey(userId)) === 'true';
+    let warn: ReturnType<typeof vi.spyOn>;
+    beforeEach(async () => {
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await signInBoth();
+      localStorage.setItem(auth.removedKey('gone'), 'true');
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      warn.mockRestore();
+      mocks.clearLocalData.mockReset().mockResolvedValue();
+    });
+
+    it('deletes it a moment later, and the app starts meanwhile', async () => {
+      mocks.clearLocalData.mockRejectedValueOnce(inUse());
+      // No time passes here, so this would never end if a start waited.
+      await accounts.finishSignOuts();
+      expect(marked('gone')).toBe(true);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(marked('gone')).toBe(false);
+      expect(mocks.clearLocalData).toHaveBeenCalledTimes(2);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('deletes it a moment after another account signs out, which loads no page', async () => {
+      mocks.clearLocalData.mockRejectedValueOnce(inUse()).mockRejectedValueOnce(inUse());
+      await accounts.signOutAccount({ user: first, token: 'first-token' });
+      expect(auth.getAccounts()).toEqual([{ user: second, token: 'second-token' }]);
+      expect(marked(first.id)).toBe(true);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(marked(first.id)).toBe(false);
+      expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('leaves it to the next start if it is never let go, and holds up no other', async () => {
+      localStorage.setItem(auth.removedKey('other'), 'true');
+      mocks.clearLocalData.mockImplementation(async (userId) => {
+        if (userId === 'gone') throw inUse();
+      });
+      await accounts.finishSignOuts();
+      expect(marked('other')).toBe(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(marked('gone')).toBe(true);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(mocks.clearLocalData.mock.calls.filter(([userId]) => userId === 'gone')).toHaveLength(
+        4,
+      );
+    });
+
+    it('tries only once when it fails for another reason', async () => {
+      mocks.clearLocalData.mockRejectedValue(new Error('Broken'));
+      await accounts.finishSignOuts();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mocks.clearLocalData).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the data of an account that has signed in again', async () => {
+      mocks.clearLocalData.mockRejectedValue(inUse());
+      await accounts.finishSignOuts();
+      expect(mocks.clearLocalData).toHaveBeenCalledOnce();
+      signIn('new-token', { id: 'gone', name: '', email: 'gone@example.com' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(mocks.clearLocalData).toHaveBeenCalledOnce();
+    });
+
+    it('takes the lock of the account for each try, and not between them', async () => {
+      let held = 0;
+      const tries: number[] = [];
+      Object.defineProperty(navigator, 'locks', {
+        configurable: true,
+        value: {
+          request: async (name: string, run: () => Promise<unknown>) => {
+            if (name !== auth.removedKey('gone')) return run();
+            held += 1;
+            try {
+              return await run();
+            } finally {
+              held -= 1;
+            }
+          },
+        },
+      });
+      try {
+        mocks.clearLocalData.mockImplementation(async () => {
+          tries.push(held);
+          throw inUse();
+        });
+        await accounts.finishSignOuts();
+        expect(held).toBe(0);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(held).toBe(0);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(tries).toEqual([1, 1, 1, 1]);
+      } finally {
+        Reflect.deleteProperty(navigator, 'locks');
+      }
+    });
   });
 
   it('that finished leaves no mark once the app next starts', async () => {
