@@ -198,8 +198,11 @@ take stays** (`dropDependants`, `blockedWrites.ts`):
 
 - When the discarded change made a row, later changes to that row go, and so does what `needs` it, such as the bag of a
   coffee or the brew from a bag. That goes on: the caffeine of that brew goes as well.
-- A field that only `mentions` the row, such as a brew's grinder, is emptied, and the change stays.
-- An edit or a delete that is discarded takes nothing along.
+- A field that only `mentions` the row, such as a brew's grinder, is emptied, and the change stays. An edit leaves the
+  grinder that the brew had.
+- When the discarded change deleted a row or moved it, later deletes of what that row `holds` go: a coffee's bag that comes
+  back keeps the coffee, and a brew its bag.
+- Nothing else goes with an edit or a delete.
 - Grams that a later change predicted move by what the discarded one had taken (`weights`), so a bag has right away what
   the server will say. This also holds when the server itself refuses a change.
 
@@ -329,8 +332,9 @@ lists named here.
    ```
 
    A row that names others says which it cannot do without (`needs`) and which the server clears when they are gone
-   (`mentions`), as field and collection id: `needs: { bagId: 'bags' }`. `weights` lists the grams that other changes take
-   from. [Blocked changes](#blocked-changes) says what they are for.
+   (`mentions`), as field and collection id: `needs: { bagId: 'bags' }`. `holds` lists those that the server does not delete
+   while the row is there, and `weights` the grams that other changes take from. [Blocked changes](#blocked-changes) says
+   what they are for.
 
    A request gets only what the outbox kept of the change, which an older build may have written, so parse it.
    `insertSets` is for a create that also changes a row the server has already, as `userSettings` does.

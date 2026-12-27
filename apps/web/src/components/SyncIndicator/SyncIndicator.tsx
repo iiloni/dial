@@ -20,7 +20,7 @@ const waitingBehind = (count: number) =>
 const LOSES: Record<BlockedChange['kind'], string> = {
   made: 'It was never saved on your server, so it goes from this device too, with what you did since that needs it.',
   changed: 'This change is undone. What you changed after it stays.',
-  deleted: 'What you deleted comes back.',
+  deleted: 'What you deleted comes back, with anything you deleted since that it needs.',
 };
 
 /** Why changes do not reach the server, or null when they do. */

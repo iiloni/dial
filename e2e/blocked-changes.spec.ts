@@ -266,6 +266,53 @@ test('a discarded coffee takes along the bag and the brew made from it, and noth
   await expect(page.getByText('A change could not be saved')).toHaveCount(0);
 });
 
+test('a discarded grinder leaves a brew the one it had, and a brew that comes back its bag', async ({
+  page,
+  context,
+}) => {
+  const { account, ids, grinderId } = await openBar(page, [
+    { name: 'Kenya', pulled: 4.3 },
+    { name: 'Huila' },
+  ]);
+  const [kenya = '', huila = ''] = ids;
+  await agrees(page, account);
+  const [brewId = ''] = (await idsOf(page, 'brewLogs')) as string[];
+  const proxy = await putInFront(context, writesTo('grinders'));
+  await page.evaluate(async (brewId) => {
+    const { addGrinder } = await import(/* @vite-ignore */ '/src/lib/grinders.ts');
+    const { updateBrew } = await import(/* @vite-ignore */ '/src/lib/brews.ts');
+    const other = addGrinder({ name: 'DF64', scaleMin: 0, scaleMax: 10, scaleStep: 0.1 });
+    updateBrew(brewId, { grinderId: other });
+    updateBrew(brewId, { notes: 'Sweet' });
+  }, brewId);
+  await says(page, 'Blocked · 3 unsaved');
+  expect(await idsOf(page, 'brewLogs', 'snapshotGrinderName')).toEqual(['DF64']);
+  await discard(page);
+  await agrees(page, account);
+  const brew = { grinderId, snapshotGrinderName: 'Niche', notes: 'Sweet' };
+  expect(await shownRows(page, 'brewLogs')).toMatchObject([brew]);
+  proxy.end();
+
+  // The server would not delete a bag of a brew that is there.
+  await putInFront(context, writesTo('brews'));
+  await page.evaluate(
+    async ([brewId, kenya, huila]) => {
+      const { deleteBrew } = await import(/* @vite-ignore */ '/src/lib/brews.ts');
+      const { deleteBag } = await import(/* @vite-ignore */ '/src/lib/bags.ts');
+      deleteBrew(brewId);
+      deleteBag(kenya);
+      deleteBag(huila);
+    },
+    [brewId, kenya, huila] as const,
+  );
+  await says(page, 'Blocked · 3 unsaved');
+  await discard(page);
+  await agrees(page, account);
+  expect(await idsOf(page, 'bags')).toEqual([kenya]);
+  expect(await shownRows(page, 'brewLogs')).toMatchObject([{ ...brew, deletedAt: null }]);
+  await expect(page.getByText('A change could not be saved')).toHaveCount(0);
+});
+
 for (const [what, answer] of [
   ['a network that wants a sign-in first', signInPage],
   ['a proxy whose server is away', page404],

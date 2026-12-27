@@ -15,14 +15,14 @@ export class BlockedError extends Error {
 
 /** Names a blocked change, and what was done, for the user to tell which one it is. */
 export function describeChange(
-  { type, original, modified, changes }: PendingMutation,
+  mutation: PendingMutation,
   { title, insertSets }: Pick<Synced, 'title' | 'insertSets'>,
 ): Omit<BlockedChange, 'id'> {
-  const isDeleted = type === 'delete' || Boolean((changes as { deletedAt?: unknown }).deletedAt);
+  const { type, original, modified } = mutation;
   return {
     title: title(type === 'delete' ? original : modified),
     // A create that may find its row there is an edit to whoever made it.
-    kind: isDeleted ? 'deleted' : type === 'insert' && !insertSets ? 'made' : 'changed',
+    kind: deletes(mutation) ? 'deleted' : type === 'insert' && !insertSets ? 'made' : 'changed',
   };
 }
 
@@ -56,19 +56,86 @@ export function isLostWithout(
   return type !== 'delete' && goneIn(needs, fieldsOf(mutation), isGone).length > 0;
 }
 
-/** Takes the rows that are gone out of a change that can do without, as the server would. */
+/** The rows a change left as they were, by `globalKey`, as far as `forgetGone` has set them. */
+export type Forgotten = Map<string, Record<string, unknown>>;
+
+/**
+ * Takes the rows that are gone out of a change that can do without, and out of the row it was made
+ * on, which an earlier change may have pointed to one. Give the changes in their order. Returns
+ * whether there was one: an edit can have nothing left to send then.
+ */
 export function forgetGone(
   mutation: PendingMutation,
-  { mentions }: Pick<Synced, 'mentions'>,
+  { mentions = {} }: Pick<Synced, 'mentions'>,
   isGone: IsGone,
+  forgotten: Forgotten,
 ) {
-  if (mutation.type === 'delete') return false;
-  const fields = goneIn(mentions, fieldsOf(mutation), isGone);
-  if (fields.length === 0) return false;
-  const none = Object.fromEntries(fields.map((field) => [field, null]));
-  Object.assign(mutation, {
-    modified: { ...mutation.modified, ...none },
-    changes: { ...mutation.changes, ...none },
-  });
+  const { type, globalKey } = mutation;
+  if (type === 'delete') return false;
+  const before = forgotten.get(globalKey) ?? {};
+  const original: Record<string, unknown> = { ...mutation.original };
+  const modified: Record<string, unknown> = { ...mutation.modified };
+  const changes: Record<string, unknown> = { ...mutation.changes };
+  const left = { ...before };
+  let found = false;
+  for (const [field, { in: collectionId, follows = [], keepsOld }] of Object.entries(mentions)) {
+    const isIn = (row: object) => goneIn({ [field]: collectionId }, row, isGone).length > 0;
+    const fields = [field, ...follows];
+    if (isIn(original)) {
+      found = true;
+      for (const each of fields) original[each] = before[each] ?? null;
+    }
+    if (!isIn(modified)) continue;
+    found = true;
+    const isSet = field in changes;
+    for (const each of fields) {
+      left[each] = isSet && !(keepsOld && type === 'update') ? null : (original[each] ?? null);
+      modified[each] = left[each];
+      if (!isSet) continue;
+      if (keepsOld && type === 'update') delete changes[each];
+      else changes[each] = null;
+    }
+  }
+  if (!found) return false;
+  forgotten.set(globalKey, left);
+  Object.assign(mutation, { modified, changes, ...(type === 'update' && { original }) });
   return true;
+}
+
+/** Whether a change leaves its row deleted, for good or until it is restored. */
+const deletes = ({ type, changes }: PendingMutation) =>
+  type === 'delete' || Boolean((changes as { deletedAt?: unknown }).deletedAt);
+
+/**
+ * The rows that stay where they were since the change that deleted or moved them is discarded. The
+ * server does not delete what they hold, though a later change could count on it.
+ */
+export function rowsThatStay() {
+  const rows = new Map<string, { row: object; holds: Readonly<Record<string, string>> }>();
+  const isAboutHeld = (mutation: PendingMutation, holds: Readonly<Record<string, string>>) =>
+    deletes(mutation) || Object.keys(holds).some((field) => field in mutation.changes);
+  return {
+    /** A change that is undone. */
+    undone(mutation: PendingMutation, { holds = {} }: Pick<Synced, 'holds'>) {
+      const { type, globalKey, original } = mutation;
+      if (type === 'insert' || !isAboutHeld(mutation, holds)) return;
+      if (!(original as { deletedAt?: unknown }).deletedAt)
+        rows.set(globalKey, { row: original, holds });
+    },
+    /** A later one that is still made. */
+    made(mutation: PendingMutation) {
+      const stays = rows.get(mutation.globalKey);
+      if (!stays) return;
+      if (deletes(mutation)) rows.delete(mutation.globalKey);
+      else Object.assign(stays, { row: { ...stays.row, ...mutation.changes } });
+    },
+    /** Whether the server would refuse this one for them. */
+    refuse: ({ type, collection, key }: PendingMutation) =>
+      type === 'delete' &&
+      [...rows.values()].some(({ row, holds }) =>
+        Object.entries(holds).some(
+          ([field, id]) => id === collection.id && valueAt(row, field) === key,
+        ),
+      ),
+  };
 }

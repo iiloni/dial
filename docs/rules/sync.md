@@ -43,7 +43,7 @@ steps to add or change a collection, the known limits and how to test.
 - Every transaction on the outbox's IndexedDB, a read too, commits before the page does anything else: a change waits behind the
   others, and a reload undoes one that still waits. A change that reads first says `'commits later'`.
 - Say "Blocked" only of a refusal that Dial did not give while the server itself answers (`isServerThere`). A collection whose rows
-  name others lists them in `needs` or `mentions`, or a discarded change leaves some that the server refuses.
+  name others lists them in `needs`, `mentions` and `holds`, or a discarded change leaves some that the server refuses.
 - The outbox gives up on errors whose message names a 4xx. Errors it tries again keep their fixed messages
   (`classifyWriteError`).
 

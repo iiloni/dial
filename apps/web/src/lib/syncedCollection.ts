@@ -83,6 +83,15 @@ const shapeOptions = (id: string) => ({
 /** Sends a change. Null when it is none the server takes. */
 type Request = Promise<TxidResponse> | null;
 
+export type Mention = {
+  /** The collection its row is in. */
+  in: string;
+  /** What the server works out from that row, such as its name. */
+  follows?: readonly string[];
+  /** An edit that cannot have the row leaves the field as it was, where null would lose that. */
+  keepsOld?: boolean;
+};
+
 /** What the write engine (`collections.ts`) needs to know about a collection. */
 export interface WriteRules {
   /**
@@ -104,7 +113,9 @@ export interface WriteRules {
    */
   needs?: Readonly<Record<string, string>>;
   /** Those that name one it can do without: it stores null for a row that is gone. */
-  mentions?: Readonly<Record<string, string>>;
+  mentions?: Readonly<Record<string, Mention>>;
+  /** Those that name a row the server does not delete while this one is there (409). */
+  holds?: Readonly<Record<string, string>>;
   /** Fields in grams, which the server changes by difference where a change is only predicted. */
   weights?: readonly string[];
   /** The groups of fields that are always sent and stored as one. */
@@ -114,6 +125,8 @@ export interface WriteRules {
    * row (an upsert).
    */
   insertSets?: (row: object) => object;
+  /** Such a create's row without what it set, which is how the user has it once that is undone. */
+  blank?: (row: object) => object;
 }
 
 export type SyncedCollection<TRow extends object = Record<string, unknown>> = Collection<

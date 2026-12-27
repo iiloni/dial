@@ -144,7 +144,7 @@ function askToDiscard() {
 it.each([
   ['made', 'It was never saved on your server'],
   ['changed', 'This change is undone.'],
-  ['deleted', 'What you deleted comes back.'],
+  ['deleted', 'What you deleted comes back'],
 ] as const)('asks before it discards a change, and says what goes: %s', async (kind, text) => {
   mocks.discard.mockResolvedValue();
   updateSyncStatus({ blocked: { ...brew, kind }, pending: 2 });

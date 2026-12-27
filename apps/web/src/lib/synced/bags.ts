@@ -13,6 +13,7 @@ export const bags = syncedCollection({
   key: (row) => row.id,
   title: ({ coffeeId }) => `the bag of ${coffeeName(coffeeId)}`,
   needs: { coffeeId: 'coffees' },
+  holds: { coffeeId: 'coffees' },
   weights: ['remainingWeightGrams'],
   requests: {
     insert: (row) => {

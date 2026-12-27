@@ -1,7 +1,7 @@
 import type { PendingMutation } from '@tanstack/react-db';
-import { beforeAll, expect, it, vi } from 'vitest';
-import type { IsGone } from './blockedWrites';
-import { describeChange, forgetGone, isLostWithout } from './blockedWrites';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Forgotten, IsGone } from './blockedWrites';
+import { describeChange, forgetGone, isLostWithout, rowsThatStay } from './blockedWrites';
 
 vi.mock('./auth', () => ({
   getAuthToken: () => 'token',
@@ -36,6 +36,7 @@ const change = (id: string, type: 'insert' | 'update' | 'delete', row: object, c
   ({
     type,
     key: 'key',
+    globalKey: `${id} key`,
     collection: { id },
     original: type === 'insert' ? {} : row,
     modified: { ...row, ...changes },
@@ -113,12 +114,82 @@ it('loses an edit that moves a brew to a bag that is gone, and no other of a bre
 });
 
 it('keeps a brew without the grinder, portion and brew that it names', () => {
-  const row = { grinderId: 'x', freezeIntervalId: 'y', previousBrewId: 'z', bagId: 'bag' };
+  const row = {
+    grinderId: 'x',
+    snapshotGrinderName: 'DF64',
+    freezeIntervalId: 'y',
+    previousBrewId: 'z',
+    bagId: 'bag',
+  };
   const brew = change('brewLogs', 'insert', row);
   const lost = gone('grinders x', 'freezeIntervals y', 'brewLogs z');
   expect(isLostWithout(brew, rules('brewLogs'), lost)).toBe(false);
-  expect(forgetGone(brew, rules('brewLogs'), lost)).toBe(true);
-  const left = { grinderId: null, freezeIntervalId: null, previousBrewId: null, bagId: 'bag' };
+  const forgotten: Forgotten = new Map();
+  expect(forgetGone(brew, rules('brewLogs'), lost, forgotten)).toBe(true);
+  const left = {
+    grinderId: null,
+    snapshotGrinderName: null,
+    freezeIntervalId: null,
+    previousBrewId: null,
+    bagId: 'bag',
+  };
   expect(brew).toMatchObject({ modified: left, changes: left });
-  expect(forgetGone(brew, rules('brewLogs'), lost)).toBe(false);
+  expect(forgetGone(brew, rules('brewLogs'), lost, forgotten)).toBe(false);
+  // An edit made on top of that has them in its row.
+  const edit = change('brewLogs', 'update', row, { rating: 3 });
+  expect(forgetGone(edit, rules('brewLogs'), lost, forgotten)).toBe(true);
+  expect(edit).toMatchObject({ original: left, modified: left });
+  expect(edit.changes).toEqual({ rating: 3 });
+});
+
+it('leaves a brew the grinder it had where an edit gave it one that is gone', () => {
+  const lost = gone('grinders new', 'freezeIntervals new');
+  const forgotten: Forgotten = new Map();
+  const old = { grinderId: 'old', snapshotGrinderName: 'Niche', freezeIntervalId: 'old' };
+  const news = { grinderId: 'new', snapshotGrinderName: 'DF64' };
+  const edit = change('brewLogs', 'update', old, { ...news, freezeIntervalId: 'new', rating: 3 });
+  expect(forgetGone(edit, rules('brewLogs'), lost, forgotten)).toBe(true);
+  // Its coffee went back into the old portion.
+  expect(edit.changes).toEqual({ freezeIntervalId: null, rating: 3 });
+  expect(edit.modified).toEqual({ ...old, freezeIntervalId: null, rating: 3 });
+  const next = change('brewLogs', 'update', { ...old, ...news }, { rating: 4 });
+  expect(forgetGone(next, rules('brewLogs'), lost, forgotten)).toBe(true);
+  expect(next.modified).toEqual({ ...old, rating: 4 });
+});
+
+describe('what stays since a change is discarded', () => {
+  const at = { bagId: 'bag', brewerId: 'brewer', grinderId: 'grinder', deletedAt: null };
+  const deleted = { deletedAt: '2026-12-01T00:00:00.000Z' };
+  const remove = (id: string, key: string) =>
+    ({ ...change(id, 'delete', {}), key }) as unknown as PendingMutation;
+
+  it.each([
+    ['a brew that comes back', deleted],
+    ['a brew that was moved', { bagId: 'other', brewerId: 'other', grinderId: 'other' }],
+  ])('holds what it needs: %s', (_, changes) => {
+    const staying = rowsThatStay();
+    staying.undone(change('brewLogs', 'update', at, changes), rules('brewLogs'));
+    for (const [id, key] of [
+      ['bags', 'bag'],
+      ['brewers', 'brewer'],
+      ['grinders', 'grinder'],
+    ] as const)
+      expect(staying.refuse(remove(id, key))).toBe(true);
+    expect(staying.refuse(remove('bags', 'elsewhere'))).toBe(false);
+    expect(staying.refuse(change('bags', 'update', {}))).toBe(false);
+    // Deleted again by a change that is still made, or moved.
+    staying.made(change('brewLogs', 'update', at, { brewerId: 'other' }));
+    expect(staying.refuse(remove('brewers', 'brewer'))).toBe(false);
+    expect(staying.refuse(remove('bags', 'bag'))).toBe(true);
+    staying.made(change('brewLogs', 'update', at, deleted));
+    expect(staying.refuse(remove('bags', 'bag'))).toBe(false);
+  });
+
+  it('holds nothing for another change, or for a row that was deleted before it', () => {
+    const staying = rowsThatStay();
+    staying.undone(change('brewLogs', 'update', at, { rating: 3 }), rules('brewLogs'));
+    staying.undone(change('brewLogs', 'insert', at), rules('brewLogs'));
+    staying.undone(change('brewLogs', 'delete', { ...at, ...deleted }), rules('brewLogs'));
+    expect(staying.refuse(remove('bags', 'bag'))).toBe(false);
+  });
 });

@@ -14,9 +14,11 @@ import { isSigningOut } from './auth';
 import {
   BlockedError,
   describeChange,
+  type Forgotten,
   forgetGone,
   type IsGone,
   isLostWithout,
+  rowsThatStay,
 } from './blockedWrites';
 import {
   CompatibilityError,
@@ -388,15 +390,16 @@ function noteBlocked({ id, metadata }: QueuedWrite, left: PendingMutation[]) {
 
 /**
  * Drops the change that something in front of the server keeps refusing, and undoes it here, with
- * the later ones that need what it would have made. The rest is then sent. One that gets through
- * after all before then stays. Throws when nothing can be dropped now.
+ * the later ones that count on it. The rest is then sent. One that gets through after all before then
+ * stays. Throws when nothing can be dropped now.
  */
 export async function discardBlockedWrite(id: string) {
   // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to send before the wait is over.
   const sender = executor['executor'];
   // It may be on its way.
   await sender?.executeAll().catch(() => {});
-  if (getSyncStatus().blocked?.id !== id || isSigningOut()) return;
+  // By the outbox and not by what is shown: that try may have failed in another way.
+  if (!queuedWrites().some((write) => write.id === id) || isSigningOut()) return;
   if (!onlineDetector.isOnline()) throw new Error('Nothing can be sent now.');
   discarded.add(id);
   await dropDependants(id);
@@ -405,9 +408,9 @@ export async function discardBlockedWrite(id: string) {
 }
 
 /**
- * Takes out of the outbox what was built on the rows that a discarded write would have made: the
- * server would refuse it, change by change, and say that they were deleted on another device. What
- * it takes without them stays. A change goes with all that it predicts. Stored before the discarded
+ * Takes out of the outbox what was built on a discarded write: the server would refuse it, change by
+ * change, and say that something was deleted on another device or still in use. What it takes
+ * without that write stays. A change goes with all that it predicts. Stored before the discarded
  * one leaves, so that no page sends them without it.
  */
 async function dropDependants(id: string) {
@@ -418,9 +421,12 @@ async function dropDependants(id: string) {
   const nameOf = (collectionId: string, key: unknown) => JSON.stringify([collectionId, key]);
   const gone = new Set<string>();
   const isGone: IsGone = (collectionId, key) => gone.has(nameOf(collectionId, key));
+  const forgotten: Forgotten = new Map();
+  const staying = rowsThatStay();
   const lose = (mutations: readonly PendingMutation[]) => {
     for (const mutation of mutations) {
       undone.add(mutation);
+      staying.undone(mutation, syncedOf(mutation));
       const { type, collection, key } = mutation;
       // An earlier try may have got through though its answer was lost.
       if (type === 'insert' && !streamedRow(collection, key)) gone.add(nameOf(collection.id, key));
@@ -428,6 +434,7 @@ async function dropDependants(id: string) {
   };
   lose(write.mutations);
   const changed = new Set<string>();
+  const cleared = new Set<State>();
   const out: { from: QueuedWrite; rows: Set<string> }[] = [];
   for (const later of queue.slice(place + 1)) {
     const rows = new Set<string>();
@@ -435,7 +442,13 @@ async function dropDependants(id: string) {
       const [own, ...predicted] = mutations;
       const synced = own && syncedCollections.get(own.collection.id);
       if (!synced) continue;
-      const isLost = isLostWithout(own, synced, isGone);
+      let isLost = isLostWithout(own, synced, isGone) || staying.refuse(own);
+      if (!isLost && forgetGone(own, synced, isGone, forgotten)) {
+        changed.add(later.id);
+        cleared.add(own.collection._state);
+        // All it did was to name what is gone.
+        isLost = own.type === 'update' && Object.keys(own.changes).length === 0;
+      }
       const lost = isLost
         ? mutations
         : predicted.filter(({ type, collection, key }) => {
@@ -443,7 +456,7 @@ async function dropDependants(id: string) {
           });
       lose(lost);
       for (const { globalKey } of lost) rows.add(globalKey);
-      if (!isLost && forgetGone(own, synced, isGone)) changed.add(later.id);
+      for (const mutation of mutations) if (!lost.includes(mutation)) staying.made(mutation);
     }
     if (rows.size === 0) continue;
     changed.add(later.id);
@@ -451,6 +464,7 @@ async function dropDependants(id: string) {
   }
   // While they are still there, so that what they did comes out of the rows of the others.
   const corrected = showThroughNewer();
+  for (const state of cleared) state.recomputeOptimisticState(true);
   for (const { from, rows } of out) takeOut(from, rows);
   // Nothing is left of these to send.
   const emptied = out.map(({ from }) => from).filter(({ mutations }) => mutations.length === 0);
@@ -658,7 +672,10 @@ function showThroughNewer() {
           if (!failed) older.set(globalKey, { fields: mutation.modified, deleted: false });
           // The writes after it get the row another device made, or have none to edit.
           else if (!before)
-            older.set(globalKey, { fields: streamed ?? {}, deleted: streamed === undefined });
+            older.set(globalKey, {
+              fields: streamed ?? synced.blank?.(mutation.modified) ?? {},
+              deleted: !streamed && !synced.blank,
+            });
         } else if (type === 'delete') {
           older.set(globalKey, { fields: before?.fields ?? {}, deleted: !failed });
         } else {

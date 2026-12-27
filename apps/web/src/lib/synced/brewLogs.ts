@@ -34,10 +34,12 @@ export const brewLogs = syncedCollection({
   title: ({ snapshotCoffeeName }) => `the brew of ${snapshotCoffeeName}`,
   needs: { bagId: 'bags', brewerId: 'brewers' },
   mentions: {
-    grinderId: 'grinders',
-    freezeIntervalId: 'freezeIntervals',
-    previousBrewId: 'brewLogs',
+    grinderId: { in: 'grinders', follows: ['snapshotGrinderName'], keepsOld: true },
+    // Not the old one: an edit has given its coffee back by then.
+    freezeIntervalId: { in: 'freezeIntervals' },
+    previousBrewId: { in: 'brewLogs' },
   },
+  holds: { bagId: 'bags', brewerId: 'brewers', grinderId: 'grinders' },
   requests: {
     insert: (row) => {
       const body = changedFields(createBrewSchema, row);

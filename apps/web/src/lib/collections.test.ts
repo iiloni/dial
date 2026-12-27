@@ -682,11 +682,33 @@ describe('a change that something in front of the server refuses', () => {
       online.mockRestore();
     });
 
+    it('goes also when the try it waited for failed in another way', async () => {
+      refuse('create Kitchen');
+      ignore(create('1', 'Kitchen'));
+      await waitBlocked('the Kitchen');
+      const { id = '' } = blocked() ?? {};
+      let fail = (_: Error) => {};
+      mocks.send.mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            fail = reject;
+          }),
+      );
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(sent()).toHaveLength(2);
+      const gone = collections.discardBlockedWrite(id);
+      fail(new errors.ApiError(502, 'Bad Gateway'));
+      await gone;
+      expect(names()).toEqual([]);
+      expect(mocks.stored.size).toBe(0);
+      expect(sent()).toHaveLength(2);
+    });
+
     describe('with what was built on it', () => {
       const box = { ...jar, id: '019bd4c0-0000-7000-8000-0000000000b1', name: 'Box' };
       const lid = { ...jar, id: '019bd4c0-0000-7000-8000-0000000000b2', name: 'Lid' };
       beforeEach(async () => {
-        mocks.jarRules = { needs: { on: 'shelves' }, mentions: { near: 'shelves' } };
+        mocks.jarRules = { needs: { on: 'shelves' }, mentions: { near: { in: 'shelves' } } };
         mocks.rows = { shelves: [garden], jars: [jar] };
         await load();
       });
@@ -729,6 +751,29 @@ describe('a change that something in front of the server refuses', () => {
           expect(status.getSyncStatus()).toMatchObject({ pending: 0, blocked: null });
           expect(mocks.stored.size).toBe(0);
           expect(mocks.toast).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each([false, true])(
+        'takes along the deletion of what its row needs, once that row is back (reloaded: %s)',
+        async (reloads) => {
+          mocks.jarRules = { needs: { on: 'shelves' }, holds: { on: 'shelves' } };
+          const held = { ...jar, on: kitchen.id };
+          mocks.rows = { shelves: [kitchen, garden], jars: [held] };
+          await load();
+          refuse(`delete ${beans}`);
+          ignore(collections.write(() => made.jars.delete(beans)));
+          ignore(collections.write(() => made.shelves.delete(kitchen.id)));
+          ignore(collections.write(() => made.shelves.delete(garden.id)));
+          await vi.waitFor(() => expect(mocks.stored.size).toBe(3));
+          if (reloads) await load();
+          await waitBlocked('the Beans');
+          mocks.send.mockClear();
+          await discard();
+          expect(sent()).toEqual([`delete ${garden.id}`]);
+          expect(names()).toContain('Kitchen');
+          expect(made.jars.has(beans)).toBe(true);
+          expect(mocks.stored.size).toBe(0);
         },
       );
 
@@ -2988,6 +3033,37 @@ describe('the user’s settings', () => {
     ]);
     expect(mocks.toast).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])(
+    'keep a later change when the one that made them is refused (reloaded: %s)',
+    async (reloads) => {
+      const { userSettings } = await import('./synced/userSettings');
+      mocks.send.mockRejectedValue(new TypeError('Failed to fetch'));
+      ignore(collections.write(() => userSettings.insert({ ...settings, sound: false })));
+      ignore(
+        collections.write(() =>
+          userSettings.update('user-1', (draft) => {
+            draft.bedtime = '22:15';
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+      mocks.send.mockReset().mockImplementation(async (_, body: object) => {
+        if ('sound' in body) throw new errors.ApiError(400, '{"error":"x"}', true);
+        throw new TypeError('Failed to fetch');
+      });
+      await load();
+      await vi.waitFor(() => expect(mocks.stored.size).toBe(1));
+      if (reloads) await load();
+      const { userSettings: shown } = await import('./synced/userSettings');
+      await vi.waitFor(() =>
+        expect(shown.get('user-1')).toMatchObject({
+          bedtime: '22:15',
+          sound: DEFAULT_USER_SETTINGS.sound,
+        }),
+      );
+    },
+  );
 });
 
 describe('a write', () => {
