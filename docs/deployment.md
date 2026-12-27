@@ -148,6 +148,21 @@ Updating is one command. It backs up Dial's database with the version that is ru
 A release's notes say when `compose.yaml` or `.env` need a change. `update.sh` never updates Postgres or Electric, and **a new major version of
 Postgres does not open an old one's volume**: leave its version alone unless the notes say how.
 
+## Stopping and restarting
+
+`docker compose stop`, `restart` and an update let the server stop by itself, usually in under a second and with exit code 0. It takes no
+more connections, then:
+
+- Requests under way get up to 2 seconds for their answer. An upload or download of a backup that takes longer is cut off: start it again.
+  A device sends a change without an answer again, and one that was saved already is not made twice.
+- An app's open request for changes is closed at once. The app asks again when the server is back.
+- A backup or restore gets what is left of 8 seconds. What becomes of a longer one is in [backups.md](backups.md#restoring).
+- After 8 seconds it exits in any case.
+
+Docker kills a container after 10 seconds, so leave `stop_grace_period` out or above that. A Compose file with its own `command` for Dial
+has to start the server with `exec`, as the image does. While the container still makes its update backup or migrates, a stop takes those 10
+seconds and ends in a kill (exit code 137). The next start does the migration again.
+
 ## Going back to an older version
 
 **Never run an older version on a database that a newer one has changed.** It may even start, but it does not know what the newer one

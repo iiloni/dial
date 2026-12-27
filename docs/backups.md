@@ -78,7 +78,11 @@ connection to Postgres, or on a database that was migrated for the restore, it s
 A restore that loses its connection to Postgres ends in about a minute at most, also when a proxy in front of Postgres
 still takes connections and closes them. The server then answers again.
 
-A restore that is killed halfway changes nothing either, but leaves copies of the data: a scratch database and files in
+A server that is stopped, as by an update or a restart, gives a backup or restore under way what is left of 8 seconds
+([deployment.md](deployment.md#stopping-and-restarting)). One that takes longer is cut off. A backup then leaves no file in the
+list, only pieces in `.tmp/`, and a scheduled one is not made again before the next day.
+
+A restore that is cut off or killed halfway changes nothing either, but leaves copies of the data: a scratch database and files in
 `.tmp/`. Postgres can take a minute to notice the kill, and until then it keeps the tables locked and the scratch
 database counts as in use. So the server looks for one five times, a minute apart, after it starts and after each
 restore of its own, and never while it makes or restores a backup. A time that it cannot reach Postgres does not count,
