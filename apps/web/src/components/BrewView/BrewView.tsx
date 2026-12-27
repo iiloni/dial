@@ -25,6 +25,7 @@ import {
 import { useCaffeineEntry } from '@/lib/caffeine';
 import { mgText, timeText } from '@/lib/caffeineText';
 import { daysText, gramsText, plural } from '@/lib/cellarText';
+import { useHour12 } from '@/lib/clock';
 import { openDetail } from '@/lib/detailView';
 import { haptics } from '@/lib/haptics';
 import { dayText } from '@/lib/historyText';
@@ -46,6 +47,7 @@ export default function BrewView({ id }: DetailViewProps) {
   const brew = useOpenRow(id, row && row.deletedAt === null ? row : undefined);
   const zone = useBarZone();
   const today = useToday();
+  useHour12();
   if (!brew) return isAwaited ? null : <MissingDetail kind="brew" />;
   const { snapshotRoaster, brewedAt, tasteBucket, rating } = brew;
   const when = `${dayText(localDate(brewedAt, zone), today)}, ${timeText(brewedAt, zone)}`;

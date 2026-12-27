@@ -118,7 +118,8 @@ export const zoneShown = (page: Page, zone: string) =>
     .locator('section', { hasText: /^Time zone/ })
     .locator('p')
     .first()
-    .filter({ hasText: new RegExp(`^${zone}$`) });
+    // With its offset, which changes with daylight saving.
+    .filter({ hasText: new RegExp(`^${zone.replaceAll('_', ' ')} \\(GMT[^)]*\\)$`) });
 
 /**
  * The page is the account's and shows its rows: the zone it signed up with, or a later one. It

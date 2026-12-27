@@ -248,6 +248,9 @@ that account's token and never a cookie. What the device keeps is deleted when t
 sign-out cut short has either deleted nothing or is finished by the next page. While an account signs out
 nothing is written for it.
 
+In the browser, that next page can start before a closed tab's files are let go. It then tries again in the
+background for two seconds, so that no start waits, and each time only if the account is still signed out.
+
 A session that ended is not a sign-out. Its rows and its queue stay, `SyncIndicator` says so and offers to sign
 in again, and the queue goes on with the new session. Another account that signs in instead sees none of it.
 

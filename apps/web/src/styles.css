@@ -287,6 +287,26 @@
 }
 
 /*
+ * A chosen one of many, such as the day in a calendar: a light glass shape with a ring, as in the
+ * companion apps. The ring is what tells it from its neighbors, so it is a little stronger than
+ * theirs, which has less than 3:1 on a light sheet.
+ */
+@utility glass-chosen {
+  background-color: color-mix(in oklab, var(--card) 72%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  color: var(--foreground);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 55%, transparent),
+    inset 0 1px 0 var(--glass-highlight),
+    0 1px 2px color-mix(in oklab, var(--glass-shadow) 50%, transparent);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--card);
+    backdrop-filter: none;
+  }
+}
+
+/*
  * Catch's edge blurs: scrolling content blurs away beneath a page's floating header and dock
  * without a visible bar edge.
  */

@@ -117,6 +117,26 @@ describe('status and data colors', () => {
   }
 });
 
+it.each(SCHEMES)('the chosen day of a calendar stands out in %s', (scheme) => {
+  const chosen = css.slice(css.indexOf('@utility glass-chosen'));
+  const share = (token: string) =>
+    Number(new RegExp(`var\\(--${token}\\) (\\d+)%`).exec(chosen)?.[1]) / 100;
+  const ink = color('foreground', scheme);
+  const sheet = color('glass-thick', scheme);
+  const under = {
+    ...surfaces(scheme),
+    'a sheet over the page': over(sheet, color('background', scheme)),
+    'a sheet over a card': over(sheet, color('card', scheme)),
+  };
+  for (const [name, surface] of Object.entries(under)) {
+    const fill = over({ ...color('card', scheme), alpha: share('card') }, surface);
+    const ring = over({ ...ink, alpha: share('foreground') }, fill);
+    expect(contrast(ink, fill), `its number, on ${name}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ring, fill), `its ring inside, on ${name}`).toBeGreaterThanOrEqual(3);
+    expect(contrast(ring, surface), `its ring outside, on ${name}`).toBeGreaterThanOrEqual(3);
+  }
+});
+
 describe('the neutrals', () => {
   it.each(['background', 'card'])('--%s is as documented', (token) => {
     const documented = row(`\`--${token}\``).flatMap(hexes);

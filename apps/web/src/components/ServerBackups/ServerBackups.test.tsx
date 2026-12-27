@@ -4,7 +4,9 @@ import { type ReactNode, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { formatMoment } from '@/lib/admin';
+import { CLOCK_KEY } from '@/lib/clock';
 import { serverBackups, useServerBackups } from '@/lib/serverBackups';
+import { removePreference, writePreference } from '@/lib/storage';
 import { ServerBackups } from './ServerBackups';
 
 vi.mock('@/lib/serverBackups', async (actual) => ({
@@ -173,6 +175,16 @@ describe('server backups', () => {
         timeZone: zone,
       }),
     );
+  });
+
+  it('writes the daily time in the chosen format', () => {
+    const schedule = { enabled: true, time: '15:30', timeZone: 'Pacific/Chatham', keep: 7 };
+    writePreference(CLOCK_KEY, '12');
+    show({ status: 'ready', overview: overview({ schedule }) });
+    expect(screen.getByText(/^At 3:30\sPM, Pacific\/Chatham time$/)).toBeVisible();
+    act(() => writePreference(CLOCK_KEY, '24'));
+    expect(screen.getByText('At 15:30, Pacific/Chatham time')).toBeVisible();
+    act(() => removePreference(CLOCK_KEY));
   });
 
   it('keeps the schedule’s time zone when only how many are kept changes', async () => {

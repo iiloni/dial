@@ -20,6 +20,9 @@ only: signing keys, secrets and the first release are theirs.
 - **A shared Postgres is an addition, not a new stack.** The owner's directory exists. `compose.dial.yaml` goes on top of whatever Compose file is
   there, and a one-time service makes the database, so no app's file or repository has to know the others. Dial's user is no superuser and owns
   only its own database.
+- **A release needs a full test run** (2026-12-27). `main` runs the [full suite every 4 hours](../ci.md#full-runs-on-main), not after each
+  merge, as in Throw. A pull request that ran only part of the suite no longer counts for a release, because the commit before it may only
+  have been checked. While the last full run on `main` is red, only that commit or a later one can be released.
 - **Going back renames the database** instead of deleting a volume. That is the same for both kinds of deployment, cannot touch another app, and can
   be undone. It is a list of steps and not a script, because it loses what was logged since and somebody should read that first.
 

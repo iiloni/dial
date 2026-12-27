@@ -64,6 +64,7 @@ test('the mode, the units and the time zone change at once, and stay', async ({ 
   await search.press('Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(zoneShown(page, 'America/Sao_Paulo')).toBeVisible();
+  await expect(page.getByText('Time zone set to America/Sao Paulo')).toBeVisible();
 
   await expectServer(page, account, 'userSettings', {
     mode: 'guided',
