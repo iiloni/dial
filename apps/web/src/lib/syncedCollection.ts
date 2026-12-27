@@ -83,6 +83,15 @@ const shapeOptions = (id: string) => ({
 /** Sends a change. Null when it is none the server takes. */
 type Request = Promise<TxidResponse> | null;
 
+export type Mention = {
+  /** The collection its row is in. */
+  in: string;
+  /** What the server works out from that row, such as its name. */
+  follows?: readonly string[];
+  /** An edit that cannot have the row leaves the field as it was, where null would lose that. */
+  keepsOld?: boolean;
+};
+
 /** What the write engine (`collections.ts`) needs to know about a collection. */
 export interface WriteRules {
   /**
@@ -96,6 +105,19 @@ export interface WriteRules {
     update?: (key: string, changes: object) => Request;
     delete?: (key: string, row: object) => Request;
   };
+  /** What a row is called in the middle of a sentence: "the brew of House Espresso". */
+  title: (row: object) => string;
+  /**
+   * The fields that name a row the server refuses a change without (404), each with the collection
+   * that row is in. A dot leads into a field.
+   */
+  needs?: Readonly<Record<string, string>>;
+  /** Those that name one it can do without: it stores null for a row that is gone. */
+  mentions?: Readonly<Record<string, Mention>>;
+  /** Those that name a row the server does not delete while this one is there (409). */
+  holds?: Readonly<Record<string, string>>;
+  /** Fields in grams, which the server changes by difference where a change is only predicted. */
+  weights?: readonly string[];
   /** The groups of fields that are always sent and stored as one. */
   together?: readonly (readonly string[])[];
   /**
@@ -103,6 +125,8 @@ export interface WriteRules {
    * row (an upsert).
    */
   insertSets?: (row: object) => object;
+  /** Such a create's row without what it set, which is how the user has it once that is undone. */
+  blank?: (row: object) => object;
 }
 
 export type SyncedCollection<TRow extends object = Record<string, unknown>> = Collection<
@@ -111,7 +135,7 @@ export type SyncedCollection<TRow extends object = Record<string, unknown>> = Co
   ElectricCollectionUtils<TRow & ShapeRow<unknown>>
 >;
 
-interface Definition<TSchema extends z.ZodObject> extends WriteRules {
+interface Definition<TSchema extends z.ZodObject> extends Omit<WriteRules, 'title'> {
   /** Its name in the server's `SHAPES`. Queued writes name it too, so it never changes. */
   id: string;
   /**
@@ -122,6 +146,7 @@ interface Definition<TSchema extends z.ZodObject> extends WriteRules {
   version: number;
   schema: TSchema;
   key: (row: z.output<TSchema>) => string;
+  title: (row: z.output<TSchema>) => string;
 }
 
 export interface Synced extends WriteRules {
@@ -142,6 +167,7 @@ export function syncedCollection<TSchema extends z.ZodObject>({
   version,
   schema,
   key,
+  title,
   ...rules
 }: Definition<TSchema>) {
   type Row = z.output<TSchema>;
@@ -157,6 +183,10 @@ export function syncedCollection<TSchema extends z.ZodObject>({
     gcTime: 0,
   });
   const collection = createCollection(persisted(options, version)) as unknown;
-  registry.set(id, { ...rules, collection: collection as SyncedCollection });
+  registry.set(id, {
+    ...rules,
+    title: (row) => title(row as Row),
+    collection: collection as SyncedCollection,
+  });
   return collection as SyncedCollection<Row>;
 }

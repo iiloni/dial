@@ -36,6 +36,8 @@ export class ApiError extends Error {
      * front of it, or a server without the route, says nothing about the request.
      */
     readonly refused = false,
+    /** Whether the Dial server gave the answer, also when it is no word on the request. */
+    readonly isServers = refused,
   ) {
     super(message);
   }
@@ -43,17 +45,19 @@ export class ApiError extends Error {
 
 /** Something other than the server answered a write, such as a proxy's sign-in page. */
 export class UnexpectedAnswer extends Error {
-  constructor() {
+  constructor(readonly isServers = false) {
     super('Unexpected answer to a write');
   }
 }
 
 const refusal = z.object({ error: z.unknown().refine((error) => error !== undefined) });
 
-/** Whether Dial itself gave this answer, and as a word on the request. */
+/** Whether Dial itself gave this answer. A gateway can answer JSON with an error too, but not with this. */
+const isServers = (response: Response) => response.headers.has(API_PROTOCOL_HEADER);
+
+/** Whether it is Dial's, and a word on the request. */
 function isRefusal(response: Response, body: string) {
-  // A gateway can answer JSON with an error too, but not with this.
-  if (!response.headers.has(API_PROTOCOL_HEADER)) return false;
+  if (!isServers(response)) return false;
   try {
     return refusal.safeParse(JSON.parse(body)).success;
   } catch {
@@ -80,12 +84,12 @@ async function write(method: string, path: string, body?: object): Promise<TxidR
   });
   if (!response.ok) {
     const text = await response.text();
-    throw new ApiError(response.status, text, isRefusal(response, text));
+    throw new ApiError(response.status, text, isRefusal(response, text), isServers(response));
   }
   // That is no word on the write, so it is an error to retry rather than a Zod one, which would
   // drop it.
   const answer = txidResponseSchema.safeParse(await response.json().catch(() => null));
-  if (!answer.success) throw new UnexpectedAnswer();
+  if (!answer.success) throw new UnexpectedAnswer(isServers(response));
   return answer.data;
 }
 

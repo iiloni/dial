@@ -10,6 +10,7 @@ export const brewers = syncedCollection({
   version: 1,
   schema: brewerSchema,
   key: (row) => row.id,
+  title: ({ name }) => `the brewer ${name}`,
   requests: {
     insert: (row) => {
       const body = changedFields(createBrewerSchema, row);

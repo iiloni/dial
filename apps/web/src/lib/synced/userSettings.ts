@@ -1,4 +1,4 @@
-import { updateUserSettingsSchema, userSettingsSchema } from '@dial/shared';
+import { DEFAULT_USER_SETTINGS, updateUserSettingsSchema, userSettingsSchema } from '@dial/shared';
 import { api } from '../api';
 import { syncedCollection } from '../syncedCollection';
 import { changedFields, userSettingsCreateRequest } from '../writeRequests';
@@ -12,6 +12,7 @@ export const userSettings = syncedCollection({
   version: 1,
   schema: userSettingsSchema,
   key: (settings) => settings.userId,
+  title: () => 'your settings',
   requests: {
     // The server makes the row on the first write, so a device's first change is a create.
     insert: (row) => {
@@ -25,4 +26,5 @@ export const userSettings = syncedCollection({
   },
   // Another device may have made the row, which then takes the fields this one set.
   insertSets: (row) => userSettingsCreateRequest(row) ?? {},
+  blank: (row) => ({ ...row, ...DEFAULT_USER_SETTINGS }),
 });

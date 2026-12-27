@@ -3,6 +3,7 @@ import { api } from '../api';
 import { asFlag } from '../flags';
 import { syncedCollection } from '../syncedCollection';
 import { changedFields } from '../writeRequests';
+import { coffeeName } from './coffees';
 
 /** The bags of every coffee. Change them only through `lib/bags`, which keeps their `status` right. */
 export const bags = syncedCollection({
@@ -10,6 +11,10 @@ export const bags = syncedCollection({
   version: 1,
   schema: bagSchema,
   key: (row) => row.id,
+  title: ({ coffeeId }) => `the bag of ${coffeeName(coffeeId)}`,
+  needs: { coffeeId: 'coffees' },
+  holds: { coffeeId: 'coffees' },
+  weights: ['remainingWeightGrams'],
   requests: {
     insert: (row) => {
       const body = changedFields(createBagSchema, row);

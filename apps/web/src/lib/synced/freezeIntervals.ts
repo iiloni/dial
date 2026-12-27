@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { api } from '../api';
 import { syncedCollection } from '../syncedCollection';
 import { changedFields } from '../writeRequests';
+import { bags } from './bags';
+import { coffeeName } from './coffees';
 
 const portionSchema = freezeIntervalSchema.extend({
   /**
@@ -25,6 +27,9 @@ export const freezeIntervals = syncedCollection({
   version: 1,
   schema: portionSchema,
   key: (portion) => portion.id,
+  title: ({ bagId }) => `the frozen portion of ${coffeeName(bags.get(bagId)?.coffeeId ?? '')}`,
+  needs: { bagId: 'bags', 'asked.splitFrom': 'freezeIntervals' },
+  weights: ['weightGrams'],
   requests: {
     insert: (row) => {
       const { asked, id, bagId, frozenAt, thawedAt, note } = portionSchema.parse(row);

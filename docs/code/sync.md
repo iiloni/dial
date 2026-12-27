@@ -18,6 +18,7 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 | `synced/*.ts` | One collection each: its schema, key and requests |
 | `syncedCollection.ts` | What makes one of them: the stream, the device's copy and the registry. Opens the account's data as it loads |
 | `collections.ts` | The outbox: storing, sending, undoing, `predict`, and showing older changes under newer ones |
+| `blockedWrites.ts` | What a change that is refused on its way is called, and which later ones cannot do without it |
 | `takenWrites.ts`, `shapeLog.ts` | Changes the server has and the device has not saved, and where each stream is in its log |
 | `localStore.ts` | The SQLite database, on OPFS or Android's own, the IndexedDB outbox, and what tells whether the server can be reached |
 | `outboxLeader.ts` | Which tab has the outbox |

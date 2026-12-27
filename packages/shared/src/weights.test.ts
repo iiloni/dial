@@ -9,6 +9,7 @@ import {
   freezeFromCounter,
   frozenWeight,
   movePortion,
+  moveWeight,
   splitPortion,
   takeWeight,
 } from './weights';
@@ -98,6 +99,16 @@ function cellar(counter: number) {
     },
   };
 }
+
+it.each([
+  ['once an earlier 18 g is given back', 250, 232, 211.5, 229.5],
+  ['once an earlier 18 g is taken too', 232, 250, 229.5, 211.5],
+  ['where more was given', 200, 150, 170, 220],
+  ['down to an empty bag', 5, 20, 2, 0],
+  ['without a rounding error', 0.3, 0.2, 0.1, 0.2],
+])('does the same to another balance %s', (_, held, before, after, left) => {
+  expect(moveWeight(held, before, after)).toBe(left);
+});
 
 describe('the status of a bag', () => {
   it.each([

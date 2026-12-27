@@ -69,6 +69,24 @@ async function findOne(page: Page) {
   await expect(page.getByText('admin@example.com', { exact: true })).toHaveCount(0);
 }
 
+/** Has the header say that a change is blocked. `blocked-changes.spec.ts` has one that really is. */
+async function block(page: Page) {
+  await page.evaluate(async () => {
+    const { getSyncStatus, updateSyncStatus } = await import(
+      /* @vite-ignore */ '/src/lib/syncStatus.ts'
+    );
+    // One of the changes that filled the bar would end it as it gets through.
+    while (getSyncStatus().pending > 0) await new Promise((resolve) => setTimeout(resolve, 50));
+    const blocked = { id: 'blocked', title: 'the brew of House Espresso', kind: 'made' };
+    updateSyncStatus({ blocked, pending: 12, offline: false });
+  });
+  await press(/^Blocked/)(page);
+}
+async function askToDiscard(page: Page) {
+  await block(page);
+  await press('Discard change…')(page);
+}
+
 const grinderOf = ({ grinderId }: Bar) => `/cellar?view=gear&grinder=${grinderId}`;
 
 /** The shot that was logged, on the Bar and in the history. Without its time, which `save` changes. */
@@ -88,6 +106,8 @@ export const PAGES: Audited[] = [
   { name: 'Bar, Guided', ...BAR, as: 'guided' },
   { name: 'Another brewer', ...BAR, open: [press(/^Another brewer/), 'V60'] },
   { name: 'Add caffeine', ...BAR, open: [key('c'), 'Matcha'] },
+  { name: 'A blocked change', ...BAR, open: [block, 'Discard change…'] },
+  { name: 'Discard it?', ...BAR, open: [askToDiscard, 'Keep it'] },
   { name: 'Keyboard shortcuts', ...BAR, open: [key('?'), 'Close what is open'] },
   { name: 'Beans', ...BEANS },
   { name: 'A bag', path: ({ ids }) => `/cellar?bag=${ids[0]}`, shows: 'Finish bag' },
@@ -205,7 +225,7 @@ async function fillBar(page: Page, as: Audited['as']) {
 }
 
 /** What opens over a page, or beside it: a sheet, the pane with an open bag, or the first question. */
-const OPENED = '[role="dialog"], [data-detail-pane], [data-mode-question]';
+const OPENED = '[role="dialog"], [role="alertdialog"], [data-detail-pane], [data-mode-question]';
 const ANYWHERE = `main, ${OPENED}`;
 
 /** Where this is said in sight of the user, and not by the shell around the page. */
