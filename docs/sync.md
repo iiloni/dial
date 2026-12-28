@@ -570,7 +570,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - `e2e/sync-taken-tabs.spec.ts` has two tabs follow one change at different speeds, and reloads or signs out in one while the
   other is busy. `queuedWrites.test.ts` and `takenWrites.test.ts` cover the comparison.
 - `lib/finishedWrites.test.ts`, and "a device that cannot store how a try went" in `collections.test.ts`, cover a device whose
-  storage fails: what is sent, and what the server has after the next start.
+  storage fails: what is sent, and what the server has after the next start. `e2e/sync-full.spec.ts` does the same in a browser
+  that rolls back what the outbox stores or removes, with two tabs, a reload, a sign-out and storage that recovers.
 - `e2e/blocked-changes.spec.ts` has a proxy refuse changes: keeping, discarding, what waits behind, tabs and accounts.
   `lib/blockedWrites.test.ts` checks what each collection says of itself.
 - `e2e/proxy-sign-in.spec.ts` has a proxy answer 401 to the shapes, to everything and in place of the server's own.
