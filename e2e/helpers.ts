@@ -561,13 +561,28 @@ export const zoneWrite = (timeZone: string) => `bar ${JSON.stringify({ timeZone 
 export const settingsWrite = (changes: UpdateUserSettings) =>
   `user-settings ${JSON.stringify(changes)}`;
 
-/** Waits for an element to stop moving. */
+/**
+ * Waits for an element to stop moving. Two equal looks are not enough: a busy machine can show the first
+ * frame of an animation for longer than the time between them.
+ */
 export async function settled(target: Locator) {
   let last = '';
   for (;;) {
     const box = await target.boundingBox();
+    const isAnimated = await target.evaluate((element) =>
+      document.getAnimations().some(({ effect, playState }) => {
+        const end = effect?.getComputedTiming().endTime;
+        // Not what turns for ever, nor what follows a scroll, whose end is no time.
+        return (
+          playState === 'running' &&
+          typeof end === 'number' &&
+          Number.isFinite(end) &&
+          (effect as KeyframeEffect).target?.contains(element)
+        );
+      }),
+    );
     const now = JSON.stringify(box);
-    if (box && now === last) return box;
+    if (box && !isAnimated && now === last) return box;
     last = now;
     await target.page().waitForTimeout(100);
   }
