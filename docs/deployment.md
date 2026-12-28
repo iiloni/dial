@@ -154,9 +154,10 @@ Postgres does not open an old one's volume**: leave its version alone unless the
 more connections, then:
 
 - Requests under way get up to 2 seconds for their answer. An upload or download of a backup that takes longer is cut off: start it again.
-  A device sends a change without an answer again, and one that was saved already is not made twice.
+  A device sends a change without an answer again, and one that was saved already is not made twice. An answer closes its
+  connection, so that a proxy sends nothing more on it.
 - An app's open request for changes is closed at once. The app asks again when the server is back.
-- A backup or restore gets what is left of 8 seconds. What becomes of a longer one is in [backups.md](backups.md#restoring).
+- No scheduled backup begins any more: the next start makes it. A backup or restore under way gets what is left of 8 seconds. What becomes of a longer one is in [backups.md](backups.md#restoring).
 - After 8 seconds it exits in any case.
 
 Docker kills a container after 10 seconds, so leave `stop_grace_period` out or above that. A Compose file with its own `command` for Dial
