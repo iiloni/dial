@@ -30,6 +30,7 @@ import {
   zoneShown,
   zoneWrite,
 } from './helpers';
+import { endOpenRequests } from './server-connection';
 import { resizeTo } from './sizes';
 
 // The device's zone, which the page offers for a bar that is in another one.
@@ -347,6 +348,7 @@ test('a connection that drops under an open page resumes without a reload', asyn
   await changeSettings(page, { caffeineDailyLimitMg: 200 });
   await expectAgreement(page, account);
   await context.setOffline(true);
+  await endOpenRequests(context);
   await expect(syncStatus(page)).toHaveText('Offline');
   await moveBar(page, 'Asia/Seoul');
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
@@ -374,6 +376,7 @@ test('rows keep arriving after something else answered for the server', async ({
     if (answered % 2) await route.fulfill({ status: 403, body: 'Forbidden' });
     else await route.fulfill({ contentType: 'text/html', body: '<html>Sign in</html>' });
   });
+  await endOpenRequests(page);
   await expect.poll(() => answered, { timeout: SYNC_TIMEOUT }).toBeGreaterThan(5);
   await page.unroute('**/api/shapes/**');
   await fromAnotherDevice(page, account, 'bar', { timeZone: 'Asia/Seoul' });
@@ -396,6 +399,7 @@ test('an edit stays on screen for as long as its row takes to stream back', asyn
   await context.route('**/api/shapes/**', (route) =>
     connected ? route.fallback() : route.abort('connectionrefused'),
   );
+  await endOpenRequests(context);
   const zones = await recordZones(page);
   const taken = page.waitForResponse('**/api/bar');
   await moveBar(page, 'Asia/Seoul');
@@ -437,6 +441,7 @@ test('one write that changes rows of two collections shows them together, and st
   await context.route('**/api/shapes/**', (route) =>
     connected ? route.fallback() : route.abort('connectionrefused'),
   );
+  await endOpenRequests(context);
   const writes = watchWrites(context);
   const predict = () =>
     page.evaluate(async () => {

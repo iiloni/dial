@@ -24,6 +24,7 @@ import {
   type TestAccount,
   takenCount,
 } from './helpers';
+import { endOpenRequests } from './server-connection';
 
 // What a restore does to devices that hold newer rows and changes of their own (docs/backups.md).
 
@@ -161,6 +162,7 @@ test('after a restore every device agrees with the server, and queued changes ar
   await asleep.close();
   // The server took a change of one that never saw it stream back.
   await taken.context().route('**/api/shapes/**', (route) => route.abort('connectionrefused'));
+  await endOpenRequests(taken.context());
   await changeSettings(taken, { caffeineDailyLimitMg: 100 });
   await expect
     .poll(async () => (await onServer(request, account)).userSettings, { timeout: SYNC_TIMEOUT })

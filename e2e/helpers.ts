@@ -14,6 +14,7 @@ import {
   type Page,
   test,
 } from './fixtures';
+import { endOpenRequests } from './server-connection';
 
 // Signing in reloads the page. The dev server sends the app unbundled, so on a busy machine
 // that load far outlasts the default five seconds.
@@ -526,6 +527,9 @@ export async function disconnect(context: BrowserContext, url: string | RegExp =
   await context.route(url, (route) =>
     connected ? route.fallback() : route.abort('connectionrefused'),
   );
+  // A shape that is still being asked for would bring one more change. Those that cut off only
+  // writes leave it open.
+  if (typeof url === 'string' && /\/api\/(\*\*|shapes)/.test(url)) await endOpenRequests(context);
   return async () => {
     connected = true;
   };
