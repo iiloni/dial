@@ -13,7 +13,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminRequest } from './admin';
 import { getAuthToken } from './auth';
-import { CompatibilityError, ensureCompatible } from './compatibility';
+import { CompatibilityError, ensureCompatible, observeSignedOut } from './compatibility';
 import { ServerRequestError } from './serverRequest';
 import { getServerUrl } from './serverUrl';
 
@@ -76,12 +76,25 @@ export const serverBackups = {
       // XMLHttpRequest rather than fetch, which cannot report how much has been sent.
       const request = new XMLHttpRequest();
       request.open('POST', url('/upload'));
-      request.setRequestHeader('Authorization', `Bearer ${getAuthToken() ?? ''}`);
-      request.setRequestHeader('Content-Type', 'application/octet-stream');
-      request.setRequestHeader(API_PROTOCOL_HEADER, String(API_PROTOCOL_VERSION));
+      const sent = {
+        Authorization: `Bearer ${getAuthToken() ?? ''}`,
+        'Content-Type': 'application/octet-stream',
+        [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION),
+      };
+      for (const [key, value] of Object.entries(sent)) request.setRequestHeader(key, value);
       request.upload.onprogress = (event) => onProgress(event.loaded, event.total);
       request.onerror = () => reject(new ServerRequestError(0, 'The upload was interrupted.'));
-      request.onload = () => {
+      request.onload = async () => {
+        if (request.status === 401) {
+          const mark = request.getResponseHeader(API_PROTOCOL_HEADER);
+          const headers = new Headers(mark === null ? undefined : { [API_PROTOCOL_HEADER]: mark });
+          try {
+            await observeSignedOut(new Response(null, { status: 401, headers }), new Headers(sent));
+          } catch {
+            reject(new ServerRequestError(0, 'Could not reach the Dial server.'));
+            return;
+          }
+        }
         if (request.status < 200 || request.status >= 300) {
           reject(uploadFailure(request));
           return;

@@ -54,7 +54,7 @@ export function DeleteAccount({ email, disabled }: { email: string; disabled: bo
     haptics.warning();
     try {
       // Loads the page again, as another account or at sign-in, so this stays pending.
-      await signOutCurrentAccount();
+      await signOutCurrentAccount(null);
     } catch {
       setError('Your account is deleted. Sign out to remove its data from this device too.');
       setPending(false);

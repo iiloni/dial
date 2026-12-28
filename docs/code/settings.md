@@ -11,6 +11,7 @@ Paths are in `apps/web/src`.
 | Bar | `BarSettings`, its long lists in `pickers.tsx` | `lib/userSettings.ts` (mode, temperature unit, currency), `lib/bars.ts` (time zone) |
 | Caffeine | `CaffeineSettings`, with `CaffeinePresets` and `PresetSheet` | `lib/userSettings.ts`, `lib/caffeinePresets.ts` |
 | Appearance | `AppearanceSettings` | `lib/theme.ts`, `lib/clock.ts` (time format), `lib/hapticsSetting.ts`, `lib/userSettings.ts` (sound) |
+| Trash | `Trash` | [Deleted brews and drinks](brews.md#the-trash) |
 | Account | `AccountSettings`, with a file for each thing to change | `lib/account.ts`, and Better Auth's client in `lib/auth.ts` for the name and password |
 | Update | `AppUpdate` | `lib/serverVersion.ts`, `lib/webUpdates.ts`, `lib/androidUpdate.ts` |
 

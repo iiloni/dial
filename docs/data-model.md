@@ -402,7 +402,8 @@ server takes from the counter, and waits for both rows.
 - Undoing a brew does not close a bag that it opened.
 - A weight typed in by hand is not remembered. Deleting a brew from before an Adjust Weight still gives its
   beans back, and Adjust Weight corrects that in one tap.
-- The app deletes with `deleted: true` and offers Undo. No route removes a brew for good; only deleting its
+- The app deletes with `deleted: true` and offers Undo, and later Restore in the [Trash](spec.md#trash). Nothing removes old
+  deleted rows. No route removes a brew for good; only deleting its
   bag, brewer or account does. That first sets `previousBrewId` to null on the brews that name it, which are also
   changed, and removes its caffeine entry.
 - Another brew's `previousBrewId` may name a deleted brew. Readers skip it and follow its own.

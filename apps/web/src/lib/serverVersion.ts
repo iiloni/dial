@@ -1,7 +1,7 @@
 import { type VersionInfo, versionInfoSchema } from '@dial/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { getAuthToken } from './auth';
-import { checkCompatibility } from './compatibility';
+import { checkCompatibility, observeSignedOut } from './compatibility';
 import { ServerRequestError, withTimeout } from './serverRequest';
 import { getServerUrl } from './serverUrl';
 import { createStore } from './store';
@@ -16,12 +16,15 @@ export const useKnownServerVersion = known.use;
  * one too old cannot make.
  */
 export async function fetchServerVersion(signal?: AbortSignal) {
+  const headers = new Headers({ Authorization: `Bearer ${getAuthToken() ?? ''}` });
+  const limit = withTimeout(signal, 10_000);
   const response = await fetch(`${getServerUrl()}/api/updates`, {
     cache: 'no-store',
     credentials: 'omit',
-    headers: { Authorization: `Bearer ${getAuthToken() ?? ''}` },
-    signal: withTimeout(signal, 10_000),
+    headers,
+    signal: limit,
   });
+  await observeSignedOut(response, headers, limit);
   if (!response.ok)
     throw new ServerRequestError(response.status, 'Could not read the server version.');
   const version = versionInfoSchema.parse(await response.json());

@@ -212,11 +212,11 @@ test('the Update page shows what the server runs', async ({ page }) => {
   );
 });
 
-for (const name of ['bar', 'caffeine', 'appearance', 'account', 'update'])
+for (const name of ['bar', 'caffeine', 'appearance', 'trash', 'account', 'update'])
   test(`Settings, ${name}, is no wider than any screen`, async ({ page }) => {
     test.skip(!!test.info().project.use.isMobile, 'Sets its own sizes, so once is enough');
     await signUp(page, undefined, `/settings/${name}`);
-    await expect(page.locator('[data-settings-page] section').first()).toBeVisible({
+    await expect(page.locator('[data-settings-page] :is(section, h2)').first()).toBeVisible({
       timeout: APP_LOAD_TIMEOUT,
     });
     for (const [size, viewport] of Object.entries(PAGE_SIZES))

@@ -44,6 +44,12 @@ steps to add or change a collection, the known limits and how to test.
   others, and a reload undoes one that still waits. A change that reads first says `'commits later'`.
 - Say "Blocked" only of a refusal that Dial did not give while the server itself answers (`isServerThere`). A collection whose rows
   name others lists them in `needs`, `mentions` and `holds`, or a discarded change leaves some that the server refuses.
+- While an account signs out, no change of it is saved or sent (`lib/signOutMark.ts`). `sendUnlessHeld` keeps every request of
+  the outbox, so whatever wakes that needs no check of its own. Keep a change waiting there: an error would count as a failed
+  try, and split or undo the write. The outbox sends with `sendChange`, and nothing else does.
+- While the changes are only counted again (`isHeld`, but not `isLeaving`) nobody has agreed to lose them, so delete nothing
+  then. Every place that signs out passes the number its user agreed to lose, and asks again if that returns another. `null` is
+  for a user who was told that all goes, as with a deleted account.
 - The outbox gives up on errors whose message names a 4xx. Errors it tries again keep their fixed messages
   (`classifyWriteError`).
 
@@ -53,10 +59,13 @@ steps to add or change a collection, the known limits and how to test.
 - `onServerBack` (`lib/compatibility.ts`) ends the outbox's wait. It fires only for a return: the compatibility check is
   answered after it had not been, or a shape that had itself failed gets through while no proxy refuses the last write.
   Each of the two tells at most every 30 seconds, counted from a return while changes waited. Anything more would have a
-  change that keeps failing sent in a loop. It sends nothing while the account is signing out (`isSigningOut`).
+  change that keeps failing sent in a loop.
 - Only a connection, the compatibility check or a stream that was away itself may call `tryAgainSoon`, never `onServerBack`:
   a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`. Listen with
   `onConnection` (`lib/localStore.ts`) for both.
+- A page goes on from the device's rows, also in shapes with a subquery, whose "tags" Electric's collection does not save.
+  `Stream` and `fetchFor` (`lib/shapeLog.ts`) look for what needs them, rows that move out, and then take all rows again. An
+  update of Electric or `@tanstack/electric-db-collection` must pass `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts`.
 - Electric names a shape's rows by its key columns, so `bar_id` is synced where it is part of the key. Devices drop it.
 - New columns in a shape need a higher `version` of its collection. A collection's `id` never changes.
 - `patches/` has two fixes to the SQLite persistence. A collection that a higher `version` resets must also forget where it was in

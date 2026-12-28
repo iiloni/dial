@@ -57,7 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.accounts = [ada, bob];
   mocks.blocked.mockReturnValue(false);
-  mocks.signOutAccount.mockResolvedValue(undefined);
+  mocks.signOutAccount.mockResolvedValue(null);
   mocks.unsyncedChanges.mockResolvedValue(0);
 });
 
@@ -108,6 +108,7 @@ describe('AccountSwitcher', () => {
   it('asks, then signs another account out and drops it from the list', async () => {
     mocks.signOutAccount.mockImplementation(async () => {
       mocks.accounts = [ada];
+      return null;
     });
     renderSwitcher();
     openList();
@@ -115,7 +116,7 @@ describe('AccountSwitcher', () => {
     expect(await screen.findByRole('dialog', { name: 'Sign out bob@example.com?' })).toBeVisible();
     expect(mocks.signOutAccount).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-    await waitFor(() => expect(mocks.signOutAccount).toHaveBeenCalledWith(bob));
+    await waitFor(() => expect(mocks.signOutAccount).toHaveBeenCalledWith(bob, 0));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     openList();
     expect(screen.queryByRole('button', { name: 'bob@example.com' })).not.toBeInTheDocument();
@@ -137,6 +138,33 @@ describe('AccountSwitcher', () => {
     expect(mocks.unsyncedChanges).toHaveBeenCalledWith(bob);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it.each([
+    [2, 'There are new changes. Signing out deletes 2 changes that have not reached the server.'],
+    [
+      null,
+      'This device could not be checked for changes that have not reached the server. Signing out deletes any.',
+    ],
+  ])('asks again when there are %s by then, and not at a double click', async (pending, text) => {
+    mocks.unsyncedChanges.mockResolvedValue(1);
+    mocks.signOutAccount.mockResolvedValueOnce({ pending });
+    renderSwitcher();
+    openList();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out bob@example.com' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Sign out bob@example.com?' });
+    const signOut = screen.getByRole('button', { name: 'Sign out' });
+    fireEvent.click(signOut);
+    await waitFor(() => expect(confirm).toHaveTextContent(text));
+    // The same dialog, which has stayed open.
+    expect(confirm).toBeInTheDocument();
+    fireEvent.click(signOut);
+    expect(mocks.signOutAccount).toHaveBeenCalledExactlyOnceWith(bob, 1);
+    await waitFor(() => expect(signOut).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    fireEvent.click(signOut);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mocks.signOutAccount).toHaveBeenLastCalledWith(bob, pending);
   });
 
   it('keeps the account when signing out is cancelled', async () => {

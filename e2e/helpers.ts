@@ -191,6 +191,30 @@ export async function signOutAccount(
   await expect(confirm).toBeHidden({ timeout: APP_LOAD_TIMEOUT });
 }
 
+/** What says that an account is signing out, to every tab. */
+export const signOutMark = ({ user }: TestAccount) => `dial-account-removed:${user.id}`;
+
+/**
+ * Has a tab of its own begin to sign the account out in every tab, and get no further. Closing the
+ * tab calls that off, as for one that a user closes meanwhile.
+ */
+export async function beginSignOut(page: Page, account: TestAccount) {
+  const mark = signOutMark(account);
+  const tab = await page.context().newPage();
+  await tab.goto('/api/health');
+  await tab.evaluate(async (mark) => {
+    await new Promise<void>((resolve) => {
+      void navigator.locks.request(`${mark}:running`, () => {
+        resolve();
+        return new Promise(() => {});
+      });
+    });
+    localStorage.setItem(mark, 'true');
+  }, mark);
+  await page.waitForFunction((mark) => localStorage.getItem(mark) === 'true', mark);
+  return { callOff: () => tab.close() };
+}
+
 /** Opens a page of Settings from the header, by the list beside it or a phone's dock. */
 export async function openSettings(page: Page, name: string) {
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
