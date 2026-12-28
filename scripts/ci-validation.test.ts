@@ -584,11 +584,9 @@ test('only approval or a full test request starts PR E2E', () => {
 });
 
 test('only the integration files run again in Docker, on one server or full shard', () => {
-  const command = workflow.match(
-    /- if: (.+)\n +run: \.\/scripts\/dev\.sh exec pnpm --filter @dial\/server test \.integration\.test\.ts/,
-  );
+  const command = workflow.match(/- if: (.+)\n +run: \.\/scripts\/dev\.sh test-postgres\n/);
   assert.ok(command);
-  assert.doesNotMatch(workflow, /dev\.sh test\b/);
+  assert.doesNotMatch(workflow, /dev\.sh test(?!-postgres\b)\b/);
   for (const scope of ['web', 'server', 'full', 'specs']) {
     const shards: (string | number)[][] = ['desktop', 'android', 'selected'].flatMap((PROJECT) =>
       [1, 2, 3, 4, 5]

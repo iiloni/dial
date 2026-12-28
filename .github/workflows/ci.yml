@@ -285,13 +285,13 @@ jobs:
         run: ./scripts/retry-docker-hub.sh ./scripts/dev.sh up
       # The bare check runner already ran unit tests. Only these need Postgres.
       - if: env.PROJECT == 'desktop' && matrix.shard == 4 && (needs.reuse.outputs.scope == 'full' || needs.reuse.outputs.scope == 'server')
-        run: ./scripts/dev.sh exec pnpm --filter @dial/server test .integration.test.ts
+        run: ./scripts/dev.sh test-postgres
         id: postgres
       # For the job that repeats failures, which reads the other tests from Playwright's reports.
       - if: failure() && steps.postgres.outcome == 'failure'
         run: |
           mkdir -p "$RUNNER_TEMP/e2e-report"
-          echo 'DIAL_STACK=development ./scripts/dev.sh exec pnpm --filter @dial/server test .integration.test.ts' \
+          echo 'DIAL_STACK=development ./scripts/dev.sh test-postgres' \
             > "$RUNNER_TEMP/e2e-report/postgres.failed"
       # A failure in one of these steps doesn't keep the others from running. Each has a folder for
       # its screenshots and traces, which Playwright empties first.

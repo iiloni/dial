@@ -298,6 +298,16 @@ case "$command" in
         # `exec`, so that a signal to this script reaches the run, which then removes its stack.
         exec node "$repo_root/scripts/production-smoke.mjs"
         ;;
+    test-postgres)
+        # Without the stack's own server. It looks every minute for what an interrupted restore left, in
+        # the same Postgres, and so could clear the copy that a test is about to look at.
+        "${compose[@]}" stop app
+        tests_status=0
+        "${compose[@]}" run --rm --no-deps -T app \
+            pnpm --filter @dial/server test .integration.test.ts "$@" || tests_status=$?
+        "${compose[@]}" up -d --wait --no-deps app
+        exit "$tests_status"
+        ;;
     test)
         wait_for_turn test
         run_in_app app pnpm test "$@"
@@ -460,6 +470,9 @@ Usage: ./scripts/dev.sh <command>
   backup [args]       Server backup CLI against this worktree's database and .backups/
   production-smoke    Disposable production build, boot, offline and restore check
   test [args]         Unit tests (in the container)
+  test-postgres [args]
+                      Only the server's tests that need Postgres, with this stack's server
+                      stopped meanwhile, as in CI
   build [channel]     Build all packages (in the container; dev by default, or stable, preview)
   e2e [args]          Playwright from the host (2 or 4 workers; override with E2E_WORKERS)
   e2e-production [args]
