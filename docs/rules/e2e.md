@@ -27,7 +27,7 @@ paths:
 - Tag a test `@development` only when a build can't run it, and write the reason above it. CI runs those on a dev stack of their own,
   where `sql` in `e2e/helpers.ts` would reach the other stack's database.
 - A build holds one request per table open for up to 20 seconds, where the dev server's client asks again every second. So a test that waits
-  for an answer has to change something first. `page.route` and `setOffline` leave an open request alone, which still brings the next
+  for an answer has to change something first, and `networkidle` may never come (`modulesLoaded` in `e2e/server-connection.ts`). `page.route` and `setOffline` leave an open request alone, which still brings the next
   change: cut the server off with `disconnect` (`e2e/helpers.ts`), and call `endOpenRequests` (`e2e/server-connection.ts`) after a route of your own.
 - Traces slow every E2E test, so only the rerun of a failed test records one
   (`playwright.config.ts`). A test that passes on its rerun is reported as flaky, which fails CI.

@@ -11,6 +11,7 @@ import {
   signIn,
 } from './helpers';
 import { atRest } from './paint';
+import { modulesLoaded } from './server-connection';
 import { standsStill } from './sizes';
 
 // Every page, view and sheet, for the specs that look at all of them. Add one in a line.
@@ -261,7 +262,8 @@ async function fillBar(page: Page, as: Audited['as']) {
     await expect(page.locator('[data-page-header]').first()).toBeAttached({
       timeout: APP_LOAD_TIMEOUT,
     });
-    await page.waitForLoadState('networkidle').catch(() => {});
+    // Not `networkidle`: a production build always has requests for data open.
+    await modulesLoaded(page);
   } else {
     const bar = await openBar(page, [
       { name: 'Kenya', pulled: 4.3 },

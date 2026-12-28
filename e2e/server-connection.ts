@@ -22,7 +22,7 @@ const settled = (page: Page) =>
  * Waits until the page has what it is loading besides data. Ending a request for a module breaks
  * that module for as long as the page lives: Chromium does not ask for it again.
  */
-async function modulesLoaded(page: Page) {
+export async function modulesLoaded(page: Page) {
   const seen = new Set<Request>();
   // What a module imports is asked for only once it has been read, which takes a slow page a while.
   // So nothing under way does not mean loaded before the page has also been quiet.
