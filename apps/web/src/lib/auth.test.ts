@@ -5,19 +5,25 @@ type SuccessContext = {
   request: { url: string; headers: Headers };
   data: unknown;
 };
+type ResponseContext = { response: Response; request: { url: string } };
 const mocks = vi.hoisted(() => ({
   native: vi.fn(() => false),
   server: vi.fn(() => 'http://server'),
   updateUser: vi.fn(),
   success: undefined as ((context: SuccessContext) => void) | undefined,
+  response: undefined as ((context: ResponseContext) => Promise<Response>) | undefined,
 }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: mocks.native } }));
 vi.mock('./serverUrl', () => ({ getServerUrl: mocks.server }));
 vi.mock('better-auth/react', () => ({
   createAuthClient: (options: {
-    fetchOptions: { onSuccess: (context: SuccessContext) => void };
+    fetchOptions: {
+      onSuccess: (context: SuccessContext) => void;
+      onResponse: (context: ResponseContext) => Promise<Response>;
+    };
   }) => {
     mocks.success = options.fetchOptions.onSuccess;
+    mocks.response = options.fetchOptions.onResponse;
     return { updateUser: mocks.updateUser };
   },
 }));
@@ -644,5 +650,25 @@ describe('several accounts on one device', () => {
     signIn('first-token');
     expect(auth.activateAccount('nobody')).toBe(false);
     expect(auth.getAuthToken()).toBe('first-token');
+  });
+});
+
+describe('a 401 to Better Auth’s client', () => {
+  const passedOn = async (path: string, headers: Record<string, string> = {}) => {
+    const answer = await mocks.response?.({
+      request: { url: `http://server/api/auth/${path}` },
+      response: new Response('<html>Sign in</html>', { status: 401, headers }),
+    });
+    return answer?.status;
+  };
+
+  it.each(['get-session', 'get-session?disableCookieCache=true', 'update-user', 'change-password'])(
+    'is a server out of reach when a proxy gave it to %s, so the user is kept',
+    async (path) => expect(await passedOn(path)).toBe(503),
+  );
+
+  it('counts when the server gave it, and so does one to a sign-in', async () => {
+    expect(await passedOn('get-session', { 'X-Dial-Protocol': '1' })).toBe(401);
+    expect(await passedOn('sign-in/email')).toBe(401);
   });
 });

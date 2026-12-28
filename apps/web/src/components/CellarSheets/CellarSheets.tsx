@@ -6,9 +6,11 @@ import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { EachOpening } from '@/components/EachOpening/EachOpening';
 import { GearSheets } from '@/components/GearSheets/GearSheets';
 import { finishNow, removeBag, removeCoffee } from '@/lib/bagActions';
+import { useTrashedWith } from '@/lib/brews';
 import { type BeanSheet, cellarSheet, closeCellarSheet, isGearSheet } from '@/lib/cellarSheets';
-import { beansText, gramsText } from '@/lib/cellarText';
+import { beansText, gramsText, trashedWithText } from '@/lib/cellarText';
 import { useCellar } from '@/lib/useCellar';
+import { useHeld } from '@/lib/useHeld';
 import { AdjustSheet, FreezeSheet, PortionSheet, ThawSheet } from './WeightSheets';
 
 /**
@@ -88,16 +90,40 @@ function Shown({ sheet, open }: { sheet: BeanSheet; open: boolean }) {
       );
     case 'deleteBag':
       return (
-        <ConfirmDialog
+        <DeleteBag
           {...confirm}
-          destructive
-          title={`Delete this bag of ${facts.coffee.name}?`}
-          description={`It has ${beansText(bag.remainingWeightGrams, frozen)}. This can't be undone. To put it away and keep it, finish it instead.`}
-          confirm="Delete bag"
-          onConfirm={() => removeBag(bag.id)}
+          id={bag.id}
+          name={facts.coffee.name}
+          beans={beansText(bag.remainingWeightGrams, frozen)}
         />
       );
     default:
       return null;
   }
+}
+
+function DeleteBag({
+  id,
+  name,
+  beans,
+  ...confirm
+}: {
+  id: string;
+  name: string;
+  beans: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  // They are gone before the question has faded out.
+  const inTrash = useHeld(confirm.open, useTrashedWith('bagId', id));
+  return (
+    <ConfirmDialog
+      {...confirm}
+      destructive
+      title={`Delete this bag of ${name}?`}
+      description={`It has ${beans}. ${trashedWithText(inTrash)}This can't be undone. To put it away and keep it, finish it instead.`}
+      confirm="Delete bag"
+      onConfirm={() => removeBag(id)}
+    />
+  );
 }

@@ -10,14 +10,27 @@ import {
   getSignedInUser,
   isSigningOut,
   pageAccountGone,
+  pageAccountLeftBy,
   removedKey,
   SWITCHED_KEY,
   withAccountStorage,
 } from './auth';
+import { prepareToLeavePage, StayError } from './leavePage';
 import { clearLocalData } from './localData';
 import { countQueuedWrites, isInUse } from './localStore';
 import { loadPage, reloadPage } from './pageLoad';
 import { getServerUrl } from './serverUrl';
+import {
+  callOffSignOut,
+  countHeld,
+  dropLeftMark,
+  isHeld,
+  isLeaving,
+  markLeaving,
+  markOf,
+  SETTLE_MS,
+  type Unsent,
+} from './signOutMark';
 import { getSyncStatus } from './syncStatus';
 import { isUpdateReloadBlocked, watchUpdateReloadBlocked } from './useUpdateReloadBlocked';
 
@@ -50,30 +63,41 @@ export function switchAccount(userId: string, path = '/') {
 // Who this page was loaded for, still known after the account has been signed out.
 const pageUser = getSignedInUser();
 
-const isLeaving = (userId: string) => localStorage.getItem(removedKey(userId)) === 'true';
 const isListed = (userId: string) => getAccounts().some(({ user }) => user.id === userId);
 
 /** Held by the tab that is signing the account out, so the browser lets go of it with the tab. */
 const signOutLock = (userId: string) => `${removedKey(userId)}:running`;
 
-/** Marks the account while `leave` signs it out. One that is still here afterwards is in use. */
-function whileSigningOut(userId: string, leave: () => Promise<void>) {
-  const run = async () => {
-    localStorage.setItem(removedKey(userId), 'true');
+const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Has `leave` sign the account out. From here on no tab saves or sends a change for it. One that is
+ * still here afterwards stays.
+ *
+ * Its user agreed to lose `agreed` changes, or any number if that is null. They are counted again
+ * once no tab can save more. If there are more by then, nothing happens and it returns how many.
+ */
+function whileSigningOut(userId: string, agreed: number | null, leave: () => Promise<void>) {
+  const run = async (): Promise<Unsent | null> => {
+    // Another tab may be at it where there are no locks to wait for that, or has done it.
+    const isGoing = !isListed(userId) || (!navigator.locks && isLeaving(userId));
+    if (agreed === null || isGoing) markLeaving(userId);
+    else {
+      // A sign-in waits for it, or this could take the new session for the one it was asked about.
+      const unsent = await withAccountStorage(userId, () =>
+        countHeld(userId, agreed, () => unsyncedChanges({ user: { id: userId } })),
+      );
+      if (unsent) return unsent;
+    }
     try {
       await leave();
     } finally {
-      if (isListed(userId)) localStorage.removeItem(removedKey(userId));
+      if (isListed(userId)) callOffSignOut(userId);
     }
+    return null;
   };
   return navigator.locks ? navigator.locks.request(signOutLock(userId), run) : run();
 }
-
-/**
- * How long after a sign-out ended to look at what it left. Another tab's last changes to local
- * storage can arrive after its lock does, and a finished sign-out's mark has to stay.
- */
-const SIGN_OUT_SETTLE_MS = 1000;
 
 /** Without Web Locks nothing says that a sign-out has ended, so it gets the time one can take. */
 const SIGN_OUT_LIMIT_MS = 30_000;
@@ -83,29 +107,38 @@ let resolving = false;
 let openedMarked = false;
 
 /**
- * Lets this page's account carry on after a sign-out that its tab did not live to finish. The
- * sign-out is dropped rather than finished: what is left can be signed out again.
+ * Lets this page's account carry on after a sign-out that its tab did not live to finish, or not to
+ * count the changes for. It is dropped rather than finished: what is left can be signed out again.
  */
 async function resolveInterruptedSignOut() {
   const userId = pageUser?.id;
-  if (resolving || !userId || !isLeaving(userId)) return;
+  if (resolving || !userId || !isHeld(userId)) return;
   resolving = true;
-  const clear = async () => {
-    await new Promise((resolve) => setTimeout(resolve, SIGN_OUT_SETTLE_MS));
-    if (!isListed(userId)) return;
-    localStorage.removeItem(removedKey(userId));
-    // A draft is worth more than showing the queue, which the next load does.
-    if (openedMarked && !isUpdateReloadBlocked()) reloadPage();
-  };
   try {
     // Waits for the tab that is signing it out to finish or close.
-    if (navigator.locks) await navigator.locks.request(signOutLock(userId), clear);
-    else {
-      await new Promise((resolve) => setTimeout(resolve, SIGN_OUT_LIMIT_MS));
-      await clear();
+    if (navigator.locks)
+      await navigator.locks.request(signOutLock(userId), async () => {
+        // That tab let go of it.
+        if (!isHeld(userId)) return;
+        // Its last changes to local storage can arrive after its lock does, and the mark of a
+        // sign-out that it finished has to stay.
+        await after(SETTLE_MS);
+        if (isListed(userId)) callOffSignOut(userId);
+      });
+    else
+      for (let mark = markOf(userId); mark !== null && isListed(userId); mark = markOf(userId)) {
+        await after(SIGN_OUT_LIMIT_MS);
+        // Not that of a count which began since.
+        if (isListed(userId)) dropLeftMark(userId, mark);
+      }
+    if (openedMarked && isListed(userId) && !isHeld(userId)) {
+      // A draft, or a change that only this page has, is worth more than showing the queue, which the
+      // next load does.
+      await prepareToLeavePage();
+      if (!isUpdateReloadBlocked()) reloadPage();
     }
   } catch {
-    // The page is going away; the next one to load tries again.
+    // The page is going away, or has something to keep; the next one to load tries again.
   } finally {
     resolving = false;
   }
@@ -116,23 +149,58 @@ async function resolveInterruptedSignOut() {
  * it loads again as another account, or at sign-in, once it holds no open draft the load would
  * drop. A switch in another tab changes nothing here; a reorder there changes only the number in
  * this page's address.
+ *
+ * If the account signs in again before this page could leave, the page loads again then: what it
+ * shows, and had yet to send, was deleted with the old session.
  */
 export function followAccountChanges() {
   let stopWaiting: (() => void) | null = null;
   let leaving = false;
+  /** Whether the account has left since this page loaded, also if it is back. */
+  let wasGone = false;
+  /** What the last draft became may still be on its way to the device. */
+  const reloadOnceStored = async () => {
+    try {
+      await prepareToLeavePage();
+    } catch (error) {
+      // Its user keeps the page for changes that are nowhere else.
+      if (error instanceof StayError && !isUpdateReloadBlocked()) {
+        leaving = false;
+        // Not asked again unless the account leaves once more.
+        wasGone = false;
+        return;
+      }
+      // Another draft is open by now, or it is not stored in ten seconds. The page goes on trying.
+      await after(1000);
+      return again();
+    }
+    // The account can have left again, or a draft have been opened meanwhile.
+    if (isUpdateReloadBlocked() || pageAccountGone()) again();
+    else reloadPage();
+  };
+  const again = () => {
+    leaving = false;
+    follow();
+  };
   const follow = () => {
-    if (leaving || !pageAccountGone()) return;
+    wasGone ||= pageAccountGone();
+    if (leaving || !wasGone) return;
     if (isUpdateReloadBlocked()) {
       stopWaiting ??= watchUpdateReloadBlocked(follow);
       return;
     }
     leaving = true;
+    if (!pageAccountGone()) {
+      void reloadOnceStored();
+      return;
+    }
     // Not a reload: the address names this account, and maybe a page the next cannot open.
     void clearSignedOut().then(() => loadPage('/'));
   };
   const onStorage = (event: StorageEvent) => {
     if (event.storageArea !== localStorage) return;
     followAccountNumber();
+    wasGone ||= pageAccountLeftBy(event);
     follow();
     void resolveInterruptedSignOut();
   };
@@ -238,7 +306,7 @@ async function deleteData(userId: string, isLastTry = false) {
 }
 
 /** How many of an account's changes on this device have not reached the server. */
-export async function unsyncedChanges({ user }: Account) {
+export async function unsyncedChanges({ user }: { user: { id: string } }) {
   const queued = await countQueuedWrites(user.id);
   if (user.id !== getSignedInUser()?.id) return queued;
   const { pending, sharedTab } = getSyncStatus();
@@ -247,12 +315,19 @@ export async function unsyncedChanges({ user }: Account) {
   return sharedTab ? queued + pending : Math.max(queued, pending);
 }
 
-/** Signs an account out of this device and deletes its data here. */
-export async function signOutAccount(account: Account) {
-  if (account.user.id === getSignedInUser()?.id) return signOutCurrentAccount();
+/**
+ * Signs an account out of this device and deletes its data here, unless it has more unsent changes
+ * by now than the `agreed` ones that its user was told of. Then it stays as it was, its user has to
+ * be asked again, and this resolves with how many there are. Null agrees to any number.
+ */
+export async function signOutAccount(
+  account: Account,
+  agreed: number | null,
+): Promise<Unsent | null> {
+  if (account.user.id === getSignedInUser()?.id) return signOutCurrentAccount(agreed);
   const { id } = account.user;
   let inUse = false;
-  await whileSigningOut(id, async () => {
+  const unsent = await whileSigningOut(id, agreed, async () => {
     // Offline the server keeps the session until it expires; the device forgets it either way.
     await fetch(`${getServerUrl()}/api/auth/sign-out`, {
       method: 'POST',
@@ -271,10 +346,14 @@ export async function signOutAccount(account: Account) {
   });
   // This page stays, so no start follows to do it.
   if (inUse) tryAgain([id]).catch(() => {});
+  return unsent;
 }
 
-/** Signs out the account in use, then carries on as another if one is signed in. */
-export async function signOutCurrentAccount() {
+/**
+ * Signs out the account in use, then carries on as another if one is signed in. `agreed` is as for
+ * `signOutAccount`.
+ */
+export async function signOutCurrentAccount(agreed: number | null): Promise<Unsent | null> {
   const user = getSignedInUser();
   const leave = async () => {
     // Offline the server keeps the session until it expires; the device forgets it either way.
@@ -288,9 +367,13 @@ export async function signOutCurrentAccount() {
       await deleteData(user.id);
     });
   };
-  await (user ? whileSigningOut(user.id, leave) : leave());
+  if (user) {
+    const unsent = await whileSigningOut(user.id, agreed, leave);
+    if (unsent) return unsent;
+  } else await leave();
   const next = getAccounts()[0];
   if (next) activateAccount(next.user.id);
   // A full load drops this user's synced data from memory.
   loadPage(next ? accountPath(next.user.id) : '/login');
+  return null;
 }

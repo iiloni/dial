@@ -24,7 +24,7 @@ import {
 } from '@dial/shared';
 import { z } from 'zod';
 import { getAuthToken } from './auth';
-import { compatibleFetch } from './compatibility';
+import { sendChange } from './compatibility';
 import { getServerUrl } from './serverUrl';
 
 export class ApiError extends Error {
@@ -71,7 +71,7 @@ const WRITE_TIMEOUT_MS = 30_000;
 /** Sends a write. All of them are safe to send again (docs/sync.md). */
 async function write(method: string, path: string, body?: object): Promise<TxidResponse> {
   const token = getAuthToken();
-  const response = await compatibleFetch(`${getServerUrl()}/api${path}`, {
+  const response = await sendChange(`${getServerUrl()}/api${path}`, {
     method,
     // Only the token says whose request this is; the cookie can be another account's.
     credentials: 'omit',

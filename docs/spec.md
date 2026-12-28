@@ -34,8 +34,8 @@ and releases, and no links to the others ([ADR 0001](decisions/0001-stack.md)).
    Never by color alone.
 4. **One concrete next step.** Guidance is one action and one sentence, worked out on the device by fixed rules.
 5. **History never changes by itself.** Raw readings and what a brew was made with stay as they were logged.
-6. **Forgiving.** Everything done at the bar can be undone. Weights are corrected in one tap, and nobody has to account
-   for waste. Only deleting a bag, coffee, grinder or brewer has no Undo, so it asks first.
+6. **Forgiving.** Everything done at the bar can be undone, and a deleted brew or drink waits in the [Trash](#trash). Weights
+   are corrected in one tap, and nobody has to account for waste. Only deleting a bag, coffee, grinder or brewer has no Undo, so it asks first.
 
 The tone is matter-of-fact and calm. A bad shot is information, not a failure.
 
@@ -54,7 +54,7 @@ at once and changes only what is shown. No data is lost, and a value hidden in G
 | Burr & Zero Log | Hidden | In a grinder's view |
 | Drift explorer | Hidden | In Insights, on phones too |
 | Grind prediction | Shown, with where it comes from | The same |
-| Cellar, history, caffeine, timer | The same | The same |
+| Cellar, history, caffeine, timer, Trash | The same | The same |
 
 A brewer of the Custom archetype that exists already is still shown in Guided. Only making a new one is hidden.
 
@@ -342,10 +342,22 @@ it was opened from.
 | **Bar** | Mode, temperature unit, currency for new bags, the bar's time zone |
 | **Caffeine** | Daily limit, half-life, bedtime, bedtime cutoff, and the presets: add, edit, reorder, remove, and Restore defaults |
 | **Appearance** | Theme (system, light or dark), sound, haptics, the time format (automatic, 12 hour or 24 hour, on this device), and the app icon on preview and dev builds |
+| **Trash** | [Deleted brews and drinks](#trash), to restore |
 | **Account** | Name, password, sessions, sign out, delete account |
 | **Update** | The app's version, and new ones |
 | **Users**, for admins | Users, whether registration is open or closed (`REGISTRATION` on the server sets it), invite links |
 | **Backups**, for admins | Make, download and restore server backups |
+
+### Trash
+
+Every deleted brew and outside drink, by the day it was deleted, the last deleted first. A brew shows as it was logged, whatever became of its bag
+and gear since. **Restore** brings one back at once, says so, and has Undo. A brew comes back with its weight and its caffeine, as with the Undo of Delete;
+what was drunk of it is not listed on its own.
+
+Nothing is removed automatically, and nothing can be removed here. Bags, coffees and gear never come here: they ask before they are deleted. Deleting
+a bag or a brewer removes its deleted brews for good, so its question says how many are in the Trash.
+
+**Empty.** "The trash is empty".
 
 ## First run
 

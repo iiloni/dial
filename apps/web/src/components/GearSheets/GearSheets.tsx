@@ -4,8 +4,9 @@ import { LogSheet } from '@/components/BurrLog/LogSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog/ConfirmDialog';
 import { EditGrinderSheet, NewGrinderSheet } from '@/components/GrinderForm/GrinderSheets';
 import { useBrewers } from '@/lib/brewers';
-import { useBrewsWith } from '@/lib/brews';
+import { useBrewsWith, useTrashedWith } from '@/lib/brews';
 import { closeCellarSheet, type GearSheet } from '@/lib/cellarSheets';
+import { trashedWithText } from '@/lib/cellarText';
 import { archiveGear, type GearKind, removeGear } from '@/lib/gearActions';
 import { useGrinders, useLogEntry } from '@/lib/grinders';
 import { useHeld } from '@/lib/useHeld';
@@ -90,10 +91,13 @@ function DeleteQuestion({
   row: { id: string; name: string; archivedAt: string | null };
 }) {
   const { brews } = useBrewsWith(kind === 'grinder' ? 'grinderId' : 'brewerId', id);
+  // A grinder leaves them in the Trash.
+  const trashed = useTrashedWith('brewerId', id);
   // Archiving it must not turn the question into another one on its way out.
-  const { isBrewed, isArchived } = useHeld(open, {
+  const { isBrewed, isArchived, inTrash } = useHeld(open, {
     isBrewed: brews.length > 0,
     isArchived: archivedAt !== null,
+    inTrash: trashed,
   });
   const confirm = { open, onOpenChange: (next: boolean) => !next && onClose() };
   if (isBrewed && isArchived)
@@ -125,7 +129,7 @@ function DeleteQuestion({
       description={
         kind === 'grinder'
           ? "No brew was made with it. Its Burr & Zero Log goes with it. This can't be undone."
-          : "No brew was made with it. This can't be undone."
+          : `${trashedWithText(inTrash) || 'No brew was made with it. '}This can't be undone.`
       }
       confirm={`Delete ${kind}`}
       onConfirm={() => removeGear(kind, id)}

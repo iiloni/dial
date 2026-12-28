@@ -142,6 +142,19 @@ describe('an outbox whose connection the browser has closed', () => {
   });
 });
 
+it('tells when another tab has deleted it, and takes new writes from then on', async () => {
+  const { storage, onDeleted } = await openOutbox('ada');
+  const deleted = vi.fn();
+  onDeleted(deleted);
+  await storage.set('tx:1', 'agreed to lose');
+  await deleteOutbox('ada');
+  expect(deleted).toHaveBeenCalledOnce();
+  // The account is back, and an open form is saved before the page loads again.
+  await storage.set('tx:2', 'new');
+  expect(await storage.keys()).toEqual(['tx:2']);
+  expect(deleted).toHaveBeenCalledOnce();
+});
+
 describe('a write the server has taken', () => {
   const open = async (user: string) => {
     const { storage: outbox, taken } = await openOutbox(user);
