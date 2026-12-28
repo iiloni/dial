@@ -6,6 +6,7 @@ import {
   type LucideIcon,
   MoonStar,
   Palette,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { hasAdminRole } from './admin';
@@ -29,6 +30,7 @@ export const SETTINGS_PAGES = [
   { path: '/settings/bar', label: 'Bar', icon: Coffee, section: 'You' },
   { path: '/settings/caffeine', label: 'Caffeine', icon: MoonStar, section: 'You' },
   { path: '/settings/appearance', label: 'Appearance', icon: Palette, section: 'You' },
+  { path: '/settings/trash', label: 'Trash', icon: Trash2, section: 'You' },
   { path: '/settings/account', label: 'Account', icon: CircleUser, section: 'You' },
   { path: '/settings/update', label: 'Update', icon: Download, section: 'You' },
   { path: '/settings/admin/users', label: 'Users', icon: Users, section: 'Admin' },

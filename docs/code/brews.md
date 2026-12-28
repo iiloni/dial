@@ -59,7 +59,7 @@ Paths are in `apps/web/src`. Start in `components/History/History.tsx` for the l
 | `components/BrewView` | The open brew, with `BrewSession` for the shots around it |
 | `lib/sessionText.ts` | What changed from one shot to the next in words, from the engine's `grindChange` |
 | `lib/historyText.ts` | A brew's day, time, age, cost and caffeine in words |
-| `lib/brewActions.ts` | `removeBrew`: Delete with its Undo |
+| `lib/brewActions.ts` | `removeBrew`: Delete with its Undo. `bringBackBrew`: Restore from the Trash with its own |
 | `lib/showHistory.ts` | `useShowHistory` opens the page narrowed to some filters, such as one bag |
 | `lib/useCupCosts.ts` | What a cup of each bag really cost, in words |
 
@@ -75,6 +75,13 @@ Paths are in `apps/web/src`. Start in `components/History/History.tsx` for the l
 - A brew opens from History, its bag, grinder and brewer, the Bar's last recipe, a session, and the sheet of what was drunk of it (`DrinkSheet`).
 - **A session leads back through deleted shots and shows none of them.** Each shot is compared with the one shown before it.
 
+### The Trash
+
+`components/Trash/Trash.tsx`, a page of Settings, lists what `lib/trash.ts` finds: the rows with a `deletedAt` that every device has anyway. A brew's caffeine
+entry is left out there, since it goes and comes back with the brew. Restore is the edit that Undo sends, through `bringBackBrew` and
+`bringBackDrink` (`lib/caffeineActions.ts`). A brew needs its bag for that, which is always there unless it is still on its way to a new device:
+the server removes the deleted brews of a bag or brewer with it. `useTrashedWith` (`lib/brews.ts`) counts those for the question before.
+
 ## Tests
 
 `brewWrites.test.ts` has the data model's worked example and random writes in random order. `brews.integration.test.ts` covers repeats,
@@ -82,4 +89,4 @@ races, late writes, refusals, other bars and other members. `brews.test.ts` cove
 `e2e/brews-sync.spec.ts` that both agree: offline, with lost answers, from two devices and after a refusal.
 
 `e2e/history.spec.ts` checks History: a brew after everything it names was renamed, a session, Delete and Undo offline against the server's rows, the
-filters, and 3,000 brews with a fold. `historyView.test.ts` and `sessionText.test.ts` have the filters and the words.
+filters, and 3,000 brews with a fold. `e2e/trash.spec.ts` brings everything back offline and compares the server's rows with those before the delete. `historyView.test.ts` and `sessionText.test.ts` have the filters and the words.

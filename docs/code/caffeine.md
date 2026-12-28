@@ -11,7 +11,7 @@ Paths are in `apps/web/src`. Start in `components/Caffeine/Caffeine.tsx`.
 | `components/CaffeineCurve/` | The curve with its marks, the readout for a pointer and the arrow keys, and the table for screen readers |
 | `components/CaffeineQuickAdd/` | `QuickAddButtons`, `AddDrinkSheet` behind Hold, More and Custom, and `CaffeineQuickAdd`, all of it in one sheet for other pages |
 | `components/DrinkFields/`, `components/ServingsStepper/` | The fields both sheets use |
-| `lib/caffeineActions.ts` | Adding, changing and removing a drink, each with its toast and Undo. Every screen goes through these |
+| `lib/caffeineActions.ts` | Adding, changing, removing a drink and bringing it back from the [Trash](brews.md#the-trash), each with its toast and Undo. Every screen goes through these |
 | `lib/useCaffeineToday.ts` | The day's total against the limit |
 | `lib/caffeineView.ts` | What the page needs besides the engine: drinks by day, the hours of the axis and the table, and a time typed in the bar's zone |
 | `lib/caffeineText.ts` | How amounts, times and servings are written |

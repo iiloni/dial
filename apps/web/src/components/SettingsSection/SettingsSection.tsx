@@ -23,7 +23,10 @@ export function SettingsSection({ title, description, action, children, classNam
         </h2>
         {action}
       </div>
-      <div className="flex flex-col divide-y divide-foreground/[0.06] rounded-2xl bg-foreground/[0.05] [&_[data-slot=button]]:rounded-full">
+      <div
+        data-slide-card=""
+        className="flex flex-col divide-y divide-foreground/[0.06] rounded-2xl bg-foreground/[0.05] [&_[data-slot=button]]:rounded-full"
+      >
         {children}
       </div>
       {description && <p className="px-4 text-muted-foreground text-xs">{description}</p>}
