@@ -292,6 +292,8 @@ export class ShapeLogs {
     let caughtUp = false;
     /** The server no longer has the log. Electric's collection hears of that, and drops its rows. */
     let isGone = false;
+    /** The start of the collection in which its stream last asked for what came after a place. */
+    let wentOnIn: number | null = null;
     return async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input.toString(), location.href);
       caughtUp ||= url.searchParams.get('live') === 'true';
@@ -299,11 +301,16 @@ export class ShapeLogs {
         await settledOrAborted(this.of(collectionId).hydrated, signalOf(input, init));
       }
       const stream = this.of(collectionId);
-      if (stream.resumed && !stream.readsAll && url.searchParams.get('offset') === '-1') {
+      if (url.searchParams.get('offset') !== '-1') wentOnIn = stream.starts;
+      else if (wentOnIn !== stream.starts) {
+        // Electric's collection did not go on from the saved place, as after the server has moved, and
+        // drops the device's rows by itself.
+        stream.resumed = false;
+      } else if (stream.resumed && !stream.readsAll) {
         if (!isGone) {
           // Electric's client gave up on the place it had, and does not tell the collection. The device's
           // rows would stay among those of the log, also the ones that are no longer in it.
-          stream.takeSnapshot();
+          if (!signalOf(input, init)?.aborted) stream.takeSnapshot();
           throw new Error('The log is read from its start');
         }
         // It already takes all rows, and an old event in there must not start it over. What came before

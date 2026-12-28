@@ -1024,9 +1024,11 @@ describe('a write that two open tabs follow', () => {
     await settle();
     expect(places(kept)).toEqual([at('10_0')]);
     kept.lookAfter(Promise.resolve());
-    tabs[0].stream(at('4_0', 'new'), theirs, 6);
+    // The stream catches up again, without anything new.
+    tabs[0].stream(at('3_0', 'new'), theirs);
     await settle();
-    expect(places(kept)).toEqual([at('4_0', 'new')]);
+    expect(places(kept)).toEqual([at('3_0', 'new')]);
+    expect(await textOffline(kept)).toBe('mine');
   });
 
   it('is forgotten by a tab that has its rows, though another kept a place in another log', async () => {

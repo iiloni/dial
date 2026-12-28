@@ -397,6 +397,27 @@ describe('rows that a subquery let into the shape', () => {
     expect(page.logs.of('notes').resumed).toBe(false);
   });
 
+  it('are replaced at once when Electric goes by another address than that they were saved from', async () => {
+    await visited();
+    // The server has moved, so Electric's collection does not use the place, and drops them by itself.
+    shapeUrl = shapeUrl.replace('dial.example', 'moved.example');
+    const page = await openPage([tagged('20_0', [{ id: 'c', text: 'kept' }], 'insert')]);
+    await vi.waitFor(() => expect([...page.collection.keys()]).toEqual(['c']));
+    expect(page.logs.of('notes').starts).toBe(1);
+    await vi.waitFor(() => expect(saved()).toEqual({ text: 'kept', offset: '20_0' }));
+  });
+
+  it('are kept when the log is read from its start by a request that was called off', async () => {
+    const part = tagged('15_0', [], 'update');
+    part.headers.delete('electric-up-to-date');
+    const { stream, fetch, startOver } = goneOn(part);
+    await fetch(from('10_0'));
+    const signal = AbortSignal.abort();
+    await expect(fetch(from('-1'), { signal })).rejects.toThrow('from its start');
+    expect(startOver).not.toHaveBeenCalled();
+    expect(stream.resumed).toBe(true);
+  });
+
   it('are looked after again when the collection starts anew before the log that took over is in', async () => {
     const news = () => tagged('20_0', [], 'update', [left]);
     const { fetch, startOver, start } = goneOn(gone(), next(news()), news());

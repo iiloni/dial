@@ -170,7 +170,8 @@ compares its place with the kept one, for each part of the change (`withPlaces`)
 
 - In one log the later place wins, as the saved rows may be that far along.
 - Two logs cannot be compared. There the place in the log of the saved rows wins, as a page that opens can use no other.
-  If it is neither, or the device does not say which log that is, what is kept stays.
+  If it is neither, what is kept stays. So it does while the device does not say which log that is, and the tab asks again
+  when its stream next catches up.
 - Any place wins over none.
 
 All these places are right, so the choice cannot put the change over something newer. It decides whether a page that opens
@@ -458,10 +459,10 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
     seconds. `sync-api.spec.ts` prints a line when a `txid` takes more than 5 seconds. Don't answer it with a longer
     timeout.
   - It goes once every supported Postgres has the fix. 17.12 and 18.7 do not.
-- **A row deleted in the middle of a full download can stay.** Electric's client can go back to the start of a log [without a
-  409](#down) while it takes all rows too, as on the first sync, when its answers bring it no further. Nothing starts over
-  then. A row it had read before, and that was deleted by the second reading, stays on the screen and on the device until
-  all rows are taken again. A page that starts over each time would never end behind a proxy that keeps an answer.
+- **A deleted row can stay behind a proxy that keeps old answers.** Electric's client can go back to the start of a log
+  [without a 409](#down) in a page that has taken all rows, or is just taking them, too. Nothing starts over then, since a page
+  that did so each time would never end. A row that was deleted between the two readings stays on the screen until a reload.
+  If it was the device's first download, it is saved, and stays until all rows are taken again.
 - **Two tabs share one database file, and a patch keeps it whole.** One that closed or reloaded in the middle of a save
   could leave the others a half-written database. They then missed rows, or no longer kept those of a collection, until
   they were reloaded. Throw found it, and never saw a queued change lost to it. The patch to
@@ -488,7 +489,7 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   - A tab that still runs a build from before [places were compared](#several-tabs) sets the place back, until it reloads.
   - A page opens, or goes on from another tab's rows, between that tab's save of the rows and of its place, and drops the
     change.
-  - A tab closes while a busy one has the lock of the same change, so that its place is not kept.
+  - A tab closes while a busy one, or one that hangs, has the lock of the same change, so that its place is not kept.
 - A page that is killed after the server took a change, but before it could note that down, sends it again.
 - A row that was made before the first sync, and deleted for good on another device before this one read anything, can show
   until 30 seconds after the stream has caught up without it.

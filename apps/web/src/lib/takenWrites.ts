@@ -78,7 +78,13 @@ type Held = TakenMutation & {
   streamed: boolean;
   onEnd: () => void;
 };
-type Entry = { held: Held[]; kept: Promise<void>; keepingAgain?: boolean };
+type Entry = {
+  held: Held[];
+  kept: Promise<void>;
+  keepingAgain?: boolean;
+  /** The device did not say which log its rows are in, so its places are still to be compared. */
+  isUnsure?: boolean;
+};
 /** What is drawn over a row, and what it was made from. */
 type Overlay = { transaction: Transaction; row: object | undefined; from: Held[] };
 
@@ -280,7 +286,15 @@ export class TakenWrites {
   /** Forgets the write once each of its changes is over and no later page needs to show it. */
   private async release(id: string, entry: Entry, found?: string) {
     const done = await Promise.all(
-      entry.held.map((each) => each.over || this.follow(each, () => this.keepAgain(id, entry))),
+      entry.held.map(
+        (each) =>
+          each.over ||
+          this.follow(
+            each,
+            () => this.keepAgain(id, entry),
+            () => entry.isUnsure && this.keepAgain(id, entry),
+          ),
+      ),
     );
     if (this.entries.get(id) === entry) this.entries.delete(id);
     if (!done.every(Boolean)) return;
@@ -301,14 +315,16 @@ export class TakenWrites {
     entry.keepingAgain = true;
     entry.kept = entry.kept.then(nextTask).then(() => {
       entry.keepingAgain = false;
-      return this.keepPlaces(id, entry.held).catch(() => {});
+      return this.keepPlaces(id, entry).catch(() => {});
     });
     entry.kept.catch(() => {});
   }
 
-  private async keepPlaces(id: string, held: readonly Held[]) {
+  private async keepPlaces(id: string, entry: Entry) {
     const { device } = this;
     if (!device) return;
+    const { held } = entry;
+    entry.isUnsure = false;
     let compared: string | undefined;
     let savedLogs = new Map<string, string | undefined>();
     for (;;) {
@@ -327,7 +343,10 @@ export class TakenWrites {
         await Promise.all(
           [...undecided].map(async (each) => {
             // One collection whose rows the device does not give must not keep the others from this.
-            const saved = await device.rows.savedPosition(each).catch(() => null);
+            const saved = await device.rows.savedPosition(each).catch(() => {
+              entry.isUnsure = true;
+              return null;
+            });
             return [each, saved?.handle] as const;
           }),
         ),
@@ -337,9 +356,14 @@ export class TakenWrites {
 
   /**
    * Follows a change until its transaction has streamed, or until nobody can tell whether it has.
-   * True when the rows that take its place are saved on the device.
+   * True when the rows that take its place are saved on the device. `onCaughtUp` is called each time
+   * its stream has caught up, also without anything new.
    */
-  private async follow(held: Held, onAdvanced: () => void): Promise<boolean> {
+  private async follow(
+    held: Held,
+    onAdvanced: () => void,
+    onCaughtUp: () => void,
+  ): Promise<boolean> {
     const id = collectionId(held);
     const stream = this.logs.of(id);
     let caughtUpAt: number | null = null;
@@ -407,6 +431,7 @@ export class TakenWrites {
       };
       unfollow = stream.onCaughtUp(() => {
         caughtUpAt ??= performance.now();
+        onCaughtUp();
         look();
       });
       // The stream may have moved on since the write was sent.
