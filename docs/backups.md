@@ -80,7 +80,8 @@ still takes connections and closes them. The server then answers again.
 
 A server that is stopped, as by an update or a restart, gives a backup or restore under way what is left of 8 seconds
 ([deployment.md](deployment.md#stopping-and-restarting)). One that takes longer is cut off. A backup then leaves no file in the
-list, only pieces in `.tmp/`, and a scheduled one is not made again before the next day.
+list, only pieces in `.tmp/`, and a scheduled one is not made again before the next day. A scheduled one that was only
+about to begin is made at the next start.
 
 A restore that is cut off or killed halfway changes nothing either, but leaves copies of the data: a scratch database and files in
 `.tmp/`. Postgres can take a minute to notice the kill, and until then it keeps the tables locked and the scratch
