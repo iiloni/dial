@@ -290,8 +290,6 @@ export class ShapeLogs {
    */
   fetchFor(collectionId: string, fetch: typeof globalThis.fetch): typeof globalThis.fetch {
     let caughtUp = false;
-    /** The server no longer has the log. Electric's collection hears of that, and drops its rows. */
-    let isGone = false;
     /** The start of the collection in which its stream last asked for what came after a place. */
     let wentOnIn: number | null = null;
     return async (input, init) => {
@@ -307,9 +305,12 @@ export class ShapeLogs {
         // drops the device's rows by itself.
         stream.resumed = false;
       } else if (stream.resumed && !stream.readsAll) {
-        if (!isGone) {
-          // Electric's client gave up on the place it had, and does not tell the collection. The device's
-          // rows would stay among those of the log, also the ones that are no longer in it.
+        // When Electric's client hears that the server no longer has the log (409), it has the collection
+        // drop its rows, and marks its next request. The status alone does not tell: the client also asks
+        // ahead, and can pass over that answer.
+        if (!url.searchParams.has('cache-buster')) {
+          // It gave up on the place it had by itself, and does not tell the collection. The device's rows
+          // would stay among those of the log, also the ones that are no longer in it.
           if (!signalOf(input, init)?.aborted) stream.takeSnapshot();
           throw new Error('The log is read from its start');
         }
@@ -319,7 +320,6 @@ export class ShapeLogs {
       }
       const { starts } = stream;
       const response = await fetch(input, init);
-      isGone = response.status === 409;
       if (stream.resumed && !stream.readsAll && response.ok) {
         const body = await response.text();
         // Electric asks for the next part of an answer ahead of time, and does not call that off. So this

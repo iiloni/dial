@@ -67,7 +67,10 @@ steps to add or change a collection, the known limits and how to test.
   `onConnection` (`lib/localStore.ts`) for both.
 - A page goes on from the device's rows, also in shapes with a subquery, whose "tags" Electric's collection does not save.
   `Stream` and `fetchFor` (`lib/shapeLog.ts`) look for what needs them, rows that move out, and then take all rows again. So
-  they do when Electric's client goes back to the log's start without a 409, which its collection is not told. An update of Electric or `@tanstack/electric-db-collection` must pass `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts`.
+  they do when Electric's client goes back to the log's start without a 409, which its collection is not told.
+  `fetchFor` relies on the `cache-buster` that `@electric-sql/client` adds to a request from the start (`offset=-1`) only once it
+  has told its collection of a 409. An update of Electric, `@electric-sql/client` or `@tanstack/electric-db-collection` must
+  pass `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts`.
 - Electric names a shape's rows by its key columns, so `bar_id` is synced where it is part of the key. Devices drop it.
 - New columns in a shape need a higher `version` of its collection. A collection's `id` never changes.
 - `patches/` has two fixes to the SQLite persistence. A collection that a higher `version` resets must also forget where it was in

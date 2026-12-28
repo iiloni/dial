@@ -53,6 +53,10 @@ none are needed, and takes all rows from the server only when the log
 After a 409 the collection hears that the log is another one, and drops the device's rows by itself. What came before the 409
 can still make it start over, as it is looked at only once the device has given its rows.
 
+`fetchFor` tells the two apart by the `cache-buster` that Electric's client adds to the request it makes after a 409. A 409 that
+passed through does not tell: the client also asks for the next part ahead of time, and can go back to the start without having
+used that answer.
+
 The device's rows stay on screen until the server's are in. The saved place goes on saying that the rows had tags, so an
 older build on the same device, which does not look for rows that move out, still takes all of them.
 

@@ -113,8 +113,12 @@ const answer = (offset: string, rows: Row[], operation: 'insert' | 'update') =>
 /** Opens a page whose stream gets these answers, one after another. */
 async function openPage(answers: Response[], logs = new ShapeLogs()) {
   const asked: string[] = [];
+  /** Which of these had a mark that no cache knows. */
+  const marked: boolean[] = [];
   const fetch: typeof globalThis.fetch = async (input) => {
-    asked.push(new URL(String(input)).searchParams.get('offset') ?? '');
+    const { searchParams } = new URL(String(input));
+    asked.push(searchParams.get('offset') ?? '');
+    marked.push(searchParams.has('cache-buster'));
     return answers.shift() ?? new Promise<Response>(() => {});
   };
   const local = await openLocalDatabase('stream-test', (id) => logs.of(id).startOver());
@@ -138,7 +142,7 @@ async function openPage(answers: Response[], logs = new ShapeLogs()) {
   options.sync.sync = logs.startingOver('notes', sync as never) as never;
   const collection = createCollection(options);
   collection.subscribeChanges(() => {});
-  return { collection, local, asked, logs };
+  return { collection, local, asked, marked, logs };
 }
 
 /** The note's text in the device's database, and the offset it claims to be from. */
@@ -355,6 +359,14 @@ describe('rows that a subquery let into the shape', () => {
     return response;
   };
 
+  /** An answer that brings the page no further, as from a proxy that keeps one. */
+  const stuck = (offset: string) => {
+    const { headers } = answer(offset, [], 'update');
+    headers.delete('electric-up-to-date');
+    return new Response('[]', { headers });
+  };
+  const allStuck = (offset: string) => Array.from({ length: 4 }, () => stuck(offset));
+
   /** A stream that goes on from the device's rows, without a collection. */
   function goneOn(...given: Response[]) {
     const logs = new ShapeLogs();
@@ -394,6 +406,8 @@ describe('rows that a subquery let into the shape', () => {
     read();
     await vi.waitFor(() => expect([...page.collection.keys()]).toEqual(['c']));
     expect(page.asked.filter((offset) => offset === '-1')).toHaveLength(1);
+    // It did not start over, so Electric's client still marks the request that follows a 409.
+    expect(page.logs.of('notes').starts).toBe(1);
     expect(page.logs.of('notes').resumed).toBe(false);
   });
 
@@ -423,7 +437,7 @@ describe('rows that a subquery let into the shape', () => {
     const { fetch, startOver, start } = goneOn(gone(), next(news()), news());
     await fetch(from('10_0'));
     // An old event of the new log says nothing of the rows that come with it.
-    await expect(fetch(from('-1'))).resolves.toBeInstanceOf(Response);
+    await expect(fetch(`${from('-1')}&cache-buster=1`)).resolves.toBeInstanceOf(Response);
     expect(startOver).not.toHaveBeenCalled();
     start();
     await expect(fetch(from('10_0'))).rejects.toThrow('moved out');
@@ -459,14 +473,8 @@ describe('rows that a subquery let into the shape', () => {
   it('go when Electric reads the log from its start again without saying so', async () => {
     await visited();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // Answers that bring it no further, as from a proxy that keeps one.
-    const stuck = () => {
-      const { headers } = answer('10_0', [], 'update');
-      headers.delete('electric-up-to-date');
-      return new Response('[]', { headers });
-    };
     const news = () => next(tagged('20_0', [{ id: 'c', text: 'kept' }], 'insert'));
-    const page = await openPage([...Array.from({ length: 4 }, stuck), news(), news()]);
+    const page = await openPage([...allStuck('10_0'), news(), news()]);
     await vi.waitFor(() => expect(page.collection.get('c')?.text).toBe('kept'));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect([...page.collection.keys()]).toEqual(['c']);
@@ -475,6 +483,38 @@ describe('rows that a subquery let into the shape', () => {
     const later = await openPage([]);
     await vi.waitFor(() => expect(later.asked[0]).toBe('20_0'));
     expect([...later.collection.keys()]).toEqual(['c']);
+  });
+
+  it('go too when Electric had asked ahead, and passes over the answer that the log is gone', async () => {
+    await visited();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const all = () => next(tagged('20_0', [{ id: 'c', text: 'kept' }], 'insert'));
+    // The last of these is asked for ahead of time, and is still unused as the client gives up.
+    const page = await openPage([stuck('11_0'), ...allStuck('11_0'), gone(), all(), all()]);
+    await vi.waitFor(() => expect(page.collection.get('c')?.text).toBe('kept'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(page.asked.slice(0, 7)).toEqual(['10_0', ...Array(5).fill('11_0'), '-1']);
+    expect([...page.collection.keys()]).toEqual(['c']);
+    await vi.waitFor(() => expect(saved()).toEqual({ text: 'kept', offset: '20_0' }));
+  });
+
+  it('go too when Electric gives up on answers of a log that it knows is gone', async () => {
+    await visited();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // This page hears that the log is gone, and closes before the next one is in.
+    const before = await openPage([gone()]);
+    await vi.waitFor(() => expect(before.asked).toEqual(['10_0', '-1']));
+    expect(before.marked).toEqual([false, true]);
+    await before.collection.cleanup();
+    // A proxy still answers from the old log. Electric marks what it asks after such an answer too.
+    const all = () => next(tagged('20_0', [{ id: 'c', text: 'kept' }], 'insert'));
+    const page = await openPage([...allStuck('11_0'), all(), all()]);
+    await vi.waitFor(() => expect(page.collection.get('c')?.text).toBe('kept'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(page.asked.slice(0, 5)).toEqual([...Array(4).fill('10_0'), '-1']);
+    expect(page.marked.slice(0, 5)).toEqual([false, true, true, true, false]);
+    expect([...page.collection.keys()]).toEqual(['c']);
+    await vi.waitFor(() => expect(saved()).toEqual({ text: 'kept', offset: '20_0' }));
   });
 
   it('stay when a note only quotes such an event', async () => {
