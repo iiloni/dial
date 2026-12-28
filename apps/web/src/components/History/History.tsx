@@ -1,6 +1,6 @@
 import type { BrewLog } from '@dial/shared';
 import { NotebookPen, SearchX } from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { FilterButton, Narrowed } from '@/components/SearchBar/SearchBar';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,7 @@ import { useStartBrew } from '@/lib/startBrew';
 import { usePersistentState } from '@/lib/storage';
 import { useAwaitingSync } from '@/lib/syncStatus';
 import { useCellar, useToday } from '@/lib/useCellar';
-import { filterWords, HistoryFilterSheet } from './HistoryFilterSheet';
+import { activeFilters, HistoryFilterSheet } from './HistoryFilterSheet';
 import { HistoryList } from './HistoryList';
 
 /** Every brew as it was logged, newest first (docs/spec.md, "History"). */
@@ -38,6 +38,7 @@ export function History() {
     NO_HISTORY_FILTERS,
   );
   const [filtering, setFiltering] = useState(false);
+  const filterButton = useRef<HTMLButtonElement>(null);
   const brews = useMemo(
     () => newestFirst(rows.filter(({ deletedAt }) => deletedAt === null)),
     [rows],
@@ -62,16 +63,14 @@ export function History() {
   const clear = () => setFilters(NO_HISTORY_FILTERS);
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          {count > 0 ? (
-            <Narrowed shown={brewCount(shown)} by={filterWords(filters, options)} onClear={clear} />
-          ) : (
-            <p className="px-1 text-muted-foreground text-sm tabular-nums">{brewCount(brews)}</p>
-          )}
-        </div>
-        <FilterButton filters={count} onPress={() => setFiltering(true)} />
-      </div>
+      <Narrowed
+        shown={brewCount(shown)}
+        filters={activeFilters(filters, options, setFilters)}
+        onClear={count > 0 ? clear : undefined}
+        clearedTo={filterButton}
+      >
+        <FilterButton filters={count} onPress={() => setFiltering(true)} buttonRef={filterButton} />
+      </Narrowed>
       {shown.length === 0 ? (
         <EmptyState
           icon={SearchX}

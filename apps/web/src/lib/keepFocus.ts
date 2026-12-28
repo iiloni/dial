@@ -15,15 +15,20 @@ export function noteFocus(root: HTMLElement) {
         : document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey)}"]`);
     if (!target?.isConnected || target === document.activeElement) return;
     target.focus({ preventScroll: true });
-    if (selection && target === active) selection();
+    // Also in a field that was drawn anew, which has the same text.
+    if (isTextField(target)) selection?.(target);
   };
 }
 
+type TextField = HTMLInputElement | HTMLTextAreaElement;
+const isTextField = (element: HTMLElement): element is TextField =>
+  element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+
 /** Where the cursor stands in a field, for those that have one: a number's does not say. */
 function selectionOf(element: HTMLElement) {
-  if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return null;
+  if (!isTextField(element)) return null;
   const { selectionStart, selectionEnd, selectionDirection } = element;
   if (selectionStart === null) return null;
-  return () =>
-    element.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
+  return (field: TextField) =>
+    field.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
 }

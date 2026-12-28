@@ -4,7 +4,13 @@ import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { ChoicePills, toggled } from '@/components/ChoicePills/ChoicePills';
 import { EmptyState } from '@/components/EmptyState/EmptyState';
 import { FilterSheet } from '@/components/FilterSheet/FilterSheet';
-import { Narrowed, SearchBar } from '@/components/SearchBar/SearchBar';
+import { BottomSearchBar } from '@/components/SearchBar/BottomSearchBar';
+import {
+  type ActiveFilter,
+  Narrowed,
+  SearchBar,
+  type SearchProps,
+} from '@/components/SearchBar/SearchBar';
 import { SlidingList } from '@/components/SlidingList/SlidingList';
 import { Button } from '@/components/ui/button';
 import { getSignedInUser } from '@/lib/auth';
@@ -23,6 +29,8 @@ import {
   type Roaster,
   roastersOf,
 } from '@/lib/cellarView';
+import { isKeyboardUp } from '@/lib/keyboard';
+import { useLayoutMode } from '@/lib/layout';
 import { usePersistentState } from '@/lib/storage';
 import { useCellar, useToday } from '@/lib/useCellar';
 import { useCupCosts } from '@/lib/useCupCosts';
@@ -35,13 +43,29 @@ export function Beans() {
   const { coffees, bags, zone, isAwaited } = useCellar();
   const today = useToday();
   const cupCosts = useCupCosts();
-  const [filters, setFilters] = usePersistentState(
+  const [filters, storeFilters] = usePersistentState(
     cellarFiltersKey(getSignedInUser()?.id ?? ''),
     cellarFiltersSchema,
     NO_FILTERS,
   );
-  const [search, setSearch] = useState('');
+  const [search, storeSearch] = useState('');
   const [filtering, setFiltering] = useState(false);
+  const { side } = useLayoutMode();
+  const list = useRef<HTMLDivElement>(null);
+  // Both are in reach from anywhere in the list, and what they find begins at its top. Over a keyboard
+  // there is no room for what stands above the list.
+  const toTop = () => {
+    if (isKeyboardUp()) list.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    else window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+  const setFilters = (next: CellarFilters) => {
+    storeFilters(next);
+    toTop();
+  };
+  const setSearch = (next: string) => {
+    storeSearch(next);
+    toTop();
+  };
   // Typing stays ahead of a long list.
   const searched = useDeferredValue(search);
   const groups = useMemo(
@@ -50,6 +74,7 @@ export function Beans() {
   );
   const field = useRef<HTMLInputElement>(null);
   useAskedSearch(field);
+  const filterButton = useRef<HTMLButtonElement>(null);
 
   if (isAwaited) return null;
   if (coffees.length === 0)
@@ -76,31 +101,49 @@ export function Beans() {
     setSearch('');
     setFilters(NO_FILTERS);
   };
+  const bar: SearchProps = {
+    label: 'Search coffees',
+    value: search,
+    onChange: setSearch,
+    inputRef: field,
+    focusKey: 'cellar-search',
+    filters: count,
+    onFilters: () => setFiltering(true),
+    filterRef: filterButton,
+  };
+  const narrowed = {
+    shown: plural(groups.length, 'coffee'),
+    filters: activeFilters(filters, roasters, setFilters),
+    onClear: isNarrowed ? clear : undefined,
+    clearedTo: filterButton,
+  };
+  const addBag = (
+    <Button
+      className="rounded-2xl px-4 @max-[13.3rlh]:w-11 @max-[13.3rlh]:px-0"
+      aria-label="New bag"
+      data-focus-key="new-bag"
+      onClick={newBag}
+    >
+      <Plus className="size-5" aria-hidden />
+      <span className="@max-[13.3rlh]:hidden">New bag</span>
+    </Button>
+  );
   return (
-    <div className="@container flex flex-col gap-4 pb-2">
-      <SearchBar
-        label="Search coffees"
-        value={search}
-        onChange={setSearch}
-        inputRef={field}
-        filters={count}
-        onFilters={() => setFiltering(true)}
-      >
-        <Button
-          className="rounded-2xl px-4 @max-[13.3rlh]:w-11 @max-[13.3rlh]:px-0"
-          aria-label="New bag"
-          onClick={newBag}
-        >
-          <Plus className="size-5" aria-hidden />
-          <span className="@max-[13.3rlh]:hidden">New bag</span>
-        </Button>
-      </SearchBar>
-      {isNarrowed && (
-        <Narrowed
-          shown={plural(groups.length, 'coffee')}
-          by={filterWords(filters, roasters)}
-          onClear={clear}
-        />
+    <div ref={list} className="@container flex scroll-mt-6 short:scroll-mt-2 flex-col gap-4 pb-2">
+      {side ? (
+        <>
+          <SearchBar {...bar}>{addBag}</SearchBar>
+          {isNarrowed && (
+            <div className="-my-2">
+              <Narrowed {...narrowed} />
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <Narrowed {...narrowed}>{addBag}</Narrowed>
+          <BottomSearchBar {...bar} />
+        </>
       )}
       {groups.length === 0 ? (
         isNarrowed ? (
@@ -175,15 +218,39 @@ export function Beans() {
   );
 }
 
-/** What is on, in words. */
-function filterWords(filters: CellarFilters, roasters: readonly Roaster[]) {
+/** A chip for each filter that is on. */
+function activeFilters(
+  filters: CellarFilters,
+  roasters: readonly Roaster[],
+  onChange: (filters: CellarFilters) => void,
+): ActiveFilter[] {
   const { statuses, roastLevels, archived } = filters;
   return [
-    ...statuses.map((status) => STATUS_NAMES[status]),
-    ...roastLevels.map((level) => `${ROAST_LEVEL_NAMES[level]} roast`),
-    // One whose last coffee is gone has only its key left.
-    ...filters.roasters.map((key) => roasters.find((each) => each.key === key)?.name ?? key),
-    ...(archived ? ['Archived'] : []),
+    ...statuses.map((status) => ({
+      key: `status:${status}`,
+      label: STATUS_NAMES[status],
+      remove: () => onChange({ ...filters, statuses: toggled(statuses, status) }),
+    })),
+    ...roastLevels.map((level) => ({
+      key: `roast:${level}`,
+      label: `${ROAST_LEVEL_NAMES[level]} roast`,
+      remove: () => onChange({ ...filters, roastLevels: toggled(roastLevels, level) }),
+    })),
+    ...filters.roasters.map((key) => ({
+      key: `roaster:${key}`,
+      // One whose last coffee is gone has only its key left.
+      label: roasters.find((each) => each.key === key)?.name ?? key,
+      remove: () => onChange({ ...filters, roasters: toggled(filters.roasters, key) }),
+    })),
+    ...(archived
+      ? [
+          {
+            key: 'archived',
+            label: 'Archived',
+            remove: () => onChange({ ...filters, archived: false }),
+          },
+        ]
+      : []),
   ];
 }
 
