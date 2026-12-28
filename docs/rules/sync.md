@@ -44,6 +44,8 @@ steps to add or change a collection, the known limits and how to test.
   others, those of other tabs too, and a reload undoes one that still waits. So none may write what depends on its own read.
 - Tabs share the record of a taken change. Once it is stored, change it only through `revise` (`lib/localStore.ts`), which reads
   and writes apart, under a Web Lock. No change the user makes may wait for that lock.
+- Take a change that is done, or a part of one, out of the outbox only through `finished` (`lib/finishedWrites.ts`). On a device
+  whose storage fails, an older one could otherwise stay behind alone, and the next page would send it over the newer one.
 - Say "Blocked" only of a refusal that Dial did not give while the server itself answers (`isServerThere`). A collection whose rows
   name others lists them in `needs`, `mentions` and `holds`, or a discarded change leaves some that the server refuses.
 - While an account signs out, no change of it is saved or sent (`lib/signOutMark.ts`). `sendUnlessHeld` keeps every request of

@@ -29,10 +29,11 @@ import {
   ProxySignInError,
   wasNeverSent,
 } from './compatibility';
+import { FinishedWrites } from './finishedWrites';
 import { StayError } from './leavePage';
 import { registerLocalData } from './localData';
 import { createOnlineDetector, outboxName } from './localStore';
-import { OutboxLeader } from './outboxLeader';
+import { keepTrying, OutboxLeader } from './outboxLeader';
 import { noteOwnChange } from './ownChange';
 import { type LogPosition, logPositionSchema } from './shapeLog';
 import { tryAgainSoon } from './shapeRetry';
@@ -59,7 +60,7 @@ import {
   settlePendingWrite,
   updateSyncStatus,
 } from './syncStatus';
-import { streamedRow, type TakenMutation, TakenWrites } from './takenWrites';
+import { streamedRow, type TakenMutation, type TakenStore, TakenWrites } from './takenWrites';
 import { appliedChanges } from './writeRequests';
 
 // Every file in `synced/` makes a collection as it loads. Found by where they are, so that a new
@@ -71,11 +72,33 @@ const writableCollections = Object.fromEntries(
   [...syncedCollections].map(([id, { collection }]) => [id, collection]),
 );
 
+/** Takes the writes that are done out of the outbox, in order also when the device's storage fails. */
+const finished = new FinishedWrites(outboxName(user?.id ?? ''), {
+  remove: (id) => executor.removeFromOutbox(id),
+  store: async (ids) => {
+    const unsent = new Set(getPendingWriteIds());
+    await Promise.all(
+      queuedWrites()
+        .filter(({ id }) => ids.has(id) && unsent.has(id) && !givenUp.has(id))
+        // biome-ignore lint/complexity/useLiteralKeys: private.
+        .map((transaction) => executor['outbox']?.add(transaction)),
+    );
+  },
+  isLeaving: isSigningOut,
+  untilStays: () => untilSignOutMark(() => !mayNotSave()),
+});
+
+/** Moves writes out of the outbox too, so not before the older ones that are done. */
+const takenInOrder: TakenStore | null = outbox.taken && {
+  ...outbox.taken,
+  take: (...write) => finished.inOrder(async () => outbox.taken?.take(...write)),
+};
+
 /** Writes the server has taken, which stay on the device until their rows are. */
 const takenWrites = new TakenWrites(
   shapeLogs,
   writableCollections,
-  database && outbox.taken && { store: outbox.taken, rows: database.rows },
+  database && takenInOrder && { store: takenInOrder, rows: database.rows },
 );
 
 /** How long to wait for Electric to stream a write back before letting it settle anyway. */
@@ -223,6 +246,7 @@ function refuseDropped(id: string) {
  */
 async function sendUnlessHeld<T>(id: string, isQueued: boolean, send: () => Promise<T>) {
   for (;;) {
+    await discarding.get(id);
     if (mayNotSend(isQueued)) await untilSignOutMark(() => !mayNotSend(isQueued));
     refuseDropped(id);
     try {
@@ -254,6 +278,7 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
   if (!executor.isOfflineEnabled) sentDirectly.add(transaction.id);
   const isQueued = !sentDirectly.has(transaction.id);
   try {
+    await discarding.get(transaction.id);
     refuseDropped(transaction.id);
     // In the order they were made, also when a retry follows one that got halfway.
     for (const request of requestsOf(transaction)) {
@@ -322,8 +347,8 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
   // Out of the outbox now rather than once it streams back: a page that closed in between would
   // send it again at its next start, over anything newer. That page shows it instead. What cannot
   // be kept leaves all the same, and the outbox removes it once more after this.
-  if (!(await keepTaken(transaction.id, taken)))
-    await executor.removeFromOutbox(transaction.id).catch(() => {});
+  const isKept = await keepTaken(transaction.id, taken);
+  if (!isKept && isQueued) await finished.finish(transaction.id);
   settlePendingWrite(transaction.id);
   await Promise.all(
     brought.map(({ mutation, txid }) =>
@@ -439,6 +464,8 @@ const isProxyRefusal = (error: unknown): error is UnexpectedAnswer | ApiError | 
 
 /** Writes the user gave up on, which are dropped in place of their next try. */
 const discarded = new Set<string>();
+/** Those that the device is taking out of the outbox for that. Each settles once it has, or could not. */
+const discarding = new Map<string, Promise<void>>();
 
 /**
  * Notes that the first write in the outbox is held up on its way, by what is left of it to send, or
@@ -457,18 +484,35 @@ function noteBlocked({ id, metadata }: QueuedWrite, left: PendingMutation[]) {
 /**
  * Drops the change that something in front of the server keeps refusing, and undoes it here, with
  * the later ones that count on it. The rest is then sent. One that gets through after all before then
- * stays. Throws when nothing can be dropped now.
+ * stays. Throws when nothing can be dropped now, or when the device cannot take it out of the outbox,
+ * where the next page would find it: then nothing changes.
  */
 export async function discardBlockedWrite(id: string) {
   // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to send before the wait is over.
   const sender = executor['executor'];
   // It may be on its way.
   await sender?.executeAll().catch(() => {});
-  // By the outbox and not by what is shown: that try may have failed in another way.
-  if (!queuedWrites().some((write) => write.id === id) || isSigningOut()) return;
+  // By the outbox and not by what is shown: that try may have failed in another way. One that got
+  // through can still be there, until it has streamed.
+  if (!queuedWrites().some((write) => write.id === id) || !getPendingWriteIds().includes(id))
+    return;
+  if (isSigningOut()) return;
   if (!onlineDetector.isOnline()) throw new Error('Nothing can be sent now.');
-  discarded.add(id);
+  const removing = finished.takeOut(id).then(() => void discarded.add(id));
+  // A try that begins meanwhile waits to know.
+  discarding.set(
+    id,
+    removing.catch(() => {}),
+  );
+  try {
+    await removing;
+  } finally {
+    discarding.delete(id);
+  }
+  // Undoing it must not store it again (`storeAgain`).
+  settlePendingWrite(id);
   await dropDependants(id);
+  if (getSyncStatus().blocked?.id === id) updateSyncStatus({ blocked: null });
   sender?.resetRetryDelays();
   await sender?.executeAll();
 }
@@ -476,8 +520,9 @@ export async function discardBlockedWrite(id: string) {
 /**
  * Takes out of the outbox what was built on a discarded write: the server would refuse it, change by
  * change, and say that something was deleted on another device or still in use. What it takes
- * without that write stays. A change goes with all that it predicts. Stored before the discarded
- * one leaves, so that no page sends them without it.
+ * without that write stays. A change goes with all that it predicts. Stored right after the discarded
+ * one has left the outbox, since a device that cannot take that out must not lose these. A page that
+ * closes in between sends them, and the server refuses them.
  */
 async function dropDependants(id: string) {
   const queue = queuedWrites();
@@ -554,8 +599,7 @@ async function sendAgain() {
   // biome-ignore lint/complexity/useLiteralKeys: private, and the only way to send before the wait is over.
   const sender = executor['executor'];
   const [trying] = queuedWrites();
-  // One that could not store its next try has set no timer for it either.
-  await sender?.executeAll().catch(() => {});
+  await sender?.executeAll();
   // The ones after it are first sent once it is through, to a server that is back.
   const isStillFirst = queuedWrites()[0]?.id === trying?.id;
   if (isStillFirst) sender?.resetRetryDelays();
@@ -600,9 +644,12 @@ const executor = startOfflineExecutor({
   leaderElection:
     leader ?? (outbox.durable ? new BroadcastChannelLeader(leaderName) : soleLeader()),
   onlineDetector,
-  onLeadershipChange: (isLeader) =>
+  onLeadershipChange: (isLeader) => {
     // The tab that has the outbox now finds out for itself what is blocked.
-    updateSyncStatus({ sharedTab: !isLeader, ...(!isLeader && { blocked: null }) }),
+    updateSyncStatus({ sharedTab: !isLeader, ...(!isLeader && { blocked: null }) });
+    // Nor can it tell what is done, and sends that again.
+    if (!isLeader) finished.forget();
+  },
   // Called with the writes an earlier visit, or the tab that had the outbox before this one,
   // left in it. They show as pending until they sync.
   beforeRetry: (queued) => {
@@ -656,6 +703,7 @@ executor['loadAndReplayTransactions'] = () => {
   queueRead = false;
   return readOutbox().catch(() => {});
 };
+keepTrying(executor, finished, (id) => givenUp.has(id) || discarded.has(id));
 
 /**
  * Settles once the older writes are read, so that a new one goes after them. A reading that
@@ -816,19 +864,9 @@ function moveWeights({ weights = [] }: Synced, mutation: PendingMutation, before
  */
 async function storeAgain(ids: ReadonlySet<string>) {
   if (ids.size === 0 || isSigningOut()) return;
-  const unsent = new Set(getPendingWriteIds());
   const queued = queuedWrites().filter(({ id }) => !givenUp.has(id));
   for (const id of ids) if (!queued.some((each) => each.id === id)) correctedUnstored.add(id);
-  try {
-    await Promise.all(
-      queued
-        .filter(({ id }) => ids.has(id) && unsent.has(id))
-        // biome-ignore lint/complexity/useLiteralKeys: private.
-        .map((transaction) => executor['outbox']?.add(transaction)),
-    );
-  } catch (error) {
-    console.warn('What older changes did could not be stored with newer ones.', error);
-  }
+  await finished.store(ids);
 }
 
 /** The writes in the outbox, as this page has them. */
@@ -919,7 +957,7 @@ function createWrite(metadata: WriteMetadata) {
       } catch (error) {
         await undo(queued.mutations);
         // It must not be sent by the next page.
-        await executor.removeFromOutbox(queued.id).catch(() => {});
+        await finished.finish(queued.id);
         throw error;
       }
       if (correctedUnstored.delete(queued.id)) await storeAgain(new Set([queued.id]));
@@ -1029,6 +1067,7 @@ outbox.onDeleted(() => {
     givenUp.add(id);
     noteStored(id);
   }
+  finished.forget();
 });
 
 // A sign-out counts what waits once each tab has stored what it was saving. An outbox in memory is
@@ -1048,6 +1087,7 @@ window.addEventListener('beforeunload', (event) => {
 
 async function clearOutbox() {
   unstoredWrites.clear();
+  finished.forget();
   // One that cannot be read is still deleted below.
   await executor.clearOutbox().catch(() => {});
   executor.dispose();

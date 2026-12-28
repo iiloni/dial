@@ -136,6 +136,26 @@ The outbox is woken once for a return, and adds no request to a server that is s
   once. A try whose own check found the server back has sent nothing yet, and gets no second one. Nor does the next
   change, if the one on its way got through.
 
+#### When the device cannot store how a try went
+
+As when it is full. The library's outbox would stop there with no time for its next try, and all that waits would stay until
+something else woke it. `keepTrying` (`lib/outboxLeader.ts`) has a failed try repeated after the usual wait, and the next
+change sent after one that is done. That one may still be stored, and the next page would send it again, since only this page
+knows that it is done. So `FinishedWrites` (`lib/finishedWrites.ts`) takes changes out **in the order they were done**,
+wherever that happens:
+
+- While an older one that is done is still stored, no newer one is taken out, or in part, or [kept as taken](#taken-changes).
+  The next page, or a tab that takes the outbox over, then sends both in order, and the newer one stands. Were only the older
+  left, it would undo the newer one on the server.
+- A queued change that has changed itself, because the server took a part of it or an older one was undone, is stored as it is
+  now once that works again, also without a connection.
+- What is left is tried again before each later change of the outbox, and by a timer after 1 second, then 2 and so on, up to a
+  minute. The timer ends when nothing is left, and does nothing while the account is signing out or being counted for that. It
+  sends nothing.
+- What is done is not unsent. The page holds a Web Lock named after each one that is left, by which a count in any tab leaves
+  it out (`countQueuedWrites`). The browser lets go of it with the page, as the next one does send that change.
+- The console gets one warning until the device can store again.
+
 ### Taken changes
 
 The rows of a change that the server has taken reach the device's database only once they have streamed, and not
@@ -249,9 +269,10 @@ let through.
 
 Only the tab with the outbox can say it. Another tab undoes its change and reports it, as it does without a connection.
 
-**Discarding** (`discardBlockedWrite`) asks first and cannot be undone. The change is dropped in place of its next try and
-undone here, with the rows it predicted, and the rest is sent at once. Without a connection nothing is discarded. If the
-change gets through before the answer to the question, it stays and the question goes.
+**Discarding** (`discardBlockedWrite`) asks first and cannot be undone. The change leaves the outbox's storage before anything
+else, [in order](#when-the-device-cannot-store-how-a-try-went). Then it is undone here, with the rows it predicted, and the
+rest is sent at once. If the device cannot take it out, nothing changes and the app says to try again. Without a connection
+nothing is discarded either. If the change gets through before the answer to the question, it stays and the question goes.
 
 Later changes were made on top of the discarded one. **What the server would refuse without it goes too, and what it would
 take stays** (`dropDependants`, `blockedWrites.ts`):
@@ -494,7 +515,15 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   - A page opens, or goes on from another tab's rows, between that tab's save of the rows and of its place, and drops the
     change.
   - A tab closes while a busy one, or one that hangs, has the lock of the same change, so that its place is not kept.
-- A page that is killed after the server took a change, but before it could note that down, sends it again.
+- A page that is killed after the server took a change, but before it could note that down, leaves it to be sent again. So does
+  one on a device whose [storage fails](#when-the-device-cannot-store-how-a-try-went) until the page closes. This device's own
+  later changes are sent again after it. But it can go over what another device, or a tab without the outbox, has saved since,
+  and bring back a new row that one deleted. Only a server that remembers which changes it has had could prevent that.
+- Without Web Locks another tab still counts such a change as unsent.
+- If the page closes right after a blocked change was discarded, or the device is too full to store what that did to the
+  others, the next page can still send what needed the discarded change. The server refuses that, and the app says that a
+  change could not be saved.
+- A new change that a full device cannot store is not made: it is undone and reported.
 - A row that was made before the first sync, and deleted for good on another device before this one read anything, can show
   until 30 seconds after the stream has caught up without it.
 - What a repeated change [predicted](#lost-answers) goes back to the server's older rows when something else
@@ -540,6 +569,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   collection gets a line there, and one in `replays.integration.test.ts` of the server.
 - `e2e/sync-taken-tabs.spec.ts` has two tabs follow one change at different speeds, and reloads or signs out in one while the
   other is busy. `queuedWrites.test.ts` and `takenWrites.test.ts` cover the comparison.
+- `lib/finishedWrites.test.ts`, and "a device that cannot store how a try went" in `collections.test.ts`, cover a device whose
+  storage fails: what is sent, and what the server has after the next start.
 - `e2e/blocked-changes.spec.ts` has a proxy refuse changes: keeping, discarding, what waits behind, tabs and accounts.
   `lib/blockedWrites.test.ts` checks what each collection says of itself.
 - `e2e/proxy-sign-in.spec.ts` has a proxy answer 401 to the shapes, to everything and in place of the server's own.
