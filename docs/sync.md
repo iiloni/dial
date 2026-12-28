@@ -38,6 +38,18 @@ A try brought forward comes no sooner than a second after the stream's last one.
 
 The outbox waits by itself: see [when the server is back](#when-the-server-is-back).
 
+**A start asks only for what has changed.** A page goes on from the place saved with the device's rows. Electric's own
+collection would not: it takes all rows again on every start of a shape whose filter has a subquery, as all but
+`userSettings` and `caffeineEntries` have. Electric gives each such row "tags", which say what let it in, and names those when rows move out, as
+when a user no longer belongs to a bar. The collection does not save them. So `Stream` (`lib/shapeLog.ts`) tells it that
+none are needed, and takes all rows from the server only when the log
+
+- says that rows have moved out. The rows of a bar that the user has left go at the next start, or at once on an open page.
+- changes a row that the device does not have.
+
+The device's rows stay on screen until the server's are in. The saved place goes on saying that the rows had tags, so an
+older build on the same device, which does not look for rows that move out, still takes all of them.
+
 ### Up
 
 `write()` (`lib/collections.ts`) changes the collections at once and stores the change in the account's outbox,
@@ -48,7 +60,7 @@ the changes were made.
 | --- | --- |
 | No connection, a server error, a proxy's answer, a timeout | Tries again, for as long as it takes |
 | A proxy's refusal, while the server itself is there | The same, and says [what is blocked](#blocked-changes) |
-| 401, or a protocol the server does not speak (426) | Waits for a sign-in or an update |
+| The server's own 401, or a protocol it does not speak (426) | Waits for a sign-in or an update |
 | The server refuses the change (another 4xx of its own) | Drops that change, undoes it, says so and sends the rest |
 | The answer was lost | Sends the change again, which every route must allow |
 
@@ -59,6 +71,21 @@ are in [Known limits](#known-limits).
 
 An answer is the server's own only with the `X-Dial-Protocol` header, which it puts on all of them. A gateway
 in front of it can refuse a request too, and that must not drop the change by itself.
+
+#### Whose 401 it is
+
+**Only the server's own 401 ends the session** (`observeSignedOut` in `lib/compatibility.ts`). A proxy or a network that
+wants a sign-in can answer 401 too, and the device then behaves as when the server cannot be reached: it keeps the session
+and what waits, and tries again. A change that such a 401 refuses can be [blocked](#blocked-changes).
+
+A 401 without the server's header may still be the server's, under a page that the proxy put in its place. So the device asks
+`/api/auth/get-session`, which answers 200 for an ended session too, with `null`, and only that `null` ends the session. All
+requests that are refused at once share one question, which gets 10 seconds, and none waits longer than its own limit.
+
+- Better Auth's client forgets the user over any 401, so one without the header reaches it as a 503 (`lib/auth.ts`), and the
+  admin's pages stay open. A sign-in is left out: a wrong password behind such a proxy must still say so.
+- While a proxy's 401 keeps the shapes from the app, the server gives no rows, so a page goes on waiting for a slow device's
+  own (`areShapesRefused`).
 
 A change leaves the outbox when the server has it. Its row stays as the device changed it until Electric streams
 the transaction the server named (`txid`), and the next change waits for that, for up to 30 seconds. A row that
@@ -97,8 +124,6 @@ The outbox is woken once for a return, and adds no request to a server that is s
 - A change on its way as the server comes back may have been sent before that. If it fails, there is one more try at
   once. A try whose own check found the server back has sent nothing yet, and gets no second one. Nor does the next
   change, if the one on its way got through.
-- **While the account is signing out it wakes nothing**: what waits is about to be deleted, as the user was told. If the
-  sign-out is cut short, the changes are still there and go out at the outbox's own next try, or from the next page.
 
 ### Taken changes
 
@@ -182,8 +207,8 @@ let through.
 **"Blocked" is only said when all of this holds** (`pushWrites`, `isProxyRefusal`). Anything else is "Offline" or
 "Signed out", where waiting helps:
 
-- the answer is a 4xx other than 401, 408 and 429, or a 2xx that is no word on the change
-- it has no `X-Dial-Protocol`, so Dial did not give it
+- the answer is a 4xx other than 408 and 429, or a 2xx that is no word on the change
+- it has no `X-Dial-Protocol`, so Dial did not give it. After a 401 the session must also [still stand](#whose-401-it-is)
 - the server answers a compatibility check made right after it (`isServerThere`). A hotel's sign-in page and a proxy whose
   server restarts answer that check themselves
 
@@ -247,6 +272,32 @@ that account's token and never a cookie. What the device keeps is deleted when t
 (`lib/localData.ts`; the places are listed at the top of `lib/accounts.ts`). Before that the session goes, so a
 sign-out cut short has either deleted nothing or is finished by the next page. While an account signs out
 nothing is written for it.
+
+**No change leaves the device while its account signs out**, as its user agreed to lose those. Many things wake the
+outbox: its own next try, the connection or the server returning, the tab that had it closing, the change before getting
+through. So one place keeps the changes, whatever woke it: `sendUnlessHeld` (`lib/collections.ts`), before each request,
+and once more after the compatibility check, which can take ten seconds. A change that is kept waits there. It has not
+failed, so it stays on the screen, in its place in the queue, with as many failures as it had. It goes at once if the
+account stays. If another tab's sign-out did delete the outbox, what this page still has of it is never sent, also when the
+account signs in again (`givenUp`). What the page changes from then on is.
+
+**The changes are counted again.** The question before a sign-out says how many unsent changes it deletes, but another tab
+can save one while it is open. So once it is confirmed they are counted again, after no tab can save any more (`countHeld`
+in `lib/signOutMark.ts`). With no more than the user agreed to, the sign-out goes on. With more, or if they cannot be
+counted, nothing has happened yet and the same question asks again. That is also so when nothing was asked before, as there
+were none.
+
+- The account's mark in local storage says `counting` meanwhile, which holds its changes as signing out does. Nobody has
+  agreed to lose those yet, so nothing may delete or finish then. While it asks again there is no mark.
+- A mark can take up to a second to reach another tab. So each tab holds a shared Web Lock while it can save
+  (`tellWhenHeld`), and lets go once it has heard of the mark and stored what it was saving. The count waits for that: a
+  few milliseconds, or a second at most for a tab that does not answer. A tab can be as late to hear that a count is over, so
+  the next one in the same tab begins a second after the last at the earliest.
+- A device that does not say within five seconds how many there are counts as one that cannot be read.
+- If the tab closes during a count, the mark is taken off as for a sign-out that was cut short.
+
+A page with an open form stays when its account signs out in another tab, until the form is closed. If the account is back
+by then, the page loads again all the same, once what the form became is stored: its rows and its outbox were deleted.
 
 In the browser, that next page can start before a closed tab's files are let go. It then tries again in the
 background for two seconds, so that no start waits, and each time only if the account is still signed out.
@@ -412,7 +463,16 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - **In the Android app a proxy's refusal reads as "Offline".** The app's page has another origin than the server, and a
   proxy's page lacks the headers that would let it read the answer. The change waits and is sent as usual, but it cannot be
   discarded there.
-- A proxy that answers 401 itself reads as an ended session.
+- **A sign-out can still miss a change**, or send one that its user agreed to lose:
+  - A request that has already left cannot be called back. The server may still take that one change.
+  - A tab that has not heard of the sign-out after a second is not waited for. What it saves by then is not counted, and can
+    still be sent. Without Web Locks (plain HTTP) nothing is waited for at all.
+  - A tab without the outbox sends its changes directly, so one still on its way after that second is not counted.
+  - Changes are counted, not told apart: when one was sent and another made, the number is the same and nobody is asked.
+  - In a browser that keeps no outbox (`durable` is false), each tab's changes are only its own. Another tab cannot count
+    them, and they are sent if the account signs in again before that page has loaded again.
+- If the tab closes in the middle of counting, the account's other pages refuse changes for about a second, or 30 seconds
+  without Web Locks.
 - A queued change hides what other devices did to the other fields of its row until it is sent.
 - Two tabs that each make a user's first settings change show only their own until both have synced.
 - A second tab's changes are not ordered with those the first has queued.
@@ -437,6 +497,10 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   collection gets a line there, and one in `replays.integration.test.ts` of the server.
 - `e2e/blocked-changes.spec.ts` has a proxy refuse changes: keeping, discarding, what waits behind, tabs and accounts.
   `lib/blockedWrites.test.ts` checks what each collection says of itself.
+- `e2e/proxy-sign-in.spec.ts` has a proxy answer 401 to the shapes, to everything and in place of the server's own.
+- `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts` cover that a start asks only for what has changed, and that the
+  rows of a bar go once its user no longer belongs to it. The second takes the user out in the database, since nothing in
+  the app does.
 - `e2e/sync-return.spec.ts` covers a server that is away for so long that the outbox waits, and comes back without an
   `online` event.
 - `e2e/shared-database.spec.ts` ends a tab halfway through a save and reads the database in another. It fails without the

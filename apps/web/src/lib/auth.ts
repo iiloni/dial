@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { API_PROTOCOL_HEADER } from '@dial/shared';
 import { inferAdditionalFields } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 import { z } from 'zod';
@@ -343,6 +344,20 @@ export function pageAccountGone() {
   return pageUserId !== null && pageAccount() === null;
 }
 
+/**
+ * Whether this change by another tab took this page's account off the device, also if it is back by
+ * now: a tab that the browser had frozen hears of both at once.
+ */
+export function pageAccountLeftBy({ key, newValue }: StorageEvent) {
+  if (!pageUserId || key !== sessionKey(ACCOUNTS_KEY)) return false;
+  try {
+    const listed = z.array(accountSchema).safeParse(JSON.parse(newValue ?? '[]'));
+    return listed.success && !listed.data.some(({ user }) => user.id === pageUserId);
+  } catch {
+    return false;
+  }
+}
+
 /** Forgets an account's session on this device. Its data here is the caller's to remove. */
 export function forgetAccount(userId: string) {
   const wasActive = activeUser()?.id === userId;
@@ -449,6 +464,19 @@ export const authClient = createAuthClient({
     // act as that one.
     credentials: 'omit',
     auth: { type: 'Bearer', token: () => getAuthToken() ?? '' },
+    // Better Auth forgets the session over any 401 to `get-session`, though the server answers null
+    // for one that has ended, and a form would say that it has. Without the server's mark it is a
+    // proxy's, and says nothing of the session (docs/sync.md). While signing in there is none yet.
+    onResponse: async ({ request, response }) => {
+      if (
+        response.status !== 401 ||
+        response.headers.has(API_PROTOCOL_HEADER) ||
+        /\/(sign-in|sign-up)\//.test(String(request.url))
+      )
+        return response;
+      await response.body?.cancel();
+      return new Response(null, { status: 503 });
+    },
     onSuccess: (context) => {
       const token = context.response.headers.get('set-auth-token');
       const url = String(context.request.url);

@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('./serverUrl', () => ({ getServerUrl: () => 'https://dial.example' }));
 const auth = vi.hoisted(() => ({ token: 'token' as string | null }));
 vi.mock('./auth', () => ({ getAuthToken: () => auth.token }));
-const compatibleFetch = vi.hoisted(() => vi.fn());
-vi.mock('./compatibility', () => ({ compatibleFetch }));
+const sendChange = vi.hoisted(() => vi.fn());
+vi.mock('./compatibility', () => ({ sendChange }));
 
 import { ApiError, api } from './api';
 
@@ -20,7 +20,7 @@ const failure = (sent: Promise<unknown>) =>
 
 beforeEach(() => {
   auth.token = 'token';
-  compatibleFetch.mockReset();
+  sendChange.mockReset();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -28,9 +28,9 @@ afterEach(() => {
 });
 
 it('sends a write as this page’s account alone and returns its transaction', async () => {
-  compatibleFetch.mockResolvedValueOnce(json({ txid: 7 }));
+  sendChange.mockResolvedValueOnce(json({ txid: 7 }));
   expect(await api.updateBar({ timeZone: 'Europe/Paris' })).toEqual({ txid: 7 });
-  expect(compatibleFetch).toHaveBeenCalledExactlyOnceWith(
+  expect(sendChange).toHaveBeenCalledExactlyOnceWith(
     'https://dial.example/api/bar',
     expect.objectContaining({
       method: 'PATCH',
@@ -53,7 +53,7 @@ it.each([
 ])('tells a refusal by %s apart', async (_, body, status, refused, marked = true) => {
   const response = typeof body === 'string' ? new Response(body, { status }) : json(body, status);
   if (marked) response.headers.set(API_PROTOCOL_HEADER, '1');
-  compatibleFetch.mockResolvedValueOnce(response);
+  sendChange.mockResolvedValueOnce(response);
   const error = await failure(api.updateUserSettings({ sound: false }));
   expect(error).toBeInstanceOf(ApiError);
   // `isServers` also where the server says nothing of the write, such as for a route it lacks.
@@ -65,13 +65,13 @@ it.each([
   ['another shape', () => json({ ok: true })],
   ['nothing', () => new Response(null)],
 ])('takes a 200 that is no word on the write for a failure to retry: %s', async (_, answer) => {
-  compatibleFetch.mockResolvedValueOnce(answer());
+  sendChange.mockResolvedValueOnce(answer());
   const error = await failure(api.updateUserSettings({ sound: false }));
   expect(error).not.toBeInstanceOf(ApiError);
   expect(error).toMatchObject({ name: 'Error', isServers: false });
   const own = answer();
   own.headers.set(API_PROTOCOL_HEADER, '1');
-  compatibleFetch.mockResolvedValueOnce(own);
+  sendChange.mockResolvedValueOnce(own);
   expect(await failure(api.updateUserSettings({ sound: false }))).toMatchObject({
     isServers: true,
   });
@@ -79,7 +79,7 @@ it.each([
 
 it('gives up on a connection that hangs, so the writes behind it are not held up', async () => {
   const timeout = vi.spyOn(AbortSignal, 'timeout');
-  compatibleFetch.mockResolvedValueOnce(json({ txid: 7 }));
+  sendChange.mockResolvedValueOnce(json({ txid: 7 }));
   await api.updateUserSettings({ sound: false });
   expect(timeout).toHaveBeenCalledWith(30_000);
 });

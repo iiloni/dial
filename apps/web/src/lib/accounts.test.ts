@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(() => {}),
   clearLocalData: vi.fn(async (_userId: string) => {}),
   countQueuedWrites: vi.fn(async (_userId: string) => 0),
+  storing: vi.fn(async () => {}),
 }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
 vi.mock('./serverUrl', () => ({ getServerUrl: () => 'http://server' }));
@@ -19,6 +20,7 @@ vi.mock('better-auth/react', () => ({
     return { signOut: mocks.serverSignOut };
   },
 }));
+vi.mock('./collections', () => ({ waitForPendingWritesStored: () => mocks.storing() }));
 vi.mock('./localData', () => ({ clearLocalData: mocks.clearLocalData }));
 vi.mock('./localStore', () => ({
   countQueuedWrites: mocks.countQueuedWrites,
@@ -66,6 +68,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   vi.clearAllMocks();
+  mocks.storing.mockReset().mockResolvedValue();
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response('{}')),
@@ -83,7 +86,7 @@ describe('signing out', () => {
     if (!account) throw new Error('First account is not listed');
     // Another tab most recently selected the account being removed.
     auth.activateAccount(first.id);
-    await accounts.signOutAccount(account);
+    await accounts.signOutAccount(account, null);
 
     expect(fetchMock).toHaveBeenCalledWith(
       'http://server/api/auth/sign-out',
@@ -108,10 +111,10 @@ describe('signing out', () => {
     for (const { id } of [first, second]) localStorage.setItem(`dial-brew-timer:${id}`, '{}');
     const account = auth.getAccounts().find(({ user }) => user.id === first.id);
     if (!account) throw new Error('First account is not listed');
-    await accounts.signOutAccount(account);
+    await accounts.signOutAccount(account, null);
     expect(localStorage.getItem('dial-brew-timer:first-user')).toBeNull();
     expect(localStorage.getItem('dial-brew-timer:second-user')).toBe('{}');
-    await accounts.signOutCurrentAccount();
+    await accounts.signOutCurrentAccount(null);
     expect(localStorage.getItem('dial-brew-timer:second-user')).toBeNull();
     mocks.clearLocalData.mockReset().mockResolvedValue();
   });
@@ -128,7 +131,7 @@ describe('signing out', () => {
       'fetch',
       vi.fn(() => response),
     );
-    const leaving = accounts.signOutAccount(account);
+    const leaving = accounts.signOutAccount(account, null);
     signIn('fresh-token', first);
     finish();
     await leaving;
@@ -138,7 +141,7 @@ describe('signing out', () => {
 
   it('carries on as the account left after signing out the one in use', async () => {
     await signInBoth();
-    await accounts.signOutCurrentAccount();
+    await accounts.signOutCurrentAccount(null);
     expect(mocks.serverSignOut).toHaveBeenCalledOnce();
     expect(auth.getAccounts()).toEqual([{ user: first, token: 'first-token' }]);
     expect(localStorage.getItem('dial-auth-token')).toBe('first-token');
@@ -154,8 +157,8 @@ describe('signing out', () => {
     });
     const other = auth.getAccounts().find(({ user }) => user.id === first.id);
     if (!other) throw new Error('First account is not listed');
-    await accounts.signOutAccount(other);
-    await accounts.signOutCurrentAccount();
+    await accounts.signOutAccount(other, null);
+    await accounts.signOutCurrentAccount(null);
     expect(mocks.clearLocalData.mock.calls).toEqual([[first.id], [second.id]]);
     expect(listed).toEqual([[second.id], []]);
     mocks.clearLocalData.mockReset().mockResolvedValue();
@@ -165,7 +168,7 @@ describe('signing out', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await signInBoth();
     mocks.clearLocalData.mockRejectedValueOnce(new Error('In use'));
-    await accounts.signOutCurrentAccount();
+    await accounts.signOutCurrentAccount(null);
     expect(auth.getAccounts()).toEqual([{ user: first, token: 'first-token' }]);
     expect(assign).toHaveBeenCalledWith('/');
     // Still to be deleted: by that tab as it leaves, or the next page to load.
@@ -177,14 +180,14 @@ describe('signing out', () => {
     await load();
     signIn('first-token', first);
     await load();
-    await accounts.signOutCurrentAccount();
+    await accounts.signOutCurrentAccount(null);
     expect(auth.getAccounts()).toEqual([]);
     expect(assign).toHaveBeenCalledWith('/login');
   });
 
   describe('cut short', () => {
     /** Another tab is signing this page's account out, and holds the lock until `end`. */
-    async function signingOutElsewhere() {
+    async function signingOutElsewhere(as = 'true') {
       let end = () => {};
       const held = new Promise<void>((resolve) => {
         end = resolve;
@@ -200,7 +203,7 @@ describe('signing out', () => {
       });
       await signInBoth();
       const mark = auth.removedKey(second.id);
-      localStorage.setItem(mark, 'true');
+      localStorage.setItem(mark, as);
       const stop = accounts.followAccountChanges();
       return { end, stop, marked: () => localStorage.getItem(mark) === 'true' };
     }
@@ -239,6 +242,17 @@ describe('signing out', () => {
       expect(reload).not.toHaveBeenCalled();
     });
 
+    it('while it counted the changes lets the account go on too', async () => {
+      const { end, stop } = await signingOutElsewhere('counting 1');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(localStorage.getItem(auth.removedKey(second.id))).toBe('counting 1');
+      end();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(localStorage.getItem(auth.removedKey(second.id))).toBeNull();
+      expect(auth.getAccounts()).toHaveLength(2);
+      stop();
+    });
+
     it('is not what a finished sign-out was, though its last change arrives late', async () => {
       const { end, stop, marked } = await signingOutElsewhere();
       end();
@@ -265,6 +279,44 @@ describe('signing out', () => {
       await vi.advanceTimersByTimeAsync(15_000);
       expect(localStorage.getItem(auth.removedKey(second.id))).toBeNull();
       expect(reload).toHaveBeenCalledOnce();
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('that was cut short does not cost a change that only this page has, without locks', async () => {
+    await signInBoth();
+    localStorage.setItem(auth.removedKey(second.id), 'true');
+    await load();
+    await accounts.finishSignOuts();
+    mocks.storing.mockRejectedValue(new Error('Not stored'));
+    vi.useFakeTimers();
+    try {
+      const stop = accounts.followAccountChanges();
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(localStorage.getItem(auth.removedKey(second.id))).toBeNull();
+      expect(mocks.storing).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('that begins to count is not dropped in place of one that was cut short, without locks', async () => {
+    await signInBoth();
+    const mark = auth.removedKey(second.id);
+    localStorage.setItem(mark, 'counting 1');
+    vi.useFakeTimers();
+    try {
+      const stop = accounts.followAccountChanges();
+      await vi.advanceTimersByTimeAsync(20_000);
+      localStorage.setItem(mark, 'counting 2');
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(localStorage.getItem(mark)).toBe('counting 2');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(localStorage.getItem(mark)).toBeNull();
       stop();
     } finally {
       vi.useRealTimers();
@@ -313,7 +365,7 @@ describe('signing out', () => {
 
     it('deletes it a moment after another account signs out, which loads no page', async () => {
       mocks.clearLocalData.mockRejectedValueOnce(inUse()).mockRejectedValueOnce(inUse());
-      await accounts.signOutAccount({ user: first, token: 'first-token' });
+      await accounts.signOutAccount({ user: first, token: 'first-token' }, null);
       expect(auth.getAccounts()).toEqual([{ user: second, token: 'second-token' }]);
       expect(marked(first.id)).toBe(true);
       await vi.advanceTimersByTimeAsync(3000);
@@ -399,6 +451,83 @@ describe('signing out', () => {
   });
 });
 
+describe.each([
+  ['in use', 1],
+  ['not in use', 0],
+])('the changes of an account %s, counted again as its sign-out is confirmed', (_, index) => {
+  async function open() {
+    await signInBoth();
+    const account = auth.getAccounts()[index];
+    if (!account) throw new Error('Missing account');
+    const mark = `dial-account-removed:${account.user.id}`;
+    return { account, marked: () => localStorage.getItem(mark) };
+  }
+  function expectNothingDone() {
+    expect(mocks.serverSignOut).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.clearLocalData).not.toHaveBeenCalled();
+    expect(auth.getAccounts()).toHaveLength(2);
+    expect(assign).not.toHaveBeenCalled();
+  }
+
+  it('stop it when there are more, and the account stays as it was', async () => {
+    const { account, marked } = await open();
+    const seen: (string | null)[] = [];
+    mocks.countQueuedWrites.mockImplementationOnce(async () => {
+      seen.push(marked());
+      return 3;
+    });
+    expect(await accounts.signOutAccount(account, 2)).toEqual({ pending: 3 });
+    // No tab saves any while they are counted, and none takes that for a sign-out.
+    expect(seen).toEqual([expect.stringMatching(/^counting /)]);
+    expect(marked()).toBeNull();
+    expectNothingDone();
+  });
+
+  it('stop it when they cannot be counted', async () => {
+    const { account, marked } = await open();
+    mocks.countQueuedWrites.mockRejectedValueOnce(new Error('Locked'));
+    expect(await accounts.signOutAccount(account, 2)).toEqual({ pending: null });
+    expect(marked()).toBeNull();
+    expectNothingDone();
+  });
+
+  it.each([
+    ['as many', 2],
+    ['fewer', 1],
+  ])('do not stop it when there are %s', async (_, count) => {
+    const { account } = await open();
+    mocks.countQueuedWrites.mockResolvedValueOnce(count);
+    expect(await accounts.signOutAccount(account, 2)).toBeNull();
+    expect(auth.getAccounts()).toHaveLength(1);
+  });
+
+  it('are not counted when any number may be lost', async () => {
+    const { account } = await open();
+    expect(await accounts.signOutAccount(account, null)).toBeNull();
+    expect(mocks.countQueuedWrites).not.toHaveBeenCalled();
+    expect(auth.getAccounts()).toHaveLength(1);
+  });
+
+  it('are let go of when it fails, for them to be sent', async () => {
+    const { account, marked } = await open();
+    const seen: (string | null)[] = [];
+    const { onSignOutMark } = await import('./signOutMark');
+    const stop = onSignOutMark(() => seen.push(marked()));
+    const broken = () => {
+      throw new Error('Broken');
+    };
+    if (index === 1) mocks.serverSignOut.mockImplementationOnce(broken);
+    else vi.stubGlobal('fetch', vi.fn(broken));
+    await expect(accounts.signOutAccount(account, null)).rejects.toThrow('Broken');
+    stop();
+    // This tab hears of both, which the browser would not tell it.
+    expect(seen).toEqual(['true', null]);
+    expect(mocks.clearLocalData).not.toHaveBeenCalled();
+    expect(auth.getAccounts()).toHaveLength(2);
+  });
+});
+
 describe('changes a sign-out would delete', () => {
   it('are counted in the store of an account this page has not opened', async () => {
     await signInBoth();
@@ -473,6 +602,81 @@ describe('following other tabs', () => {
     expect(assign).not.toHaveBeenCalled();
     deleted();
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/'));
+    stop();
+  });
+
+  it('loads again once no draft is open when the account has left and is back', async () => {
+    await signInBoth();
+    const stop = accounts.followAccountChanges();
+    const release = reloads.holdUpdateReload();
+    const listed = localStorage.getItem('dial-accounts');
+    const storageChanged = () =>
+      window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }));
+    localStorage.setItem(`dial-account-removed:${second.id}`, 'true');
+    auth.forgetAccount(second.id);
+    storageChanged();
+    // It signs in again there. What this page shows was deleted all the same.
+    localStorage.removeItem(`dial-account-removed:${second.id}`);
+    localStorage.setItem('dial-accounts', listed ?? '');
+    storageChanged();
+    await vi.dynamicImportSettled();
+    expect(reload).not.toHaveBeenCalled();
+    // What the draft became has to be stored first, and by then there can be another.
+    let store = () => {};
+    const storing = () =>
+      new Promise<void>((resolve) => {
+        store = resolve;
+      });
+    mocks.storing.mockImplementationOnce(storing).mockRejectedValueOnce(new Error('Not yet'));
+    release();
+    await vi.waitFor(() => expect(mocks.storing).toHaveBeenCalledOnce());
+    const releaseNext = reloads.holdUpdateReload();
+    store();
+    await vi.dynamicImportSettled();
+    expect(reload).not.toHaveBeenCalled();
+    releaseNext();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 4000 });
+    expect(mocks.storing).toHaveBeenCalledTimes(3);
+    expect(mocks.clearLocalData).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    stop();
+  });
+
+  /** What a tab hears that the browser had frozen while the account left and came back. */
+  function thaw() {
+    const key = 'dial-accounts';
+    const listed = localStorage.getItem(key);
+    const without = JSON.stringify([{ user: first, token: 'first-token' }]);
+    for (const newValue of [without, listed])
+      window.dispatchEvent(
+        new StorageEvent('storage', { storageArea: localStorage, key, newValue }),
+      );
+  }
+
+  it('loads again though it hears that the account left only once it is back', async () => {
+    await signInBoth();
+    const stop = accounts.followAccountChanges();
+    thaw();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(assign).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it('asks its user once whether to let go of what only this page has', async () => {
+    await signInBoth();
+    const stop = accounts.followAccountChanges();
+    const { StayError } = await import('./leavePage');
+    mocks.storing.mockRejectedValue(new StayError('Kept'));
+    thaw();
+    await vi.waitFor(() => expect(mocks.storing).toHaveBeenCalledOnce());
+    await vi.dynamicImportSettled();
+    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }));
+    await vi.dynamicImportSettled();
+    expect(mocks.storing).toHaveBeenCalledOnce();
+    // It leaves and comes back once more.
+    thaw();
+    await vi.waitFor(() => expect(mocks.storing).toHaveBeenCalledTimes(2));
+    expect(reload).not.toHaveBeenCalled();
     stop();
   });
 

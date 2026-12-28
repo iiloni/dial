@@ -10,6 +10,12 @@ const compatible = { min: API_PROTOCOL_VERSION, max: API_PROTOCOL_VERSION };
 const newer = { min: API_PROTOCOL_VERSION + 1, max: API_PROTOCOL_VERSION + 1 };
 const bar = 'https://dial.example/api/bar';
 const shape = 'https://dial.example/api/shapes/bars';
+/** The server's own 401. `unauthorized.test.ts` has those of a proxy. */
+const refused = () =>
+  new Response('{}', {
+    status: 401,
+    headers: { [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION) },
+  });
 /** Electric's answer. */
 const rows = (status = 200) =>
   new Response('[]', { status, headers: { 'electric-handle': 'handle' } });
@@ -109,7 +115,7 @@ describe('client compatibility transport', () => {
     const { compatibleFetch } = await import('./compatibility');
     const { getSyncStatus } = await import('./syncStatus');
     auth.token = 'new';
-    fetcher.mockResolvedValueOnce(json(compatible)).mockImplementation(async () => json({}, 401));
+    fetcher.mockResolvedValueOnce(json(compatible)).mockImplementation(async () => refused());
     await compatibleFetch(bar, { headers: { Authorization: 'Bearer old' } });
     expect(getSyncStatus().signedOut).toBe(false);
     await compatibleFetch(bar, { headers: { Authorization: 'Bearer new' } });
@@ -120,7 +126,7 @@ describe('client compatibility transport', () => {
     'carries on once another tab has stored a new token (%s)',
     async (event) => {
       auth.token = 'old';
-      fetcher.mockResolvedValueOnce(json(compatible)).mockResolvedValueOnce(json({}, 401));
+      fetcher.mockResolvedValueOnce(json(compatible)).mockResolvedValueOnce(refused());
       const { compatibleShapeFetch } = await import('./compatibility');
       const { getSyncStatus } = await import('./syncStatus');
       const pending = compatibleShapeFetch(shape, { headers: { Authorization: 'Bearer old' } });
@@ -530,7 +536,7 @@ describe('client compatibility transport', () => {
   });
 
   it('pauses a refused shape, keeps what is pending, and resumes after sign-in', async () => {
-    fetcher.mockResolvedValueOnce(json(compatible)).mockResolvedValueOnce(json({}, 401));
+    fetcher.mockResolvedValueOnce(json(compatible)).mockResolvedValueOnce(refused());
     const { compatibleShapeFetch } = await import('./compatibility');
     const { addPendingWrite, getSyncStatus, updateSyncStatus } = await import('./syncStatus');
     addPendingWrite('queued');
@@ -547,7 +553,7 @@ describe('client compatibility transport', () => {
     auth.token = 'old';
     fetcher.mockResolvedValueOnce(json(compatible)).mockImplementationOnce(async () => {
       auth.token = 'new';
-      return json({}, 401);
+      return refused();
     });
     fetcher.mockResolvedValueOnce(rows());
     const { compatibleShapeFetch } = await import('./compatibility');
@@ -586,7 +592,7 @@ describe('client compatibility transport', () => {
   });
 
   it.each([
-    ['sign-in', 'signedOut', json({}, 401)],
+    ['sign-in', 'signedOut', refused()],
     ['an update', 'incompatibility', null],
   ] as const)('aborts a shape waiting for %s', async (_, field, refusal) => {
     fetcher.mockResolvedValueOnce(json(refusal ? compatible : newer));

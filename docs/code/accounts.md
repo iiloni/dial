@@ -41,6 +41,8 @@ says where a signed-out visitor goes, and `lib/admin.ts` has the calls of the ad
   them for admins only.
 - `components/AccountSettings` is the user's own account, at `/settings/account`.
 - `components/AccountSwitcher` is the avatar button, its list and the sign-out question.
+- `lib/signOutMark.ts` is how the tabs know that an account signs out, and counts its unsent changes again before that. "Accounts
+  and sessions" in [sync.md](../sync.md) has the rules. `SignOutAccountHost` asks, for the list and for Settings.
 - What the device keeps of an account's rows and unsent changes is in the [sync map](sync.md). `lib/accounts.ts` deletes it
   with the session.
 - A session that has ended does not leave the page by itself: `SyncIndicator` says so and offers to sign in again. Only the admin

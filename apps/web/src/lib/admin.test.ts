@@ -1,4 +1,4 @@
-import { API_PROTOCOL_VERSION } from '@dial/shared';
+import { API_PROTOCOL_HEADER, API_PROTOCOL_VERSION } from '@dial/shared';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({
@@ -15,7 +15,12 @@ import { ServerRequestError } from './serverRequest';
 const answer = (status: number, body: unknown) =>
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => Response.json(body, { status })),
+    vi.fn(async () =>
+      Response.json(body, {
+        status,
+        headers: { [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION) },
+      }),
+    ),
   );
 const failureOf = (request: Promise<unknown>) => request.catch((error: unknown) => error);
 
