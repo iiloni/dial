@@ -59,21 +59,73 @@ async function openHistory(page: Page, times: number[]) {
   return { account, brews };
 }
 
-/** Where the top of something is drawn in every frame, from before `act` until it has rested. */
+/**
+ * Where the top of something is while `act` changes the list: `seen` in every frame, from before it
+ * until it has rested, and `path` along the slide that it set off, at its start and at each quarter
+ * after. A busy machine draws only a few frames of a slide, so how it goes is read from the slide.
+ */
 async function tops(target: Locator, act: () => Promise<unknown>) {
   await target.evaluate((element) => {
-    const seen: number[] = [];
-    Object.assign(window, { seenTops: seen });
+    const [seen, path]: number[][] = [[], []];
+    const top = () => Math.round(element.getBoundingClientRect().top);
+    const animate = Element.prototype.animate;
+    let slides: Animation[] = [];
+    // Once all of a slide has been set off, and before any of it is drawn.
+    const follow = () => {
+      const all = slides.map((slide) => ({ slide, at: slide.currentTime }));
+      slides = [];
+      for (const part of [0, 0.25, 0.5, 0.75]) {
+        for (const { slide } of all) {
+          const { delay = 0, duration } = slide.effect?.getTiming() ?? {};
+          slide.currentTime = delay + Number(duration) * part;
+        }
+        path.push(top());
+      }
+      for (const { slide, at } of all) slide.currentTime = at;
+    };
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (frames && 'translate' in frames && this.contains(element)) {
+        if (slides.length === 0) queueMicrotask(follow);
+        slides.push(animation);
+      }
+      return animation;
+    };
+    const stop = () => {
+      Element.prototype.animate = animate;
+      return { seen, path };
+    };
+    Object.assign(window, { stopWatching: stop });
     const note = () => {
       if (!element.isConnected) return;
-      seen.push(Math.round(element.getBoundingClientRect().top));
+      seen.push(top());
       requestAnimationFrame(note);
     };
     note();
   });
   await act();
   await target.page().waitForTimeout(900);
-  return target.evaluate(() => (window as unknown as { seenTops: number[] }).seenTops);
+  const { seen, path } = await target.evaluate(() =>
+    (window as unknown as { stopWatching: () => Record<'seen' | 'path', number[]> }).stopWatching(),
+  );
+  return { from: seen[0] ?? 0, to: seen.at(-1) ?? 0, seen, path };
+}
+type Tops = Awaited<ReturnType<typeof tops>>;
+
+/** It set off from where it was, came past places on the way, and was drawn on at least one. */
+function expectSlide({ from, to, seen, path }: Tops) {
+  expect(Math.abs(from - to)).toBeGreaterThan(50);
+  expect(path.length).toBeGreaterThanOrEqual(4);
+  const left = path.slice(0, 4).map((top) => (top - to) / (from - to));
+  expect(left[0]).toBeCloseTo(1, 1);
+  for (const [index, part] of left.slice(1).entries()) expect(part).toBeLessThan(left[index] ?? 0);
+  expect(left[1]).toBeGreaterThan(0.2);
+  expect(between(seen)).toBeGreaterThan(0);
+}
+function expectJump({ from, to, seen, path }: Tops) {
+  expect(Math.abs(from - to)).toBeGreaterThan(50);
+  expect(path).toEqual([]);
+  expect(between(seen)).toBe(0);
 }
 /** The places on the way from the first to the last. */
 const between = (seen: number[]) => {
@@ -97,14 +149,13 @@ for (const [place, times] of Object.entries(PLACES)) {
   }) => {
     const { brews } = await openHistory(page, times);
     const up = await tops(third(page), () => remove(page, brews[1] ?? ''));
-    expect(up[0]).toBeGreaterThan((up.at(-1) ?? 0) + 50);
-    expect(between(up)).toBeGreaterThan(3);
+    expectSlide(up);
     await expect(rows(page)).toHaveCount(3);
     await expect(page.locator('[data-slide-leaving]')).toHaveCount(0);
 
     const down = await tops(third(page), () => button(page, 'Undo').click());
-    expect(down.at(-1)).toBe(up[0]);
-    expect(between(down)).toBeGreaterThan(3);
+    expect(down.to).toBe(up.from);
+    expectSlide(down);
     await expect(rows(page)).toHaveCount(4);
   });
 
@@ -116,8 +167,7 @@ for (const [place, times] of Object.entries(PLACES)) {
       );
       await expect(rows(page)).toHaveCount(3, { timeout: APP_LOAD_TIMEOUT });
     });
-    expect(seen[0]).toBeGreaterThan((seen.at(-1) ?? 0) + 50);
-    expect(between(seen)).toBe(0);
+    expectJump(seen);
   });
 }
 
@@ -127,11 +177,10 @@ test('the day below slides when the brew is deleted with a tap in its view', asy
   await expect(button(page, 'Delete brew')).toBeVisible();
   await standsStill(page);
   const up = await tops(third(page), () => button(page, 'Delete brew').click());
-  expect(up[0]).toBeGreaterThan((up.at(-1) ?? 0) + 50);
-  expect(between(up)).toBeGreaterThan(3);
+  expectSlide(up);
   const down = await tops(third(page), () => button(page, 'Undo').click());
-  expect(down.at(-1)).toBe(up[0]);
-  expect(between(down)).toBeGreaterThan(3);
+  expect(down.to).toBe(up.from);
+  expectSlide(down);
 });
 
 test('the day below slides behind a deleted drink, and down again for Undo', async ({ page }) => {
@@ -160,11 +209,10 @@ test('the day below slides behind a deleted drink, and down again for Undo', asy
   const sheet = page.getByRole('dialog', { name: 'Edit drink' });
   await settled(sheet);
   const up = await tops(below, () => sheet.getByRole('button', { name: 'Delete drink' }).click());
-  expect(up[0]).toBeGreaterThan((up.at(-1) ?? 0) + 50);
-  expect(between(up)).toBeGreaterThan(3);
+  expectSlide(up);
   const down = await tops(below, () => button(page, 'Undo').click());
-  expect(down.at(-1)).toBe(up[0]);
-  expect(between(down)).toBeGreaterThan(3);
+  expect(down.to).toBe(up.from);
+  expectSlide(down);
 });
 
 test('the coffee below slides for a new bag, and up again for Undo', async ({ page }) => {
@@ -183,18 +231,17 @@ test('the coffee below slides for a new bag, and up again for Undo', async ({ pa
       addNewBag(bags.get(id).coffeeId, { initialWeightGrams: 250, currency: 'EUR' });
     }, ids[0]),
   );
-  expect(down.at(-1)).toBeGreaterThan((down[0] ?? 0) + 50);
-  expect(between(down)).toBeGreaterThan(3);
+  expectSlide(down);
   const up = await tops(below, () => button(page, 'Undo').click());
-  expect(up.at(-1)).toBe(down[0]);
-  expect(between(up)).toBeGreaterThan(3);
+  expect(up.to).toBe(down.from);
+  expectSlide(up);
 });
 
 test('nothing slides, shrinks or unfolds slowly with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { brews } = await openHistory(page, PLACES['in the day below']);
   const below = third(page);
-  expect(between(await tops(below, () => remove(page, brews[1] ?? '')))).toBe(0);
+  expectJump(await tops(below, () => remove(page, brews[1] ?? '')));
   await below.hover();
   await page.mouse.down();
   await page.waitForTimeout(200);
