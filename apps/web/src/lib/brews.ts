@@ -69,6 +69,12 @@ export function useBrewsWith(what: 'bagId' | 'grinderId' | 'brewerId', id: strin
   return { brews, isAwaited };
 }
 
+/** How many brews in the Trash go for good with a bag or a brewer. */
+export function useTrashedWith(what: 'bagId' | 'brewerId', id: string) {
+  const { brews } = useAllBrews();
+  return brews.filter((brew) => brew[what] === id && brew.deletedAt !== null).length;
+}
+
 /** One brew, deleted or not. Undefined when there is none, or none yet while it is loading. */
 export function useBrew(id: string) {
   const { data, isLoading } = useLiveQuery(

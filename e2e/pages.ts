@@ -161,6 +161,13 @@ export const PAGES: Audited[] = [
   { name: 'Settings, Bar', path: '/settings/bar', shows: 'Temperature' },
   { name: 'Settings, Caffeine', path: '/settings/caffeine', shows: 'Bedtime cutoff' },
   { name: 'Settings, Appearance', path: '/settings/appearance', shows: 'Only on this device.' },
+  { name: 'Settings, Trash', path: '/settings/trash', shows: 'goes for good only when' },
+  {
+    name: 'Settings, Trash, empty',
+    path: '/settings/trash',
+    shows: 'The trash is empty',
+    as: 'empty',
+  },
   { name: 'Settings, Account', path: '/settings/account', shows: 'This device' },
   { name: 'Settings, Update', path: '/settings/update', shows: 'Check for updates' },
   {
@@ -202,6 +209,20 @@ const countRows = (page: Page) =>
     return { shown, stored };
   });
 
+/** Deletes a brew and a drink, which leaves everything else as it was. */
+const fillTrash = (page: Page, { ids, machine }: Pick<Bar, 'ids' | 'machine'>) =>
+  page.evaluate(
+    async ([bagId, brewerId]) => {
+      const { logBrew, deleteBrew } = await import(/* @vite-ignore */ '/src/lib/brews.ts');
+      const caffeine = await import(/* @vite-ignore */ '/src/lib/caffeine.ts');
+      const now = new Date().toISOString();
+      deleteBrew(logBrew({ bagId, brewerId, brewedAt: now, doseGrams: 17, yieldGrams: 30 }));
+      const drink = { source: 'custom', label: 'Tea', caffeineMg: 47, consumedAt: now };
+      caffeine.deleteCaffeineEntry(caffeine.addCaffeineEntry(drink));
+    },
+    [ids[0], machine],
+  );
+
 /** Signs in, and fills a bar for who has one. */
 async function fillBar(page: Page, as: Audited['as']) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -224,6 +245,7 @@ async function fillBar(page: Page, as: Audited['as']) {
       { name: 'Huila', frozen: 100 },
       { name: 'Sidamo', opened: false },
     ]);
+    await fillTrash(page, bar);
     if (as === 'guided') await changeSettings(page, { mode: 'guided' });
     return bar;
   }

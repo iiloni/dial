@@ -23,6 +23,7 @@ import { Route as AppSettingsAdminRouteImport } from './routes/_app/settings/adm
 import { Route as AppSettingsAppearanceRouteImport } from './routes/_app/settings/appearance'
 import { Route as AppSettingsBarRouteImport } from './routes/_app/settings/bar'
 import { Route as AppSettingsCaffeineRouteImport } from './routes/_app/settings/caffeine'
+import { Route as AppSettingsTrashRouteImport } from './routes/_app/settings/trash'
 import { Route as AppSettingsUpdateRouteImport } from './routes/_app/settings/update'
 import { Route as AppSettingsAdminIndexRouteImport } from './routes/_app/settings/admin/index'
 import { Route as AppSettingsAdminBackupsRouteImport } from './routes/_app/settings/admin/backups'
@@ -97,6 +98,11 @@ const AppSettingsCaffeineRoute = AppSettingsCaffeineRouteImport.update({
   path: '/caffeine',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsTrashRoute = AppSettingsTrashRouteImport.update({
+  id: '/trash',
+  path: '/trash',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsUpdateRoute = AppSettingsUpdateRouteImport.update({
   id: '/update',
   path: '/update',
@@ -131,6 +137,7 @@ export interface FileRoutesByFullPath {
   '/settings/appearance': typeof AppSettingsAppearanceRoute
   '/settings/bar': typeof AppSettingsBarRoute
   '/settings/caffeine': typeof AppSettingsCaffeineRoute
+  '/settings/trash': typeof AppSettingsTrashRoute
   '/settings/update': typeof AppSettingsUpdateRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/settings/appearance': typeof AppSettingsAppearanceRoute
   '/settings/bar': typeof AppSettingsBarRoute
   '/settings/caffeine': typeof AppSettingsCaffeineRoute
+  '/settings/trash': typeof AppSettingsTrashRoute
   '/settings/update': typeof AppSettingsUpdateRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
@@ -169,6 +177,7 @@ export interface FileRoutesById {
   '/_app/settings/appearance': typeof AppSettingsAppearanceRoute
   '/_app/settings/bar': typeof AppSettingsBarRoute
   '/_app/settings/caffeine': typeof AppSettingsCaffeineRoute
+  '/_app/settings/trash': typeof AppSettingsTrashRoute
   '/_app/settings/update': typeof AppSettingsUpdateRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/admin/backups': typeof AppSettingsAdminBackupsRoute
@@ -190,6 +199,7 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/bar'
     | '/settings/caffeine'
+    | '/settings/trash'
     | '/settings/update'
     | '/settings/'
     | '/settings/admin/backups'
@@ -207,6 +217,7 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/bar'
     | '/settings/caffeine'
+    | '/settings/trash'
     | '/settings/update'
     | '/settings'
     | '/settings/admin/backups'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/_app/settings/appearance'
     | '/_app/settings/bar'
     | '/_app/settings/caffeine'
+    | '/_app/settings/trash'
     | '/_app/settings/update'
     | '/_app/settings/'
     | '/_app/settings/admin/backups'
@@ -340,6 +352,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsCaffeineRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/trash': {
+      id: '/_app/settings/trash'
+      path: '/trash'
+      fullPath: '/settings/trash'
+      preLoaderRoute: typeof AppSettingsTrashRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/update': {
       id: '/_app/settings/update'
       path: '/update'
@@ -392,6 +411,7 @@ interface AppSettingsRouteChildren {
   AppSettingsAppearanceRoute: typeof AppSettingsAppearanceRoute
   AppSettingsBarRoute: typeof AppSettingsBarRoute
   AppSettingsCaffeineRoute: typeof AppSettingsCaffeineRoute
+  AppSettingsTrashRoute: typeof AppSettingsTrashRoute
   AppSettingsUpdateRoute: typeof AppSettingsUpdateRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
@@ -402,6 +422,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsAppearanceRoute: AppSettingsAppearanceRoute,
   AppSettingsBarRoute: AppSettingsBarRoute,
   AppSettingsCaffeineRoute: AppSettingsCaffeineRoute,
+  AppSettingsTrashRoute: AppSettingsTrashRoute,
   AppSettingsUpdateRoute: AppSettingsUpdateRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }

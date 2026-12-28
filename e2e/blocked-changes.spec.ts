@@ -50,6 +50,8 @@ const COLLECTIONS = [
 
 type Answer = { status: number; contentType: string; body: string };
 const page403 = { status: 403, contentType: 'text/html', body: '<h1>403 Forbidden</h1>' };
+/** That of a proxy or a network which wants a sign-in, and nothing about the session. */
+const page401 = { status: 401, contentType: 'text/html', body: '<h1>401 Unauthorized</h1>' };
 const page404 = { status: 404, contentType: 'text/plain', body: '404 page not found' };
 const signInPage = { status: 200, contentType: 'text/html', body: '<h1>Room and name?</h1>' };
 
@@ -133,6 +135,7 @@ async function agrees(page: Page, account: TestAccount) {
 }
 
 for (const [what, answer] of [
+  ['a 401', page401],
   ['a 403', page403],
   ['a 404', page404],
   ['a page of its own', signInPage],
@@ -315,6 +318,7 @@ test('a discarded grinder leaves a brew the one it had, and a brew that comes ba
 
 for (const [what, answer] of [
   ['a network that wants a sign-in first', signInPage],
+  ['a proxy that asks for a sign-in with a 401', page401],
   ['a proxy whose server is away', page404],
 ] as const)
   test(`${what} is no block: the page is offline until it is over`, async ({ page, context }) => {

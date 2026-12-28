@@ -65,3 +65,14 @@ export function removeDrink({ id, label }: CaffeineEntry) {
     if (caffeineEntries.has(id)) restoreCaffeineEntry(id);
   });
 }
+
+/** Brings a drink from outside back from the Trash. */
+export function bringBackDrink(id: string) {
+  const drink = caffeineEntries.get(id);
+  if (!drink || drink.deletedAt === null) return;
+  restoreCaffeineEntry(id);
+  haptics.success();
+  undoToast(`caffeine-${id}`, `Restored ${drink.label}`, () => {
+    if (caffeineEntries.get(id)?.deletedAt === null) deleteCaffeineEntry(id);
+  });
+}
