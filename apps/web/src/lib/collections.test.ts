@@ -1538,6 +1538,94 @@ describe('a server that comes back while the device keeps its connection', () =>
     expect(sent()).toEqual(['create Kitchen', 'create Garden']);
   });
 
+  /** The server goes away and comes back, as the check or a shape tells. */
+  async function comeBack(name = 'compatibility') {
+    const answered = () => (name === 'compatibility' ? check() : ask(name));
+    failing.add(name);
+    await answered();
+    failing.delete(name);
+    await answered();
+    await vi.advanceTimersByTimeAsync(100);
+  }
+
+  it.each(['shelves', 'compatibility'])(
+    'gets a change at once, though a return by %s was held back when those before it got through',
+    async (name) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      await waitLong();
+      await comeBack(name);
+      // Too soon after the last, so it is to be told of 30 seconds after that.
+      await comeBack(name);
+      expect(sent()).toEqual(['create Kitchen']);
+      mocks.send.mockReset().mockResolvedValue(done);
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+      expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+
+      // The server answers, but fails on the next change for longer than that.
+      mocks.send.mockReset().mockImplementation(lost);
+      ignore(create('3', 'Attic'));
+      await vi.advanceTimersByTimeAsync(32_000);
+      await ask('shelves');
+      await vi.advanceTimersByTimeAsync(100);
+      mocks.send.mockReset().mockResolvedValue(done);
+      await comeBack(name);
+      expect(sent()).toEqual(['create Attic']);
+    },
+  );
+
+  it('gets a change at once although it returned while the one before it was to stream', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    mocks.send.mockImplementation(lost).mockResolvedValueOnce({ txid: 7 });
+    ignore(create('1', 'Kitchen'));
+    ignore(create('2', 'Garden'));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sent()).toEqual(['create Kitchen']);
+    await comeBack();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(new Set(sent())).toEqual(new Set(['create Kitchen', 'create Garden']));
+    mocks.send.mockReset().mockResolvedValue(done);
+    await comeBack();
+    expect(sent()).toEqual(['create Garden']);
+  });
+
+  it('gets the next change at once with a return held back, also if the one before stays stored', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await waitLong();
+    await comeBack();
+    await comeBack();
+    mocks.send.mockReset().mockResolvedValue(done);
+    mocks.storing = Promise.reject(new DOMException('Lost', 'UnknownError'));
+    mocks.storing.catch(() => {});
+    const remove = vi.spyOn(mocks.stored, 'delete').mockImplementation(() => {
+      throw new DOMException('Lost', 'UnknownError');
+    });
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+    remove.mockRestore();
+    mocks.storing = Promise.resolve();
+    // Nor does that return have anything sent again.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+  });
+
+  it('gets what waits after a held back return, also if a newer change could not be stored', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await waitLong();
+    await comeBack();
+    await comeBack();
+    mocks.storing = Promise.reject(new DOMException('Full', 'QuotaExceededError'));
+    mocks.storing.catch(() => {});
+    await expect(create('3', 'Attic').isPersisted.promise).rejects.toThrow();
+    mocks.storing = Promise.resolve();
+    expect(status.getSyncStatus().pending).toBe(2);
+    expect(sent()).toEqual(['create Kitchen']);
+    mocks.send.mockReset().mockResolvedValue(done);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+  });
+
   it('does not try twice when the try itself finds it back, and fails', async () => {
     failing.add('compatibility');
     await waitLong();

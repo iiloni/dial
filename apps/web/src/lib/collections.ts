@@ -24,6 +24,7 @@ import {
   CompatibilityError,
   isServerThere,
   isWriteUnderWay,
+  noteFirstTry,
   noteWriteRefused,
   onServerBack,
   ProxySignInError,
@@ -230,6 +231,9 @@ const mayNotSave = () => isSigningOut() || (user !== null && isHeld(user.id));
 const mayNotSend = (isQueued: boolean) => (isQueued ? mayNotSave() : isSigningOut());
 holdChangesWhile(() => mayNotSend(executor.isOfflineEnabled));
 
+/** The write that the outbox tried last. */
+let lastTried: string | undefined;
+
 /** Writes that another tab deleted with the outbox, as it signed the account out. */
 const givenUp = new Set<string>();
 
@@ -277,6 +281,10 @@ async function pushWrites({ transaction }: { transaction: QueuedWrite }) {
   const accepted = new Set<PendingMutation>();
   if (!executor.isOfflineEnabled) sentDirectly.add(transaction.id);
   const isQueued = !sentDirectly.has(transaction.id);
+  if (isQueued && lastTried !== transaction.id) {
+    lastTried = transaction.id;
+    noteFirstTry();
+  }
   try {
     await discarding.get(transaction.id);
     refuseDropped(transaction.id);

@@ -97,6 +97,10 @@ requests that are refused at once share one question, which gets 10 seconds, and
   admin's pages stay open. A sign-in is left out: a wrong password behind such a proxy must still say so.
 - While a proxy's 401 keeps the shapes from the app, the server gives no rows, so a page goes on waiting for a slow device's
   own (`areShapesRefused`).
+- The app then stays offline until a shape is answered, which for one in which nothing changes takes the server 20 seconds. So
+  a request that is held for two counts as let through (`noteLetThrough`). That ends "Offline" once no shape is refused any
+  more, unless one fails for another reason, a change waits or the device has no connection. It is no
+  [return](#when-the-server-is-back) of the server.
 
 A change leaves the outbox when the server has it. Its row stays as the device changed it until Electric streams
 the transaction the server named (`txid`), and the next change waits for that, for up to 30 seconds. A row that
@@ -128,8 +132,8 @@ The outbox is woken once for a return, and adds no request to a server that is s
 - **The shapes wake it at most every 30 seconds, and so does the check**, for a server that comes and goes. Otherwise a
   change that cannot get through would be sent far more often than its own waits allow. A return too soon after the last
   counts once that time is over: a shape's with its next answer, the check's by itself if the server is still there and no
-  shape has told of it sooner. Only a return while changes wait starts the time, or one lost request could delay what is
-  sent after an outage.
+  shape has told of it sooner. Only a return while changes wait starts the time, and the first try of the next change ends
+  it, with any return still held back (`noteFirstTry`). Otherwise an earlier return could delay what is sent after an outage.
 - **It does not make shapes try again**, for the same reason. The check does that itself, once.
 - It does not say that the device is online: a change that gets through does, or a shape once nothing waits.
 - A change on its way as the server comes back may have been sent before that. If it fails, there is one more try at
@@ -548,6 +552,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - A queued change hides what other devices did to the other fields of its row until it is sent.
 - Two tabs that each make a user's first settings change show only their own until both have synced.
 - A second tab's changes are not ordered with those the first has queued.
+- A change that failed again right after the server came back can wait up to 30 seconds once it comes back for good, since that
+  return is [too soon after the last](#when-the-server-is-back).
 - A page in the background streams nothing, so it does not notice that the server is back. What waits in its outbox goes
   out at the outbox's own next try, or when the page is shown.
 - Without IndexedDB nothing is kept for later: the page warns before it closes with changes it could not send.
@@ -574,7 +580,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   that rolls back what the outbox stores or removes, with two tabs, a reload, a sign-out and storage that recovers.
 - `e2e/blocked-changes.spec.ts` has a proxy refuse changes: keeping, discarding, what waits behind, tabs and accounts.
   `lib/blockedWrites.test.ts` checks what each collection says of itself.
-- `e2e/proxy-sign-in.spec.ts` has a proxy answer 401 to the shapes, to everything and in place of the server's own.
+- `e2e/proxy-sign-in.spec.ts` has a proxy answer 401 to the shapes, to everything and in place of the server's own, and let the
+  shapes through again while nothing changes.
 - `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts` cover that a start asks only for what has changed, and that the
   rows of a bar go once its user no longer belongs to it. The second takes the user out in the database, since nothing in
   the app does.

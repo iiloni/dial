@@ -62,10 +62,11 @@ steps to add or change a collection, the known limits and how to test.
 - Every answer of the shape proxy says `Cache-Control: no-store`, errors too, and the device asks with `cache: 'no-store'`.
 - `onServerBack` (`lib/compatibility.ts`) ends the outbox's wait. It fires only for a return: the compatibility check is
   answered after it had not been, or a shape that had itself failed gets through while no proxy refuses the last write.
-  Each of the two tells at most every 30 seconds, counted from a return while changes waited. Anything more would have a
-  change that keeps failing sent in a loop.
+  Each of the two tells at most every 30 seconds, counted from a return while changes waited, until the outbox first tries
+  another change (`noteFirstTry`). Anything more would have a change that keeps failing sent in a loop.
 - Only a connection, the compatibility check or a stream that was away itself may call `tryAgainSoon`, never `onServerBack`:
-  a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`. Listen with
+  a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`, or a shape that a
+  proxy lets through (`noteLetThrough`) count as a return. Listen with
   `onConnection` (`lib/localStore.ts`) for both.
 - A page goes on from the device's rows, also in shapes with a subquery, whose "tags" Electric's collection does not save.
   `Stream` and `fetchFor` (`lib/shapeLog.ts`) look for what needs them, rows that move out, and then take all rows again. So

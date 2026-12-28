@@ -33,12 +33,23 @@ let checkedUntil = 0;
 let checking: Promise<void> | null = null;
 /** The last check got no answer it could use. */
 let unreachable = false;
-/** The shapes whose last request failed, by path, unless the server has come back since. */
-const awayShapes = new Set<string>();
-/** Those of them whose last request a proxy answered with a 401. */
-const refusedShapes = new Set<string>();
+/**
+ * The shapes whose last request failed, by path, unless the server has come back since. True for one
+ * that got through too soon after another return, and is yet to tell of its own.
+ */
+const awayShapes = new Map<string, boolean>();
+/**
+ * The shapes whose last request, or the check before it, a proxy answered with a 401, by path. True
+ * for one that is let through again, and is yet to be answered.
+ */
+const refusedShapes = new Map<string, boolean>();
 /** Whether a proxy turns shapes away with a 401, so that the server gives no rows of theirs. */
-export const areShapesRefused = () => refusedShapes.size > 0;
+export const areShapesRefused = () => [...refusedShapes.values()].includes(false);
+/**
+ * How long a shape's request may go unanswered before it counts as let through. A proxy refuses one
+ * at once, and the server holds a live one for some 20 seconds while nothing changes.
+ */
+const LET_THROUGH_MS = 2000;
 /**
  * The least between two returns that shapes tell of, and between two that the check does. A change
  * that cannot get through would otherwise be sent again each time that a server which comes and
@@ -74,16 +85,45 @@ export const wasNeverSent = (error: unknown) => error instanceof Error && unsent
 export const isWriteUnderWay = () => writesUnderWay > 0;
 
 /**
+ * The outbox gets to another change, which has not been sent again yet and waits for no time. What
+ * came back before this is of no more use to it. Not told as the one before it is done, since that can
+ * take a while to stream, and the server can come and go meanwhile.
+ */
+export function noteFirstTry() {
+  clearTimeout(heldBack);
+  heldBack = undefined;
+  shapeReturnedAt = checkReturnedAt = Number.NEGATIVE_INFINITY;
+  for (const [shape, isBack] of awayShapes) if (isBack) awayShapes.delete(shape);
+}
+
+/**
  * A shape that had failed gets through. The check can work while the database is away or being
  * restored, so it does not always tell.
  */
 function shapeIsBack(shape: string) {
   if (writeRefused) awayShapes.delete(shape);
-  // Still counted as away, so that its next answer tells once the time is over.
-  if (!awayShapes.has(shape) || performance.now() < shapeReturnedAt + RETURNS_APART_MS) return;
+  if (!awayShapes.has(shape)) return;
+  if (performance.now() < shapeReturnedAt + RETURNS_APART_MS) {
+    // Its next answer tells, once the time is over.
+    awayShapes.set(shape, true);
+    return;
+  }
   if (getSyncStatus().pending > 0) shapeReturnedAt = performance.now();
   awayShapes.clear();
   serverIsBack();
+}
+
+/**
+ * The server holds the request of a shape that a proxy had refused, which ends "Offline" unless there
+ * is more to it than that. It is no return (`onServerBack`): the shape's answer tells of that.
+ */
+function noteLetThrough(shape: string) {
+  refusedShapes.set(shape, true);
+  const failsOtherwise = [...awayShapes].some(
+    ([other, isBack]) => !isBack && !refusedShapes.has(other),
+  );
+  if (areShapesRefused() || failsOtherwise) return;
+  if (navigator.onLine && getSyncStatus().pending === 0) updateSyncStatus({ offline: false });
 }
 
 /** The check works after it had not. It may never fail again, so one too soon is told of later. */
@@ -295,13 +335,30 @@ export async function observeSignedOut(
 export const compatibleFetch: typeof fetch = (input, init) => gatedFetch(input, init);
 
 /** Sends a change from the outbox, unless its account is signing out by the time it would leave. */
-export const sendChange: typeof fetch = (input, init) => gatedFetch(input, init, refuseHeld);
+export const sendChange: typeof fetch = (input, init) =>
+  gatedFetch(input, init, (...request) => {
+    refuseHeld();
+    return fetch(...request);
+  });
 
-/** `beforeSending` runs once the check is through, which can take ten seconds. */
+/** Sends a shape's request, and notices one that is held after a proxy had refused the last. */
+const fetchShape = (shape: string, input: Parameters<typeof fetch>[0], init: RequestInit) =>
+  gatedFetch(input, init, async (...request) => {
+    if (!refusedShapes.has(shape)) return fetch(...request);
+    // For the request alone: the check before it and the question about the session take a while too.
+    const timer = setTimeout(() => noteLetThrough(shape), LET_THROUGH_MS);
+    try {
+      return await fetch(...request);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+/** `send` is called once the check is through, which can take ten seconds. */
 async function gatedFetch(
   input: Parameters<typeof fetch>[0],
   init?: RequestInit,
-  beforeSending?: () => void,
+  send: typeof fetch = (...request) => fetch(...request),
 ) {
   await ensureCompatible().catch((error: unknown) => {
     if (error instanceof Error) unsent.add(error);
@@ -311,11 +368,10 @@ async function gatedFetch(
   headers.set(API_PROTOCOL_HEADER, String(API_PROTOCOL_VERSION));
   const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
   const underWay = method === 'GET' ? 0 : 1;
-  beforeSending?.();
   writesUnderWay += underWay;
   let response: Response;
   try {
-    response = await fetch(input, { ...init, headers });
+    response = await send(input, { ...init, headers });
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     await observeSignedOut(response, headers, signal);
   } finally {
@@ -372,6 +428,11 @@ function waitForSync(ready: () => boolean, signal?: AbortSignal | null) {
 const saysWhen = ({ status, headers }: Response) =>
   (status === 429 || status >= 500) && headers.has('retry-after');
 
+/** Whether a proxy asked for a sign-in in place of the shape, or already of the check before it. */
+const isProxySignIn = (error: unknown) =>
+  error instanceof ProxySignInError ||
+  (error instanceof CheckError && error.response.status === 401);
+
 /** What Electric's client handles without giving up: a new log (409), and what it tries again. */
 const recoverable = (status: number) => status === 409 || status === 429 || status >= 500;
 
@@ -383,7 +444,7 @@ const recoverable = (status: number) => status === 409 || status === 429 || stat
  */
 async function shapeAnswer(response: Response, shape: string) {
   if (!response.ok) {
-    if (response.status >= 500) awayShapes.add(shape);
+    if (response.status >= 500) awayShapes.set(shape, false);
     if (recoverable(response.status)) return response;
     throw new Error(`A shape was answered with ${response.status}`);
   }
@@ -407,7 +468,7 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
     try {
       // Never from the HTTP cache, whatever headers a server or proxy sent: a cached snapshot
       // counts as caught up and shows old rows as current (see `routes/shapes.ts`).
-      const response = await compatibleFetch(input, {
+      const response = await fetchShape(shape, input, {
         ...asThisAccount(input, init),
         cache: 'no-store',
       });
@@ -427,8 +488,8 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
         // The server could not be reached, or something else answered for it. Writes cannot say
         // so while the one ahead of them waits for this stream to bring it back (`pushWrites`).
         if (!signal?.aborted) {
-          awayShapes.add(shape);
-          if (error instanceof ProxySignInError) refusedShapes.add(shape);
+          awayShapes.set(shape, false);
+          if (isProxySignIn(error)) refusedShapes.set(shape, false);
           else refusedShapes.delete(shape);
           updateSyncStatus({ offline: true });
           checkedUntil = 0;
