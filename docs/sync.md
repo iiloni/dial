@@ -46,6 +46,12 @@ none are needed, and takes all rows from the server only when the log
 
 - says that rows have moved out. The rows of a bar that the user has left go at the next start, or at once on an open page.
 - changes a row that the device does not have.
+- is read from its start again without a 409. Electric's client does that when its answers bring it no further, as from a
+  proxy that keeps one, and does not tell its collection. The device's rows would stay beside the new ones, also those that
+  are gone.
+
+After a 409 the collection hears that the log is another one, and drops the device's rows by itself. What came before the 409
+can still make it start over, as it is looked at only once the device has given its rows.
 
 The device's rows stay on screen until the server's are in. The saved place goes on saying that the rows had tags, so an
 older build on the same device, which does not look for rows that move out, still takes all of them.
@@ -452,6 +458,10 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
     seconds. `sync-api.spec.ts` prints a line when a `txid` takes more than 5 seconds. Don't answer it with a longer
     timeout.
   - It goes once every supported Postgres has the fix. 17.12 and 18.7 do not.
+- **A row deleted in the middle of a full download can stay.** Electric's client can go back to the start of a log [without a
+  409](#down) while it takes all rows too, as on the first sync, when its answers bring it no further. Nothing starts over
+  then. A row it had read before, and that was deleted by the second reading, stays on the screen and on the device until
+  all rows are taken again. A page that starts over each time would never end behind a proxy that keeps an answer.
 - **Two tabs share one database file, and a patch keeps it whole.** One that closed or reloaded in the middle of a save
   could leave the others a half-written database. They then missed rows, or no longer kept those of a collection, until
   they were reloaded. Throw found it, and never saw a queued change lost to it. The patch to

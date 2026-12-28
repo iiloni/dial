@@ -36,8 +36,13 @@ let online: boolean;
 let reading: Promise<void>;
 /** Holds back every save but the first of a page, which then never happens: the page closed. */
 let savesLeft: number;
+/** Of each test its own: Electric's client remembers by it which logs the server no longer has. */
+let shapeUrl: string;
+let tests = 0;
 
 beforeEach(() => {
+  tests += 1;
+  shapeUrl = `https://dial.example/${tests}/api/shapes/notes`;
   sqlite = new DatabaseSync(':memory:');
   reading = Promise.resolve();
   slowness = 0;
@@ -120,7 +125,7 @@ async function openPage(answers: Response[], logs = new ShapeLogs()) {
         id: 'notes',
         getKey: (row: Row) => row.id,
         shapeOptions: {
-          url: 'https://catch.example/api/shapes/notes',
+          url: shapeUrl,
           fetchClient: logs.fetchFor('notes', fetch),
         },
       } as never),
@@ -331,41 +336,124 @@ describe('rows that a subquery let into the shape', () => {
     });
     stream.of('notes').startOver = startOver;
     const fetch = stream.fetchFor('notes', async () => tagged('20_0', [], 'update', [left]));
-    const url = 'https://catch.example/api/shapes/notes?offset=10_0';
+    const url = from('10_0');
     await expect(fetch(url)).rejects.toThrow('moved out');
     await expect(fetch(url)).resolves.toBeInstanceOf(Response);
     expect(startOver).toHaveBeenCalledTimes(1);
   });
 
+  const from = (offset: string) => `${shapeUrl}?offset=${offset}`;
+  /** The server no longer has the log that the device's rows are from, and names another. */
+  const gone = () =>
+    new Response('[{"headers":{"control":"must-refetch"}}]', {
+      status: 409,
+      headers: { 'electric-handle': 'next' },
+    });
+  /** An answer of the log that takes over. */
+  const next = (response: Response) => {
+    response.headers.set('electric-handle', 'next');
+    return response;
+  };
+
   /** A stream that goes on from the device's rows, without a collection. */
-  function goneOn(given: Response) {
+  function goneOn(...given: Response[]) {
     const logs = new ShapeLogs();
     const position = { kind: 'resume', offset: '10_0', handle: 'log', shapeId: 'notes' };
     const startOver = vi.fn();
-    logs.of('notes').watch({
-      commit: () => true,
-      metadata: { row: {}, collection: { get: () => position, set: () => {} } },
-    });
+    const start = () =>
+      logs.of('notes').watch({
+        commit: () => true,
+        metadata: { row: {}, collection: { get: () => position, set: () => {} } },
+      });
+    start();
     logs.of('notes').startOver = startOver;
-    const fetch = logs.fetchFor('notes', async () => given);
-    return { stream: logs.of('notes'), fetch, startOver };
+    const fetch = logs.fetchFor('notes', async () => given.shift() ?? expect.unreachable());
+    return { stream: logs.of('notes'), fetch, startOver, start };
   }
 
   it('are not passed over when Electric calls off the request whose answer says so', async () => {
     const { stream, fetch, startOver } = goneOn(tagged('20_0', [], 'update', [left]));
     // As it does when the tab is hidden. It asks for the same part again when the tab is back.
     const signal = AbortSignal.abort('pause-stream');
-    const url = 'https://catch.example/api/shapes/notes?offset=10_0';
-    await expect(fetch(url, { signal })).rejects.toThrow('moved out');
+    await expect(fetch(from('10_0'), { signal })).rejects.toThrow('moved out');
     expect(startOver).not.toHaveBeenCalled();
     expect(stream.resumed).toBe(true);
   });
 
-  it('are taken once when the log is read from its start and names some that moved out', async () => {
-    const { fetch, startOver } = goneOn(tagged('20_0', [], 'update', [left]));
-    const url = 'https://catch.example/api/shapes/notes?offset=-1';
-    await expect(fetch(url)).resolves.toBeInstanceOf(Response);
+  it('are taken once when another log takes over and names some that moved out', async () => {
+    await visited();
+    let read = () => {};
+    reading = new Promise((resolve) => {
+      read = resolve;
+    });
+    const other = { headers: { event: 'move-out', patterns: [{ pos: 0, value: 'bar-2' }] } };
+    const news = next(tagged('20_0', [{ id: 'c', text: 'kept' }], 'insert', [other]));
+    const page = await openPage([gone(), news]);
+    await vi.waitFor(() => expect(page.asked).toContain('-1'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    read();
+    await vi.waitFor(() => expect([...page.collection.keys()]).toEqual(['c']));
+    expect(page.asked.filter((offset) => offset === '-1')).toHaveLength(1);
+    expect(page.logs.of('notes').resumed).toBe(false);
+  });
+
+  it('are looked after again when the collection starts anew before the log that took over is in', async () => {
+    const news = () => tagged('20_0', [], 'update', [left]);
+    const { fetch, startOver, start } = goneOn(gone(), next(news()), news());
+    await fetch(from('10_0'));
+    // An old event of the new log says nothing of the rows that come with it.
+    await expect(fetch(from('-1'))).resolves.toBeInstanceOf(Response);
     expect(startOver).not.toHaveBeenCalled();
+    start();
+    await expect(fetch(from('10_0'))).rejects.toThrow('moved out');
+    expect(startOver).toHaveBeenCalledOnce();
+  });
+
+  it('are taken from the server when their log goes just as one that has changed is missing', async () => {
+    await visited();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let read = () => {};
+    reading = new Promise((resolve) => {
+      read = resolve;
+    });
+    const missing = {
+      key: '"public"."notes"/"missing"',
+      value: { id: 'missing', text: 'changed' },
+      headers: { operation: 'update', tags: [PLACE], active_conditions: [true] },
+    };
+    const { headers } = answer('15_0', [], 'update');
+    headers.delete('electric-up-to-date');
+    const part = new Response(JSON.stringify([missing]), { headers });
+    const all = () => next(tagged('20_0', [{ id: 'c', text: 'kept' }], 'insert'));
+    const page = await openPage([part, gone(), all(), all()]);
+    await vi.waitFor(() => expect(page.asked).toContain('-1'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // What came before is looked at only now.
+    read();
+    await vi.waitFor(() => expect([...page.collection.keys()]).toEqual(['c']));
+    expect(page.collection.status).toBe('ready');
+    await vi.waitFor(() => expect(saved()).toEqual({ text: 'kept', offset: '20_0' }));
+  });
+
+  it('go when Electric reads the log from its start again without saying so', async () => {
+    await visited();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // Answers that bring it no further, as from a proxy that keeps one.
+    const stuck = () => {
+      const { headers } = answer('10_0', [], 'update');
+      headers.delete('electric-up-to-date');
+      return new Response('[]', { headers });
+    };
+    const news = () => next(tagged('20_0', [{ id: 'c', text: 'kept' }], 'insert'));
+    const page = await openPage([...Array.from({ length: 4 }, stuck), news(), news()]);
+    await vi.waitFor(() => expect(page.collection.get('c')?.text).toBe('kept'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect([...page.collection.keys()]).toEqual(['c']);
+    await vi.waitFor(() => expect(saved()).toEqual({ text: 'kept', offset: '20_0' }));
+    await page.collection.cleanup();
+    const later = await openPage([]);
+    await vi.waitFor(() => expect(later.asked[0]).toBe('20_0'));
+    expect([...later.collection.keys()]).toEqual(['c']);
   });
 
   it('stay when a note only quotes such an event', async () => {
