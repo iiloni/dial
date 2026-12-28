@@ -87,6 +87,8 @@ class Stream {
    * Only rows that move out need them, and then it takes a snapshot instead (`takeSnapshot`).
    */
   resumed = false;
+  /** It went on from the device's rows, but another log took over, which it reads from the start. */
+  readsAll = false;
   /** Counts the times its collection has begun or ended to sync, to tell what an earlier one left. */
   starts = 0;
   private snapshotNext = false;
@@ -164,6 +166,7 @@ class Stream {
     const resume = resumeSchema.safeParse(found).data;
     const fromSnapshot = this.snapshotNext;
     this.snapshotNext = false;
+    this.readsAll = false;
     this.resumed = !fromSnapshot && resume?.kind === 'resume';
     const hasTags = resume?.kind === 'resume' && resume.requiresTagState !== false;
     // Also before a snapshot: until that is in, the device's rows are the ones on screen.
@@ -184,7 +187,7 @@ class Stream {
       () => {},
     );
     let advanced = false;
-    let readsAll = false;
+    let isTruncated = false;
     return {
       ...params,
       ...(metadata && {
@@ -210,7 +213,7 @@ class Stream {
               const next = key === RESUME_KEY ? logPosition(value) : null;
               if (!next) return;
               // A snapshot is in, which says what it has.
-              if (readsAll) this.from = null;
+              if (isTruncated) this.from = null;
               this.position = next;
               advanced = true;
             },
@@ -231,7 +234,7 @@ class Stream {
         truncate: () => {
           // Every row now comes from the server, with its tags.
           this.resumed = false;
-          readsAll = true;
+          isTruncated = true;
           params.truncate?.();
         },
       }),
@@ -283,10 +286,12 @@ export class ShapeLogs {
    * two saves would claim the rows of the second.
    *
    * It also reads the answers of a stream that went on from the device's rows for any that have moved
-   * out, which its collection could not find.
+   * out, which its collection could not find, and notices when the log is read from its start again.
    */
   fetchFor(collectionId: string, fetch: typeof globalThis.fetch): typeof globalThis.fetch {
     let caughtUp = false;
+    /** The start of the collection in which its stream last asked for what came after a place. */
+    let wentOnIn: number | null = null;
     return async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input.toString(), location.href);
       caughtUp ||= url.searchParams.get('live') === 'true';
@@ -294,11 +299,28 @@ export class ShapeLogs {
         await settledOrAborted(this.of(collectionId).hydrated, signalOf(input, init));
       }
       const stream = this.of(collectionId);
-      // It already takes all rows, as from a new log. An old event in there must not start it over.
-      if (url.searchParams.get('offset') === '-1') stream.resumed = false;
+      if (url.searchParams.get('offset') !== '-1') wentOnIn = stream.starts;
+      else if (wentOnIn !== stream.starts) {
+        // Electric's collection did not go on from the saved place, as after the server has moved, and
+        // drops the device's rows by itself.
+        stream.resumed = false;
+      } else if (stream.resumed && !stream.readsAll) {
+        // When Electric's client hears that the server no longer has the log (409), it has the collection
+        // drop its rows, and marks its next request. The status alone does not tell: the client also asks
+        // ahead, and can pass over that answer.
+        if (!url.searchParams.has('cache-buster')) {
+          // It gave up on the place it had by itself, and does not tell the collection. The device's rows
+          // would stay among those of the log, also the ones that are no longer in it.
+          if (!signalOf(input, init)?.aborted) stream.takeSnapshot();
+          throw new Error('The log is read from its start');
+        }
+        // It already takes all rows, and an old event in there must not start it over. What came before
+        // can still have to, as that may wait for the device's rows, so it counts as resumed until then.
+        stream.readsAll = true;
+      }
       const { starts } = stream;
       const response = await fetch(input, init);
-      if (stream.resumed && response.ok) {
+      if (stream.resumed && !stream.readsAll && response.ok) {
         const body = await response.text();
         // Electric asks for the next part of an answer ahead of time, and does not call that off. So this
         // can be the late answer of a stream that has ended, which nobody reads.

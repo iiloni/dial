@@ -125,6 +125,8 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
   private database: IDBDatabase | null = null;
   private opening: Promise<IDBDatabase> | null = null;
   private closed = false;
+  /** How often another tab has deleted it. */
+  private deletions = 0;
   /** Queued writes that have left. One stored again, with its rows corrected, would be resent. */
   private readonly gone = new Set<string>();
   /** Queued writes this page has stored or read. */
@@ -181,19 +183,32 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
       return typeof value === 'string' ? [{ id: key.slice(TAKEN.length), value }] : [];
     });
   };
-  forget = async (id: string, value?: string) => {
-    this.refuseWhileSigningOut();
+  /**
+   * One transaction could read and write too, but it would stay open until this page has heard what it
+   * read. A change made meanwhile, in any tab, would wait behind it, and be lost if its page went away.
+   * So the two parts are committed as they are asked, and a lock keeps other tabs out in between. Each
+   * record has its own, since a tab that is busy keeps it until it has heard both answers.
+   */
+  revise = async (id: string, revise: (value: string) => string | null) => {
     const key = `${TAKEN}${id}`;
-    if (value === undefined) return this.delete(key);
-    await this.change((store) => {
-      const kept: IDBRequest<unknown> = store.get(key);
-      kept.onsuccess = () => {
-        if (kept.result === value) store.delete(key);
-        kept.transaction?.commit();
-      };
-      return 'commits later';
-    });
+    const run = async () => {
+      this.refuseWhileSigningOut();
+      const { deletions } = this;
+      const kept = await this.read((store): IDBRequest<unknown> => store.get(key));
+      if (typeof kept !== 'string') return;
+      const next = revise(kept);
+      if (next === kept) return;
+      // The account may have begun to sign out since, or have done so and be back with a new outbox.
+      this.refuseWhileSigningOut();
+      if (this.deletions !== deletions) return;
+      await this.change((store) => (next === null ? store.delete(key) : store.put(next, key)));
+    };
+    // Only the Android app keeps taken writes without locks, with live reload, and it is one page. A
+    // browser without them keeps no rows (`openBrowserDatabase`), and so nothing here.
+    await (navigator.locks ? navigator.locks.request(`${this.name}:${key}`, run) : run());
   };
+  forget = (id: string, value?: string) =>
+    this.revise(id, (kept) => (value === undefined || kept === value ? null : kept));
 
   /** The database may be deleted by now, or be about to be. */
   private refuseWhileSigningOut() {
@@ -221,6 +236,7 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
           this.letGo(database);
           database.close();
           if (newVersion !== null) return;
+          this.deletions += 1;
           this.known.clear();
           this.onDeleted();
         };
@@ -271,11 +287,8 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
     });
   }
 
-  /**
-   * Asks the browser before it returns, so the change outlives a page that is killed then. One
-   * that reads first commits once it has made its change.
-   */
-  private change(apply: (store: IDBObjectStore) => IDBRequest | 'commits later') {
+  /** Asks the browser before it returns, so the change outlives a page that is killed then. */
+  private change(apply: (store: IDBObjectStore) => IDBRequest) {
     return this.use(async (database) => {
       // A write the user was told is queued must survive the device losing power.
       const transaction = database.transaction(OUTBOX_STORE, 'readwrite', { durability: 'strict' });
@@ -284,8 +297,8 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
         transaction.oncomplete = () => resolve();
         transaction.onabort = () =>
           reject(transaction.error ?? new DOMException('The write was rolled back', 'AbortError'));
-        const asked = apply(transaction.objectStore(OUTBOX_STORE));
-        if (asked !== 'commits later') transaction.commit();
+        apply(transaction.objectStore(OUTBOX_STORE));
+        transaction.commit();
       });
     });
   }

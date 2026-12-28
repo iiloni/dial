@@ -46,6 +46,16 @@ none are needed, and takes all rows from the server only when the log
 
 - says that rows have moved out. The rows of a bar that the user has left go at the next start, or at once on an open page.
 - changes a row that the device does not have.
+- is read from its start again without a 409. Electric's client does that when its answers bring it no further, as from a
+  proxy that keeps one, and does not tell its collection. The device's rows would stay beside the new ones, also those that
+  are gone.
+
+After a 409 the collection hears that the log is another one, and drops the device's rows by itself. What came before the 409
+can still make it start over, as it is looked at only once the device has given its rows.
+
+`fetchFor` tells the two apart by the `cache-buster` that Electric's client adds to the request it makes after a 409. A 409 that
+passed through does not tell: the client also asks for the next part ahead of time, and can go back to the start without having
+used that answer.
 
 The device's rows stay on screen until the server's are in. The saved place goes on saying that the rows had tags, so an
 older build on the same device, which does not look for rows that move out, still takes all of them.
@@ -66,8 +76,9 @@ the changes were made.
 
 **In the tab that keeps the outbox, a change is safe once it is on screen**, also if the page reloads or closes right
 then. The browser stores it behind every earlier transaction on the outbox, and ends one that was left open only when the
-page has heard its answer, which a busy page does late. So reads are committed as they are asked too. The few exceptions
-are in [Known limits](#known-limits).
+page has heard its answer, which a busy page does late. That goes for the transactions of other tabs too. So reads are
+committed as they are asked as well, and none writes what depends on its own read. The few exceptions are in [Known
+limits](#known-limits).
 
 An answer is the server's own only with the `X-Dial-Protocol` header, which it puts on all of them. A gateway
 in front of it can refuse a request too, and that must not drop the change by itself.
@@ -155,6 +166,30 @@ that opens goes by the row:
   a page that closed before it noted the place. The change is then off the screen until the device syncs.
 
 When a log is given up on, the reset that is saved still names the place of the rows from it (`savedAt`).
+
+#### Several tabs
+
+Tabs that follow the same change share its `taken:` key, and each reads the log at its own speed. So a tab that has read on
+compares its place with the kept one, for each part of the change (`withPlaces`):
+
+- In one log the later place wins, as the saved rows may be that far along.
+- Two logs cannot be compared. There the place in the log of the saved rows wins, as a page that opens can use no other.
+  If it is neither, what is kept stays. So it does while the device does not say which log that is, and the tab asks again
+  when its stream next catches up.
+- Any place wins over none.
+
+All these places are right, so the choice cannot put the change over something newer. It decides whether a page that opens
+offline can show it.
+
+- A change that another tab has dropped does not come back.
+- A tab can lose track of a change, as when it goes on from rows that another tab saved. It then leaves the key if another
+  tab has kept a place in it that its own does not reach (`isFurther`). That tab drops it later, or else the next page that
+  finds rows past it.
+
+The comparison (`revise` in `lib/localStore.ts`) reads in one transaction and writes in another, each committed as it is
+asked. A single one would stay open until its page has heard what was read. A change made in another tab would wait behind it,
+and be lost if that tab went away while the first was busy. A Web Lock for each key keeps other tabs out in between. No change
+the user makes waits for that lock. If the account signs out meanwhile, nothing is written, not even when it is back by then.
 
 #### Lost answers
 
@@ -428,6 +463,10 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
     seconds. `sync-api.spec.ts` prints a line when a `txid` takes more than 5 seconds. Don't answer it with a longer
     timeout.
   - It goes once every supported Postgres has the fix. 17.12 and 18.7 do not.
+- **A deleted row can stay behind a proxy that keeps old answers.** Electric's client can go back to the start of a log
+  [without a 409](#down) in a page that has taken all rows, or is just taking them, too. Nothing starts over then, since a page
+  that did so each time would never end. A row that was deleted between the two readings stays on the screen until a reload.
+  If it was the device's first download, it is saved, and stays until all rows are taken again.
 - **Two tabs share one database file, and a patch keeps it whole.** One that closed or reloaded in the middle of a save
   could leave the others a half-written database. They then missed rows, or no longer kept those of a collection, until
   they were reloaded. Throw found it, and never saw a queued change lost to it. The patch to
@@ -448,9 +487,13 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   in between.
 - A change can be lost if the page goes away right after it was made and one of these holds:
   - The tab is still reading what the outbox held, at the start or as it takes over: the change is stored after that.
-  - A page that just opened is forgetting a taken change whose rows are saved. That reads before it deletes, so it stays
-    open until the page has heard the answer.
   - The browser had closed the outbox's connection, as under storage pressure: it is opened again first.
+- A taken change that several tabs follow can be off the screen, or show what was there before it, on a page that opens
+  offline. It is right again once the device syncs. It takes one of these:
+  - A tab that still runs a build from before [places were compared](#several-tabs) sets the place back, until it reloads.
+  - A page opens, or goes on from another tab's rows, between that tab's save of the rows and of its place, and drops the
+    change.
+  - A tab closes while a busy one, or one that hangs, has the lock of the same change, so that its place is not kept.
 - A page that is killed after the server took a change, but before it could note that down, sends it again.
 - A row that was made before the first sync, and deleted for good on another device before this one read anything, can show
   until 30 seconds after the stream has caught up without it.
@@ -495,6 +538,8 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
   why.
 - `e2e/sync-lost.spec.ts` loses the answers to creates and deletes of every collection and opens the app offline. A new
   collection gets a line there, and one in `replays.integration.test.ts` of the server.
+- `e2e/sync-taken-tabs.spec.ts` has two tabs follow one change at different speeds, and reloads or signs out in one while the
+  other is busy. `queuedWrites.test.ts` and `takenWrites.test.ts` cover the comparison.
 - `e2e/blocked-changes.spec.ts` has a proxy refuse changes: keeping, discarding, what waits behind, tabs and accounts.
   `lib/blockedWrites.test.ts` checks what each collection says of itself.
 - `e2e/proxy-sign-in.spec.ts` has a proxy answer 401 to the shapes, to everything and in place of the server's own.

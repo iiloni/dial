@@ -41,7 +41,9 @@ steps to add or change a collection, the known limits and how to test.
 - A change the server has taken leaves the outbox and is shown by `lib/takenWrites.ts` until its rows are saved. It must never
   cover a newer row. `docs/sync.md` has how that is decided. Keep `GIVE_UP_MS` at 30 seconds.
 - Every transaction on the outbox's IndexedDB, a read too, commits before the page does anything else: a change waits behind the
-  others, and a reload undoes one that still waits. A change that reads first says `'commits later'`.
+  others, those of other tabs too, and a reload undoes one that still waits. So none may write what depends on its own read.
+- Tabs share the record of a taken change. Once it is stored, change it only through `revise` (`lib/localStore.ts`), which reads
+  and writes apart, under a Web Lock. No change the user makes may wait for that lock.
 - Say "Blocked" only of a refusal that Dial did not give while the server itself answers (`isServerThere`). A collection whose rows
   name others lists them in `needs`, `mentions` and `holds`, or a discarded change leaves some that the server refuses.
 - While an account signs out, no change of it is saved or sent (`lib/signOutMark.ts`). `sendUnlessHeld` keeps every request of
@@ -64,8 +66,11 @@ steps to add or change a collection, the known limits and how to test.
   a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`. Listen with
   `onConnection` (`lib/localStore.ts`) for both.
 - A page goes on from the device's rows, also in shapes with a subquery, whose "tags" Electric's collection does not save.
-  `Stream` and `fetchFor` (`lib/shapeLog.ts`) look for what needs them, rows that move out, and then take all rows again. An
-  update of Electric or `@tanstack/electric-db-collection` must pass `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts`.
+  `Stream` and `fetchFor` (`lib/shapeLog.ts`) look for what needs them, rows that move out, and then take all rows again. So
+  they do when Electric's client goes back to the log's start without a 409, which its collection is not told.
+  `fetchFor` relies on the `cache-buster` that `@electric-sql/client` adds to a request from the start (`offset=-1`) only once it
+  has told its collection of a 409. An update of Electric, `@electric-sql/client` or `@tanstack/electric-db-collection` must
+  pass `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts`.
 - Electric names a shape's rows by its key columns, so `bar_id` is synced where it is part of the key. Devices drop it.
 - New columns in a shape need a higher `version` of its collection. A collection's `id` never changes.
 - `patches/` has two fixes to the SQLite persistence. A collection that a higher `version` resets must also forget where it was in
