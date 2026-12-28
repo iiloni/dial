@@ -27,6 +27,8 @@ export async function finishedWrites(outbox: string): Promise<ReadonlySet<string
   return new Set([...told, ...(ownLeft.get(outbox)?.keys() ?? [])]);
 }
 
+type Trouble = 'removing' | 'storing';
+
 interface Device {
   /** Takes a write out of the outbox. */
   remove: (id: string) => Promise<void>;
@@ -50,12 +52,16 @@ interface Device {
 export class FinishedWrites {
   /** In the order they were done. Each with what tells the other tabs that it is gone, once told. */
   private readonly left = new Map<string, (() => void) | null>();
-  /** Queued writes that the device has an older version of. */
-  private readonly outdated = new Set<string>();
+  /**
+   * Queued writes that the device has an older version of. Each with a mark of its own, since one can
+   * change again while it is being stored.
+   */
+  private readonly outdated = new Map<string, symbol>();
   private last: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private wait = FIRST_WAIT_MS;
-  private inTrouble = false;
+  /** What the device last failed to do. */
+  private readonly trouble = new Set<Trouble>();
 
   constructor(
     private readonly outbox: string,
@@ -92,13 +98,13 @@ export class FinishedWrites {
 
   /** Stores queued writes as they are now, or later if the device cannot. */
   async store(ids: Iterable<string>) {
-    for (const id of ids) this.outdated.add(id);
+    for (const id of ids) this.outdated.set(id, Symbol(id));
     await this.clear();
   }
 
   /** Notes that a queued write could not be stored, to do so later. */
   storeLater(id: string) {
-    this.outdated.add(id);
+    this.outdated.set(id, Symbol(id));
     this.tryLater();
   }
 
@@ -117,16 +123,23 @@ export class FinishedWrites {
     this.stop();
   }
 
-  /** Says once that the device cannot store something, until it can again. */
-  noteTrouble(problem: string, error: unknown) {
+  /** Says once that the device cannot store or remove something, until it can do that again. */
+  noteTrouble(kind: Trouble, problem: string, error: unknown) {
     if (this.device.isLeaving()) return;
-    if (!this.inTrouble) console.warn(problem, error);
-    this.inTrouble = true;
+    if (this.trouble.size === 0) console.warn(problem, error);
+    this.trouble.add(kind);
   }
 
-  noteStored(id: string) {
-    this.outdated.delete(id);
-    this.inTrouble = false;
+  /**
+   * Call it as a queued write is about to be stored, and what it returns once it is. If the write has
+   * changed since, it is still to be stored again.
+   */
+  storing(id: string) {
+    const mark = this.outdated.get(id);
+    return () => {
+      if (this.outdated.get(id) === mark) this.outdated.delete(id);
+      this.trouble.delete('storing');
+    };
   }
 
   private async removeLeft() {
@@ -136,14 +149,14 @@ export class FinishedWrites {
       } catch (error) {
         // Forgotten meanwhile, as when a sign-out deleted the outbox.
         if (!this.left.has(id)) continue;
-        this.noteTrouble('The device could not remove a change that is done.', error);
+        this.noteTrouble('removing', 'The device could not remove a change that is done.', error);
         this.tellTabs();
         this.tryLater();
         return false;
       }
       this.left.get(id)?.();
       this.left.delete(id);
-      this.inTrouble = false;
+      this.trouble.delete('removing');
     }
     await this.storeOutdated();
     if (this.left.size === 0 && this.outdated.size === 0) this.stop();
@@ -152,14 +165,15 @@ export class FinishedWrites {
 
   private async storeOutdated() {
     if (this.outdated.size === 0) return;
-    const ids = new Set(this.outdated);
+    const ids = new Set(this.outdated.keys());
+    const stored = [...ids].map((id) => this.storing(id));
     try {
       if (!this.device.isLeaving()) await this.device.store(ids);
       // It can have begun to leave since, and the outbox then keeps what it has.
       if (this.device.isLeaving()) this.tryLater();
-      else for (const id of ids) this.noteStored(id);
+      else for (const note of stored) note();
     } catch (error) {
-      this.noteTrouble('The device could not store a change that waits.', error);
+      this.noteTrouble('storing', 'The device could not store a change that waits.', error);
       this.tryLater();
     }
   }

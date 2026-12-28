@@ -178,7 +178,12 @@ export function keepTrying(
       isWrapped = true;
       // Only as the sender sees it: others that remove a write need to know if that failed.
       // biome-ignore lint/complexity/useLiteralKeys: private.
-      sender['outbox'] = goingOn(outbox, finished, isDropped);
+      sender['outbox'] = goingOn(
+        outbox,
+        finished,
+        // Another tab may have sent it by now, and it must not come back.
+        (id) => !executor.isOfflineEnabled || isDropped(id),
+      );
     }
     return load();
   };
@@ -190,6 +195,7 @@ type Outbox = NonNullable<OfflineExecutor['outbox']>;
 function goingOn(
   outbox: Outbox,
   finished: FinishedWrites,
+  /** Whether a write is no longer this tab's to store. */
   isDropped: (id: string) => boolean,
 ): Outbox {
   return Object.assign(Object.create(outbox), {
@@ -197,16 +203,20 @@ function goingOn(
     update: async (id: string, changes: Partial<OfflineTransaction>) => {
       // Stored without what the server has of it, it would no longer undo an older one sent again.
       const isInOrder = await finished.clear();
-      // A sign-out deleted it, or its user discarded it.
       if (isDropped(id)) return;
       if (isInOrder) {
         try {
+          const noteStored = finished.storing(id);
           await outbox.update(id, changes);
-          finished.noteStored(id);
+          noteStored();
           return;
         } catch (error) {
           if (isDropped(id)) return;
-          finished.noteTrouble('The device could not store that a change was not sent.', error);
+          finished.noteTrouble(
+            'storing',
+            'The device could not store that a change was not sent.',
+            error,
+          );
         }
       }
       finished.storeLater(id);

@@ -1993,6 +1993,46 @@ describe('a device that cannot store how a try went', () => {
     expect(sent()).toEqual(['create Kitchen']);
   });
 
+  it('does not bring back a change that another tab has sent, without Web Locks', async () => {
+    const locks = Object.getOwnPropertyDescriptor(navigator, 'locks') ?? {};
+    Reflect.deleteProperty(navigator, 'locks');
+    let tell = (_message: object) => {};
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        addEventListener(_type: string, listener: (event: { data: object }) => void) {
+          tell = (data) => listener({ data });
+        }
+        postMessage() {}
+        close() {}
+      },
+    );
+    try {
+      await load();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(status.getSyncStatus().sharedTab).toBe(false);
+      let fail = () => {};
+      mocks.send.mockReset().mockReturnValue(
+        new Promise((_, reject) => {
+          fail = () => reject(new TypeError('Failed to fetch'));
+        }),
+      );
+      ignore(create('1', 'Kitchen'));
+      await vi.waitFor(() => expect(sent()).toEqual(['create Kitchen']));
+      expect(mocks.stored.size).toBe(1);
+      tell({ type: 'leadership-claim', tabId: '', timestamp: Date.now() });
+      expect(status.getSyncStatus().sharedTab).toBe(true);
+      // The other tab sends it, and takes it out.
+      mocks.stored.clear();
+      fail();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(mocks.stored.size).toBe(0);
+      expect(sent()).toEqual(['create Kitchen']);
+    } finally {
+      Object.defineProperty(navigator, 'locks', locks);
+    }
+  });
+
   it('does not count what is done as unsent, here or for another tab', async () => {
     fill(true);
     const id = await keepFirst();

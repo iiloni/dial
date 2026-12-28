@@ -98,7 +98,8 @@ requests that are refused at once share one question, which gets 10 seconds, and
 - While a proxy's 401 keeps the shapes from the app, the server gives no rows, so a page goes on waiting for a slow device's
   own (`areShapesRefused`).
 - The app then stays offline until a shape is answered, which for one in which nothing changes takes the server 20 seconds. So
-  a request that is held for two counts as let through (`noteLetThrough`). That ends "Offline" once no shape is refused any
+  a request that is held for two, or for twice as long as the proxy last took to refuse it, counts as let through
+  (`noteLetThrough`). That ends "Offline" once no shape is refused any
   more, unless one fails for another reason, a change waits or the device has no connection. It is no
   [return](#when-the-server-is-back) of the server.
 
@@ -158,7 +159,8 @@ wherever that happens:
   sends nothing.
 - What is done is not unsent. The page holds a Web Lock named after each one that is left, by which a count in any tab leaves
   it out (`countQueuedWrites`). The browser lets go of it with the page, as the next one does send that change.
-- The console gets one warning until the device can store again.
+- The console gets one warning until the device can store or remove again what it could not.
+- A tab that has lost the outbox to another stores nothing in it any more: the other may have sent it.
 
 ### Taken changes
 

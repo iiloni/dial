@@ -39,15 +39,16 @@ let unreachable = false;
  */
 const awayShapes = new Map<string, boolean>();
 /**
- * The shapes whose last request, or the check before it, a proxy answered with a 401, by path. True
- * for one that is let through again, and is yet to be answered.
+ * The shapes whose last request, or the check before it, a proxy answered with a 401, by path. With
+ * how long that took, and whether the proxy seems to let the shape through again since.
  */
-const refusedShapes = new Map<string, boolean>();
-/** Whether a proxy turns shapes away with a 401, so that the server gives no rows of theirs. */
-export const areShapesRefused = () => [...refusedShapes.values()].includes(false);
+const refusedShapes = new Map<string, { tookMs: number; isLetThrough: boolean }>();
+/** Whether a proxy turned shapes away with a 401, and the server has given no rows of theirs since. */
+export const areShapesRefused = () => refusedShapes.size > 0;
 /**
- * How long a shape's request may go unanswered before it counts as let through. A proxy refuses one
- * at once, and the server holds a live one for some 20 seconds while nothing changes.
+ * How long a shape's request goes unanswered at least before it counts as let through, or twice as
+ * long as the proxy last took to refuse it. Most do so at once, and the server holds a live request
+ * for some 20 seconds while nothing changes.
  */
 const LET_THROUGH_MS = 2000;
 /**
@@ -118,11 +119,13 @@ function shapeIsBack(shape: string) {
  * is more to it than that. It is no return (`onServerBack`): the shape's answer tells of that.
  */
 function noteLetThrough(shape: string) {
-  refusedShapes.set(shape, true);
+  const refused = refusedShapes.get(shape);
+  if (refused) refused.isLetThrough = true;
+  const isRefused = [...refusedShapes.values()].some(({ isLetThrough }) => !isLetThrough);
   const failsOtherwise = [...awayShapes].some(
     ([other, isBack]) => !isBack && !refusedShapes.has(other),
   );
-  if (areShapesRefused() || failsOtherwise) return;
+  if (isRefused || failsOtherwise) return;
   if (navigator.onLine && getSyncStatus().pending === 0) updateSyncStatus({ offline: false });
 }
 
@@ -344,9 +347,13 @@ export const sendChange: typeof fetch = (input, init) =>
 /** Sends a shape's request, and notices one that is held after a proxy had refused the last. */
 const fetchShape = (shape: string, input: Parameters<typeof fetch>[0], init: RequestInit) =>
   gatedFetch(input, init, async (...request) => {
-    if (!refusedShapes.has(shape)) return fetch(...request);
+    const refused = refusedShapes.get(shape);
+    if (!refused) return fetch(...request);
     // For the request alone: the check before it and the question about the session take a while too.
-    const timer = setTimeout(() => noteLetThrough(shape), LET_THROUGH_MS);
+    const timer = setTimeout(
+      () => noteLetThrough(shape),
+      Math.max(LET_THROUGH_MS, 2 * refused.tookMs),
+    );
     try {
       return await fetch(...request);
     } finally {
@@ -465,6 +472,7 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
   for (;;) {
     signal?.throwIfAborted();
     await waitForSync(() => !getSyncStatus().signedOut, signal);
+    const askedAt = performance.now();
     try {
       // Never from the HTTP cache, whatever headers a server or proxy sent: a cached snapshot
       // counts as caught up and shows old rows as current (see `routes/shapes.ts`).
@@ -489,7 +497,8 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
         // so while the one ahead of them waits for this stream to bring it back (`pushWrites`).
         if (!signal?.aborted) {
           awayShapes.set(shape, false);
-          if (isProxySignIn(error)) refusedShapes.set(shape, false);
+          if (isProxySignIn(error))
+            refusedShapes.set(shape, { tookMs: performance.now() - askedAt, isLetThrough: false });
           else refusedShapes.delete(shape);
           updateSyncStatus({ offline: true });
           checkedUntil = 0;

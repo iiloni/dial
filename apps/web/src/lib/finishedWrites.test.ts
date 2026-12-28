@@ -185,3 +185,53 @@ it('has one timer at a time, also after a sign-out that is called off', async ()
   expect(device.remove).toHaveBeenCalledOnce();
   expect(vi.getTimerCount()).toBe(1);
 });
+
+it('stores a write again that changes while it is being stored', async () => {
+  const { device, finished } = open('mine');
+  let version = 1;
+  let stored = 0;
+  let commit = () => {};
+  device.store.mockImplementation(async () => {
+    const storing = version;
+    await new Promise<void>((resolve) => {
+      commit = resolve;
+    });
+    stored = storing;
+  });
+  const first = finished.store(['1']);
+  await vi.advanceTimersByTimeAsync(0);
+  version = 2;
+  const second = finished.store(['1']);
+  commit();
+  await first;
+  await vi.advanceTimersByTimeAsync(0);
+  commit();
+  await second;
+  expect(stored).toBe(2);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('notes that a write is stored only as it was then', async () => {
+  const { device, finished } = open('mine');
+  device.works = true;
+  const noteStored = finished.storing('1');
+  finished.storeLater('1');
+  noteStored();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(device.stored).toEqual(['1']);
+});
+
+it('warns once of a full device that can still remove what is done', async () => {
+  const { device, finished } = open('mine');
+  device.remove.mockImplementation(async () => {});
+  for (const id of ['1', '2', '3']) {
+    await finished.store(['4']);
+    await finished.finish(id);
+  }
+  expect(console.warn).toHaveBeenCalledOnce();
+  device.works = true;
+  await finished.store(['4']);
+  device.works = false;
+  await finished.store(['4']);
+  expect(console.warn).toHaveBeenCalledTimes(2);
+});

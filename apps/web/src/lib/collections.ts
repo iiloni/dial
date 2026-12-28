@@ -77,6 +77,8 @@ const writableCollections = Object.fromEntries(
 const finished = new FinishedWrites(outboxName(user?.id ?? ''), {
   remove: (id) => executor.removeFromOutbox(id),
   store: async (ids) => {
+    // Another tab has them now, and may have sent them.
+    if (!executor.isOfflineEnabled) return;
     const unsent = new Set(getPendingWriteIds());
     await Promise.all(
       queuedWrites()

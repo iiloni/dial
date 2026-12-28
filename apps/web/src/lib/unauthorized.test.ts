@@ -215,14 +215,13 @@ describe('once the server holds the request of a shape that was refused, as whil
   }
 
   it('is no longer offline', async () => {
-    const { ask, getSyncStatus, areShapesRefused } = await refused();
+    const { ask, getSyncStatus } = await refused();
     data = held;
     void ask();
     await vi.advanceTimersByTimeAsync(1900);
     expect(getSyncStatus().offline).toBe(true);
     await vi.advanceTimersByTimeAsync(200);
     expect(getSyncStatus().offline).toBe(false);
-    expect(areShapesRefused()).toBe(false);
   });
 
   it('stays offline until the last shape that was refused is let through', async () => {
@@ -239,7 +238,6 @@ describe('once the server holds the request of a shape that was refused, as whil
     void ask(OTHER);
     await vi.advanceTimersByTimeAsync(2100);
     expect(getSyncStatus().offline).toBe(false);
-    expect(areShapesRefused()).toBe(false);
   });
 
   it('leaves it to a change that waits to say that the app is online', async () => {
@@ -278,7 +276,7 @@ describe('once the server holds the request of a shape that was refused, as whil
   });
 
   it('counts a shape that is let through while the server is asked about the session for another', async () => {
-    const { ask, getSyncStatus, areShapesRefused } = await refused();
+    const { ask, getSyncStatus } = await refused();
     data = (path) => (path.endsWith('/bags') ? held() : proxys());
     void ask();
     await vi.advanceTimersByTimeAsync(1900);
@@ -296,11 +294,10 @@ describe('once the server holds the request of a shape that was refused, as whil
     void ask(OTHER);
     await vi.advanceTimersByTimeAsync(2100);
     expect(getSyncStatus().offline).toBe(false);
-    expect(areShapesRefused()).toBe(false);
   });
 
   it('stays offline until an answer when a shape failed for another reason', async () => {
-    const { ask, getSyncStatus, areShapesRefused } = await refused();
+    const { ask, getSyncStatus } = await refused();
     data = lost;
     await expect(ask(OTHER)).rejects.toBeInstanceOf(TypeError);
     data = held;
@@ -308,7 +305,6 @@ describe('once the server holds the request of a shape that was refused, as whil
     void ask(OTHER);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(getSyncStatus().offline).toBe(true);
-    expect(areShapesRefused()).toBe(false);
   });
 
   it('stays offline until an answer when the same shape failed for another reason since', async () => {
@@ -351,6 +347,43 @@ describe('once the server holds the request of a shape that was refused, as whil
     await vi.advanceTimersByTimeAsync(1900);
     expect(getSyncStatus().offline).toBe(true);
     await vi.advanceTimersByTimeAsync(200);
+    expect(getSyncStatus().offline).toBe(false);
+  });
+
+  it('still counts it as refused until the server has given its rows', async () => {
+    const { ask, getSyncStatus, areShapesRefused } = await refused();
+    let answer = () => {};
+    data = () =>
+      new Promise((resolve) => {
+        answer = () =>
+          resolve(new Response('[]', { headers: { ...mark, 'electric-handle': '1' } }));
+      });
+    const asked = ask();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(getSyncStatus().offline).toBe(false);
+    expect(areShapesRefused()).toBe(true);
+    answer();
+    await asked;
+    expect(areShapesRefused()).toBe(false);
+  });
+
+  it('stays offline behind a proxy that takes a while to refuse', async () => {
+    const { ask, getSyncStatus } = await refused();
+    data = () => new Promise((resolve) => setTimeout(() => resolve(proxys()), 1500));
+    const first = ask();
+    await vi.advanceTimersByTimeAsync(1500);
+    await expect(first).rejects.toBeInstanceOf(TypeError);
+    data = () => new Promise((resolve) => setTimeout(() => resolve(proxys()), 2900));
+    for (let tries = 0; tries < 3; tries += 1) {
+      const again = ask();
+      await vi.advanceTimersByTimeAsync(2800);
+      expect(getSyncStatus().offline).toBe(true);
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(again).rejects.toBeInstanceOf(TypeError);
+    }
+    data = held;
+    void ask();
+    await vi.advanceTimersByTimeAsync(5900);
     expect(getSyncStatus().offline).toBe(false);
   });
 });
