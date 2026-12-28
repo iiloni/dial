@@ -1,6 +1,6 @@
 {
   "source": "iiloni/foundation",
-  "commit": "f6590d1e9250a06149c0a23c70c0dbdc2d102b9d",
+  "commit": "38dd3ed885c77214714edb8fb58ec8e791f20461",
   "app": {
     "slug": "dial",
     "name": "Dial",
@@ -23,8 +23,8 @@
     "apps/web/src/lib/shapeRetry.test.ts": "b0e9e5992f45f6e96e31f4dd5b651ec0f2b5e2c9484ef60a3602742a641293ba",
     "apps/web/src/lib/shapeRetry.ts": "8a9056a31b6b18b35ff4007beda54c83b2513f42e86166e727f0d15d14120633",
     "e2e/fixtures.ts": "b99382040442af03f34ab1013b613a543310d6e500b532893e6d15a914215c48",
-    "scripts/android-device.sh": "9141b395ff28118273fa8d4a5c2431ed226849b0fcdf2d0b9a19338f67d94c50",
-    "scripts/android-device.test.ts": "7db3d289193f756cfcb1550a864221ebbad01d8be4f9c6917a847726e25ee805",
+    "scripts/android-device.sh": "c8991fccf6125a482f37c0f74bd5f80ca5bded5d92cf11cc30f43db8ba575530",
+    "scripts/android-device.test.ts": "af152c538b48402bb2d08ce3aa0fabd7b46451375bbe49edb026cbab46dc06d3",
     "scripts/change-scope.ts": "aa7b267477b119e4af4230425a4c34fb9829f06356ac871770b985f00a2cb60f",
     "scripts/changelog.ts": "0ac95e4773175add8dba204153b449a1567670d93a361f41eae81d0b9d190507",
     "scripts/chosen-e2e.test.ts": "998daac869321316df1324674a26995a5f5ac5ad896bb8dfbbc865226745d148",
