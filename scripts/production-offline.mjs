@@ -295,13 +295,17 @@ export async function openBrowser(browserType, proxy, { token, user }) {
   return { browser, context, failures: watchFailures(context) };
 }
 
+/** A zone's name as the app writes it. */
+const zoneName = (zone) => zone.replaceAll('_', ' ');
+
 /** The bar's zone on its settings page. The device's own is below it. */
 export const showsZone = (page, zone) =>
   page
     .locator('section', { hasText: /^Time zone/ })
     .locator('p')
     .first()
-    .filter({ hasText: new RegExp(`^${zone}$`) })
+    // With its offset, which changes with daylight saving.
+    .filter({ hasText: new RegExp(`^${zoneName(zone)} \\(GMT[^)]*\\)$`) })
     .waitFor();
 
 /**
@@ -388,7 +392,7 @@ async function check(browserType, { upstream, origin, join }) {
   };
   const HERE = 'America/New_York';
   const useHere = async (page) => {
-    await page.getByRole('button', { name: `Use ${HERE}` }).click();
+    await page.getByRole('button', { name: `Use ${zoneName(HERE)}` }).click();
     await showsZone(page, HERE);
   };
   const syncStatus = (page) => page.locator('[data-sync-indicator]').getByRole('status');
