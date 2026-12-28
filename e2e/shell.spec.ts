@@ -9,7 +9,7 @@ import {
   signUp,
   signUpAtBar,
 } from './helpers';
-import { resizeTo, testEverySize } from './sizes';
+import { resizeTo, standsStill, testEverySize } from './sizes';
 
 // Of a bag no bar has: its view says so, and is a view like any other.
 const BAG = '0199f2aa-0000-7000-8000-000000000001';
@@ -69,14 +69,27 @@ test('a phone swipes between the main pages', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Sends touches through Chromium’s own protocol');
   test.skip(!test.info().project.use.hasTouch, 'Only a phone swipes');
   await signUp(page);
+  // Beside this heading there is no button, which would keep the touches that begin on it.
+  const heading = page.getByRole('heading', { name: 'Your bar is empty' });
+  await expect(heading).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await standsStill(page);
+  const beside = await heading.boundingBox();
+  if (!beside) throw new Error('No heading');
+  const y = beside.y + beside.height / 2;
   const client = await page.context().newCDPSession(page);
   const { width } = page.viewportSize() as PageSize;
+  // Each touch says when it was made. Going by the clock, a busy machine that takes 250 ms to send the
+  // first move makes it a long press.
   const swipe = async (from: number, to: number) => {
-    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
-      client.send('Input.dispatchTouchEvent', {
+    let time = Date.now() / 1000;
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) => {
+      time += 0.016;
+      return client.send('Input.dispatchTouchEvent', {
         type,
-        touchPoints: x === undefined ? [] : [{ x, y: 420 }],
+        timestamp: time,
+        touchPoints: x === undefined ? [] : [{ x, y }],
       });
+    };
     await touch('touchStart', from);
     for (let step = 1; step <= 8; step++) await touch('touchMove', from + ((to - from) * step) / 8);
     await touch('touchEnd');
@@ -84,6 +97,8 @@ test('a phone swipes between the main pages', async ({ page, browserName }) => {
   await swipe(width - 60, 60);
   await expect(page).toHaveURL(/\/cellar$/);
   await expect(tab(page, 'Cellar')).toHaveAttribute('aria-current', 'page');
+  // The pager follows the address a moment later, and a touch before that still belongs to Bar.
+  await expect(title(page, 'Cellar')).toBeVisible();
   await swipe(60, width - 60);
   await expect(page).toHaveURL(/\/$/);
 });
