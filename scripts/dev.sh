@@ -139,12 +139,33 @@ fix_permissions() {
     ' sh "$DIAL_UID" "$DIAL_GID"
 }
 
+# 32080 to 32759: above the development ports of all four apps, and below the ports that Linux
+# gives to outgoing connections. The range is smaller than theirs, so two worktrees can start at the
+# same port, and the second goes on to the next free one. A stack that is up keeps its own.
+production_port() {
+    local start candidate offset
+    if [[ -f $env_file && -n $("${compose[@]}" ps -q --status running proxy) ]]; then
+        env_value DIAL_PORT
+        return
+    fi
+    start=$((($(env_file=$worktree_env env_value DIAL_PORT) - 12080) % 680))
+    for ((offset = 0; offset < 680; offset++)); do
+        candidate=$((32080 + (start + offset) % 680))
+        if [[ -z $(ss -H -ltn "sport = :$candidate") ]]; then
+            echo "$candidate"
+            return
+        fi
+    done
+    echo "Every port from 32080 to 32759 is taken." >&2
+    return 1
+}
+
 # Starts the production stack. It builds the image first, unless DIAL_E2E_IMAGE names one that is
 # there, as on GitHub.
 start_production() {
     local project port database
     project=$(env_file=$worktree_env env_value COMPOSE_PROJECT_NAME)
-    port=$(($(env_file=$worktree_env env_value DIAL_PORT) + 20000))
+    port=$(production_port)
     (
         umask 077
         mkdir -p "$e2e_dir"
