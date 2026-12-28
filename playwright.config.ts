@@ -65,6 +65,13 @@ export default defineConfig({
     // The first failure has no trace, so keep a picture of where it stopped.
     screenshot: 'only-on-failure',
     extraHTTPHeaders: { [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION) },
+    ...(process.env.DIAL_STACK === 'production' && {
+      // The stack makes its own certificate. A service worker also needs one that the browser takes.
+      ignoreHTTPSErrors: true,
+      launchOptions: { args: ['--ignore-certificate-errors'] },
+      // Each test would install it, and download the whole app a second time.
+      serviceWorkers: 'block' as const,
+    }),
   },
   projects: [
     { name: 'desktop', grepInvert: notHere, use: { ...devices['Desktop Chrome'] } },

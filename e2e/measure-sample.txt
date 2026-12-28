@@ -1,0 +1,102 @@
+[android] › account.spec.ts › a temporary password from an admin is replaced, and the name is changed
+[desktop] › account.spec.ts › the account page says what needs the server, and still signs out
+[desktop] › accounts.spec.ts › an address names its account, as a bookmark of it does
+[android] › admin-users.spec.ts › admins change roles, reset passwords, delete accounts and make invite links
+[desktop] › admin-users.spec.ts › a pasted invite link signs up, and a broken or revoked one is refused
+[desktop] › app.spec.ts › an unknown address leads back to the start page
+[android] › audit.spec.ts › can be read, as painted › Advice
+[android] › audit.spec.ts › can be read, as painted › The first question
+[android] › audit.spec.ts › can be read, as painted › Freeze
+[android] › audit.spec.ts › can be read, as painted › Caffeine
+[android] › audit.spec.ts › can be read, as painted › A question
+[android] › audit.spec.ts › can be read, as painted › A bag
+[android] › audit.spec.ts › can be read, as painted › Keyboard shortcuts
+[desktop] › audit.spec.ts › can be read, as painted › Bar
+[desktop] › audit.spec.ts › opens and folds without a wrong frame › Bar, Guided
+[desktop] › audit.spec.ts › opens and folds without a wrong frame › An empty Bar
+[desktop] › audit.spec.ts › can be read, as painted › Caffeine
+[desktop] › audit.spec.ts › can be read, as painted › Settings, Appearance
+[desktop] › audit.spec.ts › opens and folds without a wrong frame › New bag
+[desktop] › audit.spec.ts › opens and folds without a wrong frame › A blocked change
+[desktop] › audit.spec.ts › opens and folds without a wrong frame › Another brewer
+[desktop] › audit.spec.ts › can be read, as painted › A brew
+[desktop] › audit.spec.ts › can be read, as painted › The first question
+[desktop] › audit.spec.ts › can be read, as painted › Swap burrs
+[desktop] › audit.spec.ts › opens and folds without a wrong frame › Settings, Caffeine
+[desktop] › audit.spec.ts › can be read, as painted › Freeze
+[desktop] › audit.spec.ts › can be read, as painted › What do you brew with?
+[desktop] › audit.spec.ts › can be read, as painted › History filters
+[android] › auth.spec.ts › a device in Kathmandu › creating an account sends the device’s time zone for its bar
+[desktop] › auth.spec.ts › signing in again returns to the page that was asked for
+[android] › backups.spec.ts › admins make, download, upload and delete backups and change the daily schedule
+[desktop] › backups.spec.ts › regular accounts cannot see or call server backups
+[desktop] › bar.spec.ts › one open bag needs no scrolling, and everything is in reach at every size
+[android] › blocked-changes.spec.ts › a second tab is told of a refusal, and takes a blocked change over with the outbox
+[android] › blocked-changes.spec.ts › a change that a proxy answers with a 403 is blocked, kept, and sent once it gets through
+[android] › blocked-changes.spec.ts › a change that a proxy answers with a page of its own is blocked, kept, and sent once it gets through
+[desktop] › blocked-changes.spec.ts › a discarded brew gives its coffee and caffeine back under the brews after it
+[desktop] › blocked-changes.spec.ts › a network that wants a sign-in first is no block: the page is offline until it is over
+[android] › branding.spec.ts › an iPhone gets a launch image for its screen › the Duo unfolded
+[desktop] › branding.spec.ts › a dev build changes its app icon, and keeps it over a reload
+[desktop] › branding.spec.ts › other browsers get no launch image
+[android] › brew-logger.spec.ts › two tabs with one brew save it once
+[desktop] › brew-logger.spec.ts › two tabs with one brew save it once
+[android] › brew-timer.spec.ts › is the same timer in every tab
+[desktop] › brew-timer.spec.ts › folding while it runs restarts nothing and loses no tap
+[android] › brews-sync.spec.ts › brews logged and edited offline look the same after a restart, and once the server has them
+[desktop] › brews-sync.spec.ts › brews logged and edited offline look the same after a restart, and once the server has them
+[desktop] › caffeine.spec.ts › drinks are added, changed and undone offline, and the server gets it all
+[desktop] › caffeine.spec.ts › “Now” and “Bedtime” stay apart at any time › unfolded, with text at 2×
+[desktop] › caffeine.spec.ts › “Now” and “Bedtime” stay apart at any time › folded, with text at 1×
+[android] › cellar-sync.spec.ts › a thaw of a portion that is gone is undone, with what it made of the bag
+[android] › cellar.spec.ts › a coffee and its bags are added and used offline, and the server gets it all
+[desktop] › cellar.spec.ts › a bag without brews has a bin, which asks first
+[android] › drift.spec.ts › finer is at the top where lower is finer
+[desktop] › drift.spec.ts › a fold keeps what is picked, and Guided has no Drift
+[android] › first-run.spec.ts › the question and the steps after it stay as the phone folds
+[android] › first-run.spec.ts › an account that has chosen is not asked on a new device, whatever comes first
+[desktop] › first-run.spec.ts › each account on a device answers for itself
+[desktop] › first-run.spec.ts › a brew that is on its way is finished before the question comes
+[desktop] › first-run.spec.ts › the keyboard: every shortcut, the list of them, and none while typing
+[desktop] › fold-dialogs.spec.ts › "Delete bag" stays in front of its bag as a phone folds, and closes first
+[desktop] › gear.spec.ts › a new bar opens the forms for its first grinder and brewer
+[desktop] › guided.spec.ts › another mode in the middle of a session keeps the brew, the timer and the place
+[android] › history.spec.ts › a brew reads as it was logged after everything it was made with has changed
+[desktop] › history.spec.ts › in Guided a skipped taste leads to advice after the last shot, and to none before it
+[android] › list-motion.spec.ts › nothing slides, shrinks or unfolds slowly with reduced motion
+[desktop] › list-motion.spec.ts › nothing slides, shrinks or unfolds slowly with reduced motion
+[android] › scroll-bounce.spec.ts › a sheet stays still and shows its field as the keyboard of a phone opens
+[android] › settings.spec.ts › first changes from two tabs at once both survive
+[desktop] › settings.spec.ts › Settings, update, is no wider than any screen
+[desktop] › settings.spec.ts › settings change offline, each as a small write of its own, and survive a reload
+[desktop] › shared-database.spec.ts › a tab that closes halfway through a save leaves the others a whole database
+[android] › shell.spec.ts › a press beside an open sheet closes it, and one in it does not
+[android] › shell.spec.ts › a phone swipes between the main pages
+[desktop] › shell.spec.ts › an open view stands beside the page of an unfolded phone
+[desktop] › shell.spec.ts › the dock leaves and returns with the scroll, motion: no-preference
+[android] › swipe-to-close.spec.ts › Settings stays while it scrolls, or a stepper or its list of pages has the finger
+[android] › swipe-to-close.spec.ts › Settings is pulled away to the page it was opened from
+[android] › sync-accounts.spec.ts › signing out another account deletes its queue and leaves the one showing alone
+[desktop] › sync-accounts.spec.ts › signing out where another tab keeps the queue clears both tabs, and only that account
+[desktop] › sync-accounts.spec.ts › signing out warns about unsent changes, then deletes them and the account’s data
+[android] › sync-lost.spec.ts › a brew whose answer was lost is there after a restart offline, with its weight and caffeine
+[desktop] › sync-lost.spec.ts › a brew whose answer was lost is there after a restart offline, with its weight and caffeine
+[desktop] › sync-return.spec.ts › changes are sent soon after the server is back, though it holds the shapes’ requests
+[android] › sync-tabs.spec.ts › the tab with the queue closing before its write reached the server leaves it to the next, which sends it once
+[android] › sync-tabs.spec.ts › a second tab sends straight away, and says so when it cannot
+[android] › sync-tabs.spec.ts › a browser without OPFS shows what it can read, and keeps its unsent writes
+[desktop] › sync-tabs.spec.ts › a browser without Web Locks still queues in one tab at a time
+[desktop] › sync-tabs.spec.ts › a second tab sends straight away, and says so when it cannot
+[desktop] › sync-tabs.spec.ts › a browser without IndexedDB warns before a page with unsent writes closes
+[android] › sync-taken.spec.ts › one is not sent again when its tab closes and another takes over
+[android] › sync-taken.spec.ts › one left behind never covers a newer edit from another device
+[desktop] › sync-taken.spec.ts › one is not sent again when its tab closes and another takes over
+[desktop] › sync-taken.spec.ts › a write cut off halfway is finished after a restart, not sent again from its start
+[android] › sync.spec.ts › changes made offline arrive in the order they were made
+[android] › sync.spec.ts › one write that changes rows of two collections shows them together, and streams back once
+[android] › sync.spec.ts › rows keep arriving after something else answered for the server
+[desktop] › sync.spec.ts › a write whose answer was lost is sent again, and lands once
+[desktop] › sync.spec.ts › a change made as the outbox is counted for a sign-out is kept over a reload, however busy the page is
+[desktop] › sync.spec.ts › one write that changes rows of two collections shows them together, and streams back once
+[desktop] › text-size.spec.ts › fits, guided
+[android] › updates.spec.ts › an update the server requires says so, even with no newer build known, and work goes on without it
