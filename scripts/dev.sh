@@ -186,6 +186,7 @@ ENV
             exit 1
         }
     )
+    fetch_images
     [[ -n ${DIAL_E2E_IMAGE:-} ]] || "${compose[@]}" build app
     "${compose[@]}" up -d --no-build --wait --wait-timeout 180 --remove-orphans
     # The image has no seed script, so it runs from the checkout.

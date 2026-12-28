@@ -8,7 +8,13 @@ const QUIET_MS = 100;
 /** Waits until the page has nothing left to do, and then a moment for what it does off its thread. */
 const settled = (page: Page) =>
   page.evaluate(
-    (ms) => new Promise<void>((resolve) => requestIdleCallback(() => setTimeout(resolve, ms))),
+    (ms) =>
+      new Promise<void>((resolve) => {
+        const wait = () => setTimeout(resolve, ms);
+        // WebKit has no requestIdleCallback.
+        if ('requestIdleCallback' in window) requestIdleCallback(wait);
+        else wait();
+      }),
     QUIET_MS,
   );
 

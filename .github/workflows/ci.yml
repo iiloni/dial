@@ -237,6 +237,19 @@ jobs:
           pnpm exec playwright install chromium
           launch="import { chromium } from '@playwright/test'; await (await chromium.launch()).close();"
           node --input-type=module -e "$launch" || pnpm exec playwright install-deps chromium
+      # Before the dev stack, so that a failure there leaves every other browser test to run.
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: e2e-image
+          path: ${{ runner.temp }}/e2e-image
+      - name: Start the production build
+        id: stack
+        env:
+          DIAL_STACK: production
+          DIAL_E2E_IMAGE: dial:e2e
+        run: |
+          zstd -dc "$RUNNER_TEMP/e2e-image/e2e-image.tar.zst" | docker load
+          ./scripts/retry-docker-hub.sh ./scripts/dev.sh up
       # Tests tagged @development and the server's own tests with Postgres run on the dev stack. One
       # shard has it beside its own, for both layouts: the one whose own tests take the least time.
       - id: development
@@ -267,7 +280,8 @@ jobs:
             --cache-from type=gha,scope=dev-image
             ${{ env.PROJECT == 'desktop' && matrix.shard == 4 && '--cache-to type=gha,scope=dev-image,mode=max' || '' }}')
       # Exercises the same worktree stack developers and agents use.
-      - if: steps.development.outputs.needed == 'true'
+      - id: dev_stack
+        if: steps.development.outputs.needed == 'true'
         run: ./scripts/retry-docker-hub.sh ./scripts/dev.sh up
       # The bare check runner already ran unit tests. Only these need Postgres.
       - if: env.PROJECT == 'desktop' && matrix.shard == 4 && (needs.reuse.outputs.scope == 'full' || needs.reuse.outputs.scope == 'server')
@@ -279,28 +293,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/e2e-report"
           echo 'DIAL_STACK=development ./scripts/dev.sh exec pnpm --filter @dial/server test .integration.test.ts' \
             > "$RUNNER_TEMP/e2e-report/postgres.failed"
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: e2e-image
-          path: ${{ runner.temp }}/e2e-image
-      - name: Start the production build
-        id: stack
-        env:
-          DIAL_STACK: production
-          DIAL_E2E_IMAGE: dial:e2e
-        run: |
-          zstd -dc "$RUNNER_TEMP/e2e-image/e2e-image.tar.zst" | docker load
-          ./scripts/retry-docker-hub.sh ./scripts/dev.sh up
-      # A failure here or in the next step doesn't keep the others from running. Each has a folder
-      # for its screenshots and traces, which Playwright empties first. The dev stack has nothing
-      # to do afterwards, so it makes room.
-      - if: env.PROJECT == 'desktop' && matrix.shard == 4
+      # A failure in one of these steps doesn't keep the others from running. Each has a folder for
+      # its screenshots and traces, which Playwright empties first.
+      - if: ${{ !cancelled() && steps.dev_stack.outcome == 'success' && env.PROJECT == 'desktop' && matrix.shard == 4 }}
+        id: development_tests
         env:
           DIAL_STACK: production
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-report/development.json
+        run: ./scripts/dev.sh e2e --project=desktop-development --project=android-development --workers=1 --reporter=list,json --output=test-results/development
+      # It has nothing to do from here on, so it makes room for three tests at once.
+      - if: ${{ !cancelled() && steps.dev_stack.outcome == 'success' && env.PROJECT == 'desktop' && matrix.shard == 4 }}
+        env:
+          FAILED: ${{ steps.postgres.outcome == 'failure' || steps.development_tests.outcome == 'failure' }}
         run: |
-          ./scripts/dev.sh e2e --project=desktop-development --project=android-development --workers=1 --reporter=list,json --output=test-results/development
-          DIAL_STACK=development ./scripts/dev.sh down
+          [[ "$FAILED" != true ]] || ./scripts/dev.sh logs-once
+          ./scripts/dev.sh down
       - if: ${{ !cancelled() && steps.stack.outcome == 'success' && env.PROJECT == 'desktop' && matrix.shard == 4 && (needs.reuse.outputs.scope != 'web' || needs.reuse.outputs.specs != '') }}
         env:
           DIAL_STACK: production

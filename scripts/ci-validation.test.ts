@@ -845,7 +845,7 @@ test('every step that runs browser tests in a full run leaves a report, and each
       env: { PROJECT: 'repeat' },
       matrix: {},
       strategy: { 'job-total': 1 },
-      steps: { stack: { outcome: 'success' } },
+      steps: { stack: { outcome: 'success' }, dev_stack: { outcome: 'success' } },
       needs: { reuse: { outputs: { scope: 'full', specs: '' } } },
     });
     assert.equal(runs, false, condition);

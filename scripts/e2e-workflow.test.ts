@@ -82,7 +82,10 @@ test('tests that need the development server run in CI, once per layout', () => 
     .split(/\n {6}- /)
     .filter((step) => step.includes('--project=desktop-development'));
   assert.equal(steps.length, 1);
-  assert.match(steps[0], /^if: env\.PROJECT == 'desktop' && matrix\.shard == 4\n/);
+  assert.match(
+    steps[0],
+    /^if: \$\{\{ !cancelled\(\) && steps\.dev_stack\.outcome == 'success' && env\.PROJECT == 'desktop' && matrix\.shard == 4 \}\}\n/,
+  );
   assert.match(steps[0], / --project=android-development /);
   // That machine has to exist, and to have started the development stack.
   assert.match(ci, /name: e2e desktop [\s\S]+?\n {8}shard: \[1, 2, 3, 4\b/);

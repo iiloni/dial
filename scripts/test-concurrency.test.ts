@@ -55,6 +55,8 @@ test('dev.sh waits for a slot before it runs a check', { timeout: 20_000 }, asyn
     cwd: dir,
     env: {
       ...process.env,
+      // CI repeats a failed `check` where this names the other stack.
+      DIAL_STACK: 'development',
       DIAL_TEST_SLOTS: '1',
       DIAL_WORKTREE_ENV: join(dir, '.env.worktree'),
       DEV_TURN_DIR: turnDir,

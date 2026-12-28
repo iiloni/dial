@@ -282,7 +282,13 @@ test('a tab goes on keeping rows after another closed before it had any', async 
   await second.route('**/api/shapes/**', (route) => route.abort('connectionrefused'));
   await second.goto(BAR_SETTINGS);
   await expectBarOf(second, account);
-  // Long enough for the first tab to read on meanwhile.
+  // The first tab reads on meanwhile. A production build does so only once there is something new.
+  const changed = await page.request.patch('/api/bar', {
+    headers: account.headers,
+    data: { timeZone: 'Asia/Tokyo' },
+  });
+  expect(changed.ok()).toBeTruthy();
+  await expect(zoneShown(page, 'Asia/Tokyo')).toBeVisible();
   await second.waitForTimeout(3000);
   await second.close();
   const moved = await page.request.patch('/api/bar', {
