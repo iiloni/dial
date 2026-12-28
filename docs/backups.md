@@ -42,7 +42,7 @@ accounts and brews it has, and the size and SHA-256 of the dump. Any unzip tool 
 Each kind is counted by itself, so the daily schedule never removes one made by hand. A backup is not
 started without free space for it. A scheduled one that fails is shown on the page, and tried again the
 next day. Turning the schedule on, or moving its time, starts it the next time that time comes, unless that
-day's has run already.
+day's has run already. That also goes for a backup that is only about to begin when the schedule is changed.
 
 ## Where they are
 
@@ -80,7 +80,8 @@ still takes connections and closes them. The server then answers again.
 
 A server that is stopped, as by an update or a restart, gives a backup or restore under way what is left of 8 seconds
 ([deployment.md](deployment.md#stopping-and-restarting)). One that takes longer is cut off. A backup then leaves no file in the
-list, only pieces in `.tmp/`, and a scheduled one is not made again before the next day.
+list, only pieces in `.tmp/`, and a scheduled one is not made again before the next day. A scheduled one that was only
+about to begin is made at the next start.
 
 A restore that is cut off or killed halfway changes nothing either, but leaves copies of the data: a scratch database and files in
 `.tmp/`. Postgres can take a minute to notice the kill, and until then it keeps the tables locked and the scratch

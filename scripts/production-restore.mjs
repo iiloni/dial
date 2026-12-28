@@ -76,7 +76,7 @@ export async function checkRestore({ root, origin, address, api, sql, join, comp
     // The phone goes away with a row newer than the backup, and turns the bar's zone to its own.
     proxy.connection = 'down';
     await page.reload();
-    await page.getByRole('button', { name: 'Use America/New_York' }).click();
+    await page.getByRole('button', { name: 'Use America/New York' }).click();
     await showsZone(page, 'America/New_York');
     await within('the page closes', page.close());
 
