@@ -39,6 +39,23 @@ describe('api', () => {
     }
   });
 
+  // Only by the mark does a device tell an ended session from a 401 of a proxy's.
+  it.each([
+    ['GET', 'shapes/bags?offset=-1'],
+    ['POST', 'brews'],
+    ['GET', 'account/sessions'],
+    ['GET', 'admin/users'],
+    ['GET', 'admin/backups'],
+    ['POST', 'admin/backups/upload'],
+    ['GET', 'admin/backups/backup.tar/download'],
+    ['GET', 'updates'],
+  ])('marks its 401 to %s %s, readable from the app', async (method, path) => {
+    const res = await request(`/api/${path}`, { method, headers: { Origin: 'https://localhost' } });
+    expect(res.status).toBe(401);
+    expect(res.headers.get(API_PROTOCOL_HEADER)).toBe(String(API_PROTOCOL_VERSION));
+    expect(res.headers.get('Access-Control-Expose-Headers')).toContain(API_PROTOCOL_HEADER);
+  });
+
   it('rejects requests without a session', async () => {
     for (const [method, path] of [
       ['GET', 'admin/users'],

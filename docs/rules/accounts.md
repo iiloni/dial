@@ -20,6 +20,8 @@ paths:
 - The server goes by the bearer token alone and ignores the session cookie that Better Auth still sets (`hooks.before` in
   `auth.ts`): it can be another account's. An older server answers for it, so a request also leaves cookies out
   (`credentials: 'omit'`). A backup's upload cannot (`XMLHttpRequest`), and its download carries a ticket instead.
+- Only the server's own 401 ends a session (`docs/sync.md`, "Whose 401 it is"). `compatibleFetch` and `sendChange` see to that,
+  and reject over a proxy's as `fetch` does without a connection. A request made in another way calls `observeSignedOut`.
 - The server always keeps an admin: what deletes or demotes one runs after `lockAdminMutation` and asks `isOnlyAdmin`.
 - Never answer a session's token, and ask for the password again before what cannot be undone.
 - What the device keeps of an account goes when its session does. The comment at the top of `accounts.ts`

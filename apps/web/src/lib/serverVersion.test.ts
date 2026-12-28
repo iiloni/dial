@@ -1,11 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
+const mocks = vi.hoisted(() => ({ observeSignedOut: vi.fn() }));
 vi.mock('./auth', () => ({ getAuthToken: () => 'token' }));
 vi.mock('./serverUrl', () => ({ getServerUrl: () => 'http://server' }));
 vi.mock('./compatibility', () => ({
   checkCompatibility: vi.fn(async () => {}),
   compatibleFetch: vi.fn(),
+  observeSignedOut: mocks.observeSignedOut,
   CompatibilityError: class extends Error {},
 }));
 vi.mock('./webUpdates', () => ({ checkForWebUpdates: vi.fn(async () => {}) }));
@@ -26,6 +28,9 @@ it('tells a server that refuses from one that is not there', async () => {
   await act(result.current.check);
   expect(result.current.failed).toBe('refused');
   fetch.mockRejectedValueOnce(new TypeError('offline'));
+  await act(result.current.check);
+  expect(result.current.failed).toBe('unreachable');
+  mocks.observeSignedOut.mockRejectedValueOnce(new TypeError('A proxy’s'));
   await act(result.current.check);
   expect(result.current.failed).toBe('unreachable');
   fetch.mockResolvedValueOnce(Response.json({ version: '1.2.0', channel: 'stable' }));
