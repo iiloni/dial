@@ -126,7 +126,7 @@ test('a change is the device’s to keep before it is on screen', async ({ page,
 
 for (const [read, method] of [
   ['notes a failed try', 'get'],
-  ['is counted for a sign-out', 'count'],
+  ['is counted for a sign-out', 'getAllKeys'],
 ] as const)
   test(`a change made as the outbox ${read} is kept over a reload, however busy the page is`, async ({
     page,
