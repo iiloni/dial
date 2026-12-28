@@ -8,6 +8,7 @@ import { defineConfig } from 'vitest/config';
 import { APP_NAMES, type WebBuild, webBuildSchema } from '../../packages/shared/src/releases.ts';
 import { buildChannel } from '../../scripts/build-channel.ts';
 import { developmentServerUrl } from '../../scripts/dev-server.ts';
+import { e2eSource } from '../../scripts/e2e-source.ts';
 import { APP_ICONS, type AppIcon, appIconBase, appIconChoices } from './src/lib/appIconChannels.ts';
 
 const channel = buildChannel(process.env.DIAL_CHANNEL);
@@ -125,6 +126,7 @@ export default defineConfig(({ command }) => ({
       },
     }),
   ],
+  build: e2eSource(process.env.E2E_SOURCE, fileURLToPath(new URL('.', import.meta.url))),
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

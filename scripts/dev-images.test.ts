@@ -57,6 +57,8 @@ function up(t: TestContext, { failures = 0, status = 1, present = false }) {
     encoding: 'utf8',
     env: {
       ...process.env,
+      // CI repeats a failed `check` where this names the other stack.
+      DIAL_STACK: 'development',
       DIAL_WORKTREE_ENV: join(dir, '.env.worktree'),
       FAILURES: String(failures),
       STATE: state,

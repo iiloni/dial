@@ -584,14 +584,12 @@ test('only approval or a full test request starts PR E2E', () => {
 });
 
 test('only the integration files run again in Docker, on one server or full shard', () => {
-  const command = workflow.match(
-    /- if: (.+)\n +run: \.\/scripts\/dev\.sh exec pnpm --filter @dial\/server test \.integration\.test\.ts/,
-  );
+  const command = workflow.match(/- if: (.+)\n +run: \.\/scripts\/dev\.sh test-postgres\n/);
   assert.ok(command);
-  assert.doesNotMatch(workflow, /dev\.sh test\b/);
+  assert.doesNotMatch(workflow, /dev\.sh test(?!-postgres\b)\b/);
   for (const scope of ['web', 'server', 'full', 'specs']) {
     const shards: (string | number)[][] = ['desktop', 'android', 'selected'].flatMap((PROJECT) =>
-      [1, 2]
+      [1, 2, 3, 4, 5]
         .filter((shard) =>
           runInNewContext(command[1], {
             env: { PROJECT },
@@ -601,7 +599,7 @@ test('only the integration files run again in Docker, on one server or full shar
         )
         .map((shard) => [PROJECT, shard]),
     );
-    assert.deepEqual(shards, ['server', 'full'].includes(scope) ? [['android', 1]] : []);
+    assert.deepEqual(shards, ['server', 'full'].includes(scope) ? [['desktop', 4]] : []);
   }
 });
 
@@ -830,7 +828,7 @@ test('every step that runs browser tests in a full run leaves a report, and each
     )?.[1];
   });
   // Steps of one job must not replace each other's report.
-  assert.deepEqual(reports, ['api', 'shard', 'alone']);
+  assert.deepEqual(reports, ['development', 'api', 'shard', 'alone']);
   // Without it Playwright finds no @alone test, which would count as failing again.
   const repeat = workflow.split(/^ {6}- /m).find((step) => step.includes('repeat-failures.ts'));
   assert.match(repeat ?? '', /E2E_ALONE: '1'/);
@@ -845,7 +843,7 @@ test('every step that runs browser tests in a full run leaves a report, and each
       env: { PROJECT: 'repeat' },
       matrix: {},
       strategy: { 'job-total': 1 },
-      steps: { stack: { outcome: 'success' } },
+      steps: { stack: { outcome: 'success' }, dev_stack: { outcome: 'success' } },
       needs: { reuse: { outputs: { scope: 'full', specs: '' } } },
     });
     assert.equal(runs, false, condition);

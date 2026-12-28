@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
+import { isProductionBuild } from './e2e/builds.ts';
 import { API_PROTOCOL_HEADER, API_PROTOCOL_VERSION } from './packages/shared/src/protocol.ts';
 
 /**
@@ -29,7 +30,15 @@ const apiTests = /@api/;
 // Tests tagged @alone change the whole server, such as restoring a backup, under every other test
 // that runs on it. They run only when asked for, one at a time. CI gives them a step of their own.
 const alone = process.env.E2E_ALONE === '1';
-const notHere = alone ? apiTests : /@api|@alone/;
+
+// These need the development server, and are left out where the stack runs a production build.
+const developmentTests = /@development/;
+const notHere = [apiTests, ...(isProductionBuild ? [developmentTests] : [])];
+const desktopNotHere = alone ? notHere : [...notHere, /@alone/];
+const mobileNotHere = [...notHere, /@alone/];
+
+const desktop = devices['Desktop Chrome'];
+const android = devices['Pixel 7'];
 
 export function workerCount(env: NodeJS.ProcessEnv, logicalCpus: number, memoryBytes: number) {
   if (env.E2E_ALONE === '1') return 1;
@@ -65,17 +74,33 @@ export default defineConfig({
     // The first failure has no trace, so keep a picture of where it stopped.
     screenshot: 'only-on-failure',
     extraHTTPHeaders: { [API_PROTOCOL_HEADER]: String(API_PROTOCOL_VERSION) },
+    ...(isProductionBuild && {
+      // The stack makes its own certificate. A service worker also needs one that the browser takes.
+      ignoreHTTPSErrors: true,
+      launchOptions: { args: ['--ignore-certificate-errors'] },
+      // Each test would install it, and download the whole app a second time.
+      serviceWorkers: 'block' as const,
+    }),
   },
   projects: [
-    { name: 'desktop', grepInvert: notHere, use: { ...devices['Desktop Chrome'] } },
-    { name: 'android', grepInvert: /@api|@alone/, use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', grepInvert: desktopNotHere, use: desktop },
+    { name: 'android', grepInvert: mobileNotHere, use: android },
     { name: 'api', grep: apiTests },
+    // In CI, a dev stack beside the production one runs the tests that need it. They have names of
+    // their own, so that a failed one is repeated on the stack it failed on.
+    ...(isProductionBuild && process.env.E2E_DEVELOPMENT_URL
+      ? Object.entries({ desktop, android }).map(([name, device]) => ({
+          name: `${name}-development`,
+          grep: developmentTests,
+          use: { ...device, baseURL: process.env.E2E_DEVELOPMENT_URL },
+        }))
+      : []),
     // Opt in for affected cases without adding another browser to every local or CI run.
     ...(process.env.E2E_FIREFOX === '1'
-      ? [{ name: 'firefox', grepInvert: notHere, use: { ...devices['Desktop Firefox'] } }]
+      ? [{ name: 'firefox', grepInvert: desktopNotHere, use: { ...devices['Desktop Firefox'] } }]
       : []),
     ...(process.env.E2E_WEBKIT === '1'
-      ? [{ name: 'webkit', grepInvert: /@api|@alone/, use: { ...devices['iPhone 15'] } }]
+      ? [{ name: 'webkit', grepInvert: mobileNotHere, use: { ...devices['iPhone 15'] } }]
       : []),
   ],
 });

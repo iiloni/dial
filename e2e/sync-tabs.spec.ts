@@ -22,6 +22,7 @@ import {
   zoneShown,
   zoneWrite,
 } from './helpers';
+import { endOpenRequests } from './server-connection';
 
 async function openTab(page: Page) {
   const tab = await page.context().newPage();
@@ -85,6 +86,7 @@ test('a table that has waited long for the server syncs as soon as another gets 
     await route.abort('connectionrefused');
   });
   refused.bars = true;
+  await endOpenRequests(page);
   await expect.poll(() => failures, { timeout: SYNC_TIMEOUT }).toBe(5);
   refused.bars = false;
   const moved = await page.request.patch('/api/bar', {
@@ -93,8 +95,18 @@ test('a table that has waited long for the server syncs as soon as another gets 
   });
   expect(moved.ok()).toBeTruthy();
   refused.userSettings = true;
+  await endOpenRequests(page);
   await expect.poll(() => refused.userSettings).toBe(false);
-  await page.waitForResponse((response) => response.url().includes('/api/shapes/userSettings'));
+  const answered = page.waitForResponse((response) =>
+    response.url().includes('/api/shapes/userSettings'),
+  );
+  // A production build gets its answer only once there is something new.
+  const limited = await page.request.patch('/api/user-settings', {
+    headers: account.headers,
+    data: { caffeineDailyLimitMg: 200 },
+  });
+  expect(limited.ok()).toBeTruthy();
+  await answered;
   await expect(zoneShown(page, 'Asia/Seoul')).toBeVisible();
 });
 
@@ -270,7 +282,13 @@ test('a tab goes on keeping rows after another closed before it had any', async 
   await second.route('**/api/shapes/**', (route) => route.abort('connectionrefused'));
   await second.goto(BAR_SETTINGS);
   await expectBarOf(second, account);
-  // Long enough for the first tab to read on meanwhile.
+  // The first tab reads on meanwhile. A production build does so only once there is something new.
+  const changed = await page.request.patch('/api/bar', {
+    headers: account.headers,
+    data: { timeZone: 'Asia/Tokyo' },
+  });
+  expect(changed.ok()).toBeTruthy();
+  await expect(zoneShown(page, 'Asia/Tokyo')).toBeVisible();
   await second.waitForTimeout(3000);
   await second.close();
   const moved = await page.request.patch('/api/bar', {
@@ -313,10 +331,11 @@ test('tabs opened at once show the same rows, and keep them all', async ({ page,
   await expectShown(tab, 'userSettings', merged);
 });
 
-test('an offline reload shows a change that two tabs were saving at the same time', async ({
-  page,
-  context,
-}) => {
+// Each tab reads on without anything new, as the development server's client does every second. A
+// build's waits up to 20 seconds for its answer.
+test('an offline reload shows a change that two tabs were saving at the same time', {
+  tag: '@development',
+}, async ({ page, context }) => {
   const shape = /\/api\/shapes\/bars\?/;
   // Tabs number their saves to the shared database, and a busy one learns of the other's too late.
   // Here neither hears of them at all.

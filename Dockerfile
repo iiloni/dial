@@ -41,6 +41,8 @@ ARG DIAL_CHANNEL=dev
 # The release this image is built from: the app shows it, and so does /api/updates below. A
 # checkout's build has none.
 ARG DIAL_VERSION=
+# Set only for browser tests, which also need the modules they import (scripts/e2e-source.ts).
+ARG E2E_SOURCE=
 COPY . .
 RUN --mount=type=cache,id=dial-pnpm-store,target=/pnpm-store \
     export PNPM_CONFIG_STORE_DIR=/pnpm-store \

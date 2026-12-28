@@ -23,6 +23,7 @@ import {
   zoneShown,
   zoneWrite,
 } from './helpers';
+import { endOpenRequests } from './server-connection';
 
 // Changes the server has taken, and whose rows the device has not saved yet (`lib/takenWrites.ts`).
 
@@ -44,6 +45,7 @@ async function withoutStream(page: Page) {
   await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
   await expect.poll(() => takenCount(page, account)).toBe(0);
   await page.context().route('**/api/shapes/**', (route) => route.abort('connectionrefused'));
+  await endOpenRequests(page);
   return account;
 }
 
@@ -126,6 +128,7 @@ test('one is kept under the next edit of its row made offline', async ({ page, c
   await expectAgreement(page, account);
   await expectStored(page, 'userSettings', [{ caffeineDailyLimitMg: 300 }]);
   await context.route('**/api/shapes/**', (route) => route.abort('connectionrefused'));
+  await endOpenRequests(page);
   await changeSettings(page, { caffeineDailyLimitMg: 200 });
   await expect.poll(() => takenCount(page, account)).toBe(1);
 

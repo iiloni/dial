@@ -14,6 +14,7 @@ import {
   type Page,
   test,
 } from './fixtures';
+import { endOpenRequests } from './server-connection';
 
 // Signing in reloads the page. The dev server sends the app unbundled, so on a busy machine
 // that load far outlasts the default five seconds.
@@ -513,7 +514,7 @@ export async function keepWorkingOffline(page: Page) {
 }
 
 /**
- * Cuts a browser off from the API, not from the app's own files: the development server has no
+ * Cuts a browser off from the API, not from the app's own files: the tests have no
  * service worker to open the app without them. `scripts/production-offline.mjs` covers that.
  * Returns what connects it again.
  *
@@ -521,11 +522,18 @@ export async function keepWorkingOffline(page: Page) {
  * interception off, which strands the requests a loading page has made meanwhile: a page that
  * had just navigated never gets its modules, and stays blank.
  */
-export async function disconnect(context: BrowserContext, url: string | RegExp = '**/api/**') {
+export async function disconnect(
+  context: BrowserContext,
+  url: string | RegExp = '**/api/**',
+  open: Page | BrowserContext = context,
+) {
   let connected = false;
   await context.route(url, (route) =>
     connected ? route.fallback() : route.abort('connectionrefused'),
   );
+  // A shape that is still being asked for would bring one more change. Those that cut off only
+  // writes leave it open. `open` is for a context with a tab that is too busy to be told.
+  if (typeof url === 'string' && /\/api\/(\*\*|shapes)/.test(url)) await endOpenRequests(open);
   return async () => {
     connected = true;
   };
@@ -553,13 +561,28 @@ export const zoneWrite = (timeZone: string) => `bar ${JSON.stringify({ timeZone 
 export const settingsWrite = (changes: UpdateUserSettings) =>
   `user-settings ${JSON.stringify(changes)}`;
 
-/** Waits for an element to stop moving. */
+/**
+ * Waits for an element to stop moving. Two equal looks are not enough: a busy machine can show the first
+ * frame of an animation for longer than the time between them.
+ */
 export async function settled(target: Locator) {
   let last = '';
   for (;;) {
     const box = await target.boundingBox();
+    const isAnimated = await target.evaluate((element) =>
+      document.getAnimations().some(({ effect, playState }) => {
+        const end = effect?.getComputedTiming().endTime;
+        // Not what turns for ever, nor what follows a scroll, whose end is no time.
+        return (
+          playState === 'running' &&
+          typeof end === 'number' &&
+          Number.isFinite(end) &&
+          (effect as KeyframeEffect).target?.contains(element)
+        );
+      }),
+    );
     const now = JSON.stringify(box);
-    if (box && now === last) return box;
+    if (box && !isAnimated && now === last) return box;
     last = now;
     await target.page().waitForTimeout(100);
   }

@@ -1,4 +1,4 @@
-import { expect, type Route, test } from './fixtures';
+import { expect, type Request, type Route, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
   changeSettings,
@@ -15,6 +15,7 @@ import {
   syncStatus,
   zoneShown,
 } from './helpers';
+import { endOpenRequests } from './server-connection';
 
 // Something in front of the server can answer 401, which says nothing about the session
 // (docs/sync.md, "Whose 401 it is"). `blocked-changes.spec.ts` has the changes that one refuses.
@@ -64,19 +65,35 @@ test('an app is online again soon after a proxy lets its shapes through, though 
   page,
 }) => {
   test.slow();
+  const shapeOf = (request: Request) =>
+    new URL(request.url()).pathname.match(/\/api\/shapes\/([\w-]+)/)?.[1];
+  const shapes = new Set<string>();
+  page.on('request', (request) => {
+    const shape = shapeOf(request);
+    if (shape) shapes.add(shape);
+  });
   await expectBarOf(page, await signUpAtBar(page, 'Europe/Lisbon'));
+  expect(shapes).toContain('bags');
   let passing: 'none' | 'all but bags' | 'all' = 'none';
   let bagsRefused = 0;
+  const refused = new Set<string | undefined>();
   await page.route('**/api/shapes/**', (route) => {
-    const isBags = new URL(route.request().url()).pathname.endsWith('/bags');
+    const shape = shapeOf(route.request());
+    const isBags = shape === 'bags';
     // The server answers no request for a shape in which nothing changes, for some 20 seconds. In
     // development it is not asked to hold one, so here none is ever answered.
     if (passing === 'all' || (passing === 'all but bags' && !isBags)) return;
+    refused.add(shape);
     if (isBags) bagsRefused += 1;
     return route.fulfill(signInPage);
   });
+  await endOpenRequests(page);
   await expect(syncStatus(page)).toHaveText('Offline', { timeout: SYNC_TIMEOUT });
   await expect.poll(() => bagsRefused, { timeout: 30_000 }).toBeGreaterThan(0);
+  // One that has only lost its connection would keep the app offline until the server answers it.
+  await expect
+    .poll(() => [...shapes].filter((shape) => !refused.has(shape)), { timeout: SYNC_TIMEOUT })
+    .toEqual([]);
 
   passing = 'all but bags';
   const before = bagsRefused;

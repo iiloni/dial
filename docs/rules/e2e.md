@@ -18,6 +18,17 @@ paths:
 - A test that changes the whole server, such as restoring a backup, is tagged `@alone`. It runs only with
   `E2E_ALONE=1`, which gives one worker. CI has a step for these tests on the last desktop shard, after its others,
   and a chosen run on GitHub takes them only by themselves. Leave the seeded admin as it was.
+- **CI runs the tests against a production build**, and `./scripts/dev.sh e2e` against the dev server, so a test has to pass on both.
+  When one fails only in CI, run it with `./scripts/dev.sh e2e-production <file>` (`docs/ci.md`, "The production build").
+- A test can `import('/src/lib/brews.ts')` inside `page.evaluate`. The dev server has every module at its source path, and the
+  build gets one for each path that a file in `e2e` names (`scripts/e2e-source.ts`). Write it as a whole, in single quotes.
+- To block, delay or look for a request for the app's code, match it with `codeOf` in `e2e/builds.ts`: a build has other file names, and joins
+  small modules into the file that uses them. Check that the request came, or the test can pass without testing anything.
+- Tag a test `@development` only when a build can't run it, and write the reason above it. CI runs those on a dev stack of their own,
+  where `sql` in `e2e/helpers.ts` would reach the other stack's database.
+- A build holds one request per table open for up to 20 seconds, where the dev server's client asks again every second. So a test that waits
+  for an answer has to change something first, and `networkidle` may never come (`modulesLoaded` in `e2e/server-connection.ts`). `page.route` and `setOffline` leave an open request alone, which still brings the next
+  change: cut the server off with `disconnect` (`e2e/helpers.ts`), and call `endOpenRequests` (`e2e/server-connection.ts`) after a route of your own.
 - Traces slow every E2E test, so only the rerun of a failed test records one
   (`playwright.config.ts`). A test that passes on its rerun is reported as flaky, which fails CI.
 - `shard` in `ci.yml` splits each browser project over runners. Add one when a project takes

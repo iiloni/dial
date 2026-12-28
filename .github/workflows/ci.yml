@@ -169,10 +169,40 @@ jobs:
               --no-daemon --no-configuration-cache)
           done
 
-  # Each shard has its own runner and dev stack.
+  # The production build that every browser job of this run tests, made once. It is the image that
+  # releases ship, and also serves the modules that tests import (scripts/e2e-source.ts).
+  e2e-build:
+    name: build for browser tests
+    needs: reuse
+    if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Takes the Debian packages from the layers that a desktop shard keeps.
+      # GitHub gives the cache's address and token to actions only, so an action starts the build.
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: >-
+            await exec.exec('./scripts/retry-docker-hub.sh docker buildx build .
+            --target production --build-arg E2E_SOURCE=1 --tag dial:e2e
+            --output type=docker,dest=${{ runner.temp }}/e2e-image.tar
+            --cache-from type=gha,scope=dev-image')
+      - run: zstd -T0 -3 --rm "$RUNNER_TEMP/e2e-image.tar"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-image
+          path: ${{ runner.temp }}/e2e-image.tar.zst
+          compression-level: 0
+          # Rerunning failed jobs uses it again.
+          retention-days: 7
+          overwrite: true
+
+  # Each shard has its own runner and stack with that build.
   e2e-desktop:
     name: e2e desktop (${{ matrix.shard }}/${{ strategy.job-total }})
-    needs: reuse
+    needs: [reuse, e2e-build]
     if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope != 'specs'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -181,7 +211,7 @@ jobs:
       matrix:
         # Playwright splits by the number of tests, not by their time. Add shards as the suite
         # grows, so that a slow runner stays far from the limit above. The aggregate jobs below
-        # keep their names.
+        # keep their names. Shard 4 also has the dev stack (below), so there are at least four.
         shard: [1, 2, 3, 4, 5]
     env:
       PROJECT: desktop
@@ -207,6 +237,31 @@ jobs:
           pnpm exec playwright install chromium
           launch="import { chromium } from '@playwright/test'; await (await chromium.launch()).close();"
           node --input-type=module -e "$launch" || pnpm exec playwright install-deps chromium
+      # Before the dev stack, so that a failure there leaves every other browser test to run.
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: e2e-image
+          path: ${{ runner.temp }}/e2e-image
+      - name: Start the production build
+        id: stack
+        env:
+          DIAL_STACK: production
+          DIAL_E2E_IMAGE: dial:e2e
+        run: |
+          zstd -dc "$RUNNER_TEMP/e2e-image/e2e-image.tar.zst" | docker load
+          ./scripts/retry-docker-hub.sh ./scripts/dev.sh up
+      # Tests tagged @development and the server's own tests with Postgres run on the dev stack. One
+      # shard has it beside its own, for both layouts: the one whose own tests take the least time.
+      - id: development
+        env:
+          SHARD: ${{ matrix.shard }}
+          SPECS: ${{ needs.reuse.outputs.specs }}
+        run: |
+          read -ra files <<< "$SPECS"
+          case "$PROJECT-$SHARD" in
+            desktop-4|repeat-*) echo 'needed=true' >> "$GITHUB_OUTPUT" ;;
+            selected-*) ! grep -q '@development' "${files[@]}" || echo 'needed=true' >> "$GITHUB_OUTPUT" ;;
+          esac
       # Builds the development image into this builder from layers kept between runs, so its
       # Debian packages are only fetched when the Dockerfile changes. `dev.sh up` then builds
       # the same image and finds every layer here. Writing the image out is what downloads
@@ -214,40 +269,61 @@ jobs:
       # run every step again. One job keeps the layers: each would otherwise store a copy of
       # its own after a change.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.development.outputs.needed == 'true'
       # GitHub gives the cache's address and token to actions only, so an action starts the build.
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        if: steps.development.outputs.needed == 'true'
         with:
           script: >-
             await exec.exec('./scripts/retry-docker-hub.sh docker buildx build .
             --target development --output type=oci,dest=${{ runner.temp }}/dev-image.tar
             --cache-from type=gha,scope=dev-image
-            ${{ env.PROJECT == 'desktop' && matrix.shard == 1 && '--cache-to type=gha,scope=dev-image,mode=max' || '' }}')
+            ${{ env.PROJECT == 'desktop' && matrix.shard == 4 && '--cache-to type=gha,scope=dev-image,mode=max' || '' }}')
       # Exercises the same worktree stack developers and agents use.
-      - id: stack
+      - id: dev_stack
+        if: steps.development.outputs.needed == 'true'
         run: ./scripts/retry-docker-hub.sh ./scripts/dev.sh up
       # The bare check runner already ran unit tests. Only these need Postgres.
-      - if: env.PROJECT == 'android' && matrix.shard == 1 && (needs.reuse.outputs.scope == 'full' || needs.reuse.outputs.scope == 'server')
-        run: ./scripts/dev.sh exec pnpm --filter @dial/server test .integration.test.ts
+      - if: env.PROJECT == 'desktop' && matrix.shard == 4 && (needs.reuse.outputs.scope == 'full' || needs.reuse.outputs.scope == 'server')
+        run: ./scripts/dev.sh test-postgres
         id: postgres
       # For the job that repeats failures, which reads the other tests from Playwright's reports.
       - if: failure() && steps.postgres.outcome == 'failure'
         run: |
           mkdir -p "$RUNNER_TEMP/e2e-report"
-          echo './scripts/dev.sh exec pnpm --filter @dial/server test .integration.test.ts' \
+          echo 'DIAL_STACK=development ./scripts/dev.sh test-postgres' \
             > "$RUNNER_TEMP/e2e-report/postgres.failed"
-      - if: env.PROJECT == 'android' && matrix.shard == 1 && (needs.reuse.outputs.scope != 'web' || needs.reuse.outputs.specs != '')
+      # A failure in one of these steps doesn't keep the others from running. Each has a folder for
+      # its screenshots and traces, which Playwright empties first.
+      - if: ${{ !cancelled() && steps.dev_stack.outcome == 'success' && env.PROJECT == 'desktop' && matrix.shard == 4 }}
+        id: development_tests
         env:
+          DIAL_STACK: production
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-report/development.json
+        run: ./scripts/dev.sh e2e --project=desktop-development --project=android-development --workers=1 --reporter=list,json --output=test-results/development
+      # It has nothing to do from here on, so it makes room for three tests at once.
+      - if: ${{ !cancelled() && steps.dev_stack.outcome == 'success' && env.PROJECT == 'desktop' && matrix.shard == 4 }}
+        env:
+          FAILED: ${{ steps.postgres.outcome == 'failure' || steps.development_tests.outcome == 'failure' }}
+        run: |
+          [[ "$FAILED" != true ]] || ./scripts/dev.sh logs-once
+          ./scripts/dev.sh down
+      - if: ${{ !cancelled() && steps.stack.outcome == 'success' && env.PROJECT == 'desktop' && matrix.shard == 4 && (needs.reuse.outputs.scope != 'web' || needs.reuse.outputs.specs != '') }}
+        env:
+          DIAL_STACK: production
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-report/api.json
-        run: ./scripts/dev.sh e2e --project=api --workers=1 --reporter=list,json
+        run: ./scripts/dev.sh e2e --project=api --workers=1 --reporter=list,json --output=test-results/api
       # Three at once: most of a test's time goes to waiting, which leaves the runner's cores idle.
-      - if: env.PROJECT == 'desktop' || env.PROJECT == 'android'
+      - if: ${{ !cancelled() && steps.stack.outcome == 'success' && (env.PROJECT == 'desktop' || env.PROJECT == 'android') }}
         env:
+          DIAL_STACK: production
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-report/shard.json
-        run: ./scripts/dev.sh e2e --project=$PROJECT --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list,json --workers=3
+        run: ./scripts/dev.sh e2e --project=$PROJECT --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list,json --output=test-results/shard --workers=3
       # One stack, all applicable projects (including API), no empty shards. It runs one test at a
       # time, so the @alone tests can be among them.
       - if: env.PROJECT == 'selected'
         env:
+          DIAL_STACK: production
           E2E_ALONE: '1'
           SPECS: ${{ needs.reuse.outputs.specs }}
         run: |
@@ -264,13 +340,15 @@ jobs:
           path: ${{ runner.temp }}/failures
       - if: env.PROJECT == 'repeat'
         env:
+          DIAL_STACK: production
           E2E_ALONE: '1'
         run: |
           mkdir -p "$RUNNER_TEMP/failures"
           node scripts/repeat-failures.ts "$RUNNER_TEMP/failures"
-      # Before the next step, which starts the app again and so loses what it logged.
       - if: failure()
-        run: ./scripts/dev.sh logs-once
+        run: &logs |
+          [[ ! -d .e2e ]] || DIAL_STACK=production ./scripts/dev.sh logs-once
+          ./scripts/dev.sh logs-once
       # The @alone tests change the whole server, so they run once, on the last desktop shard, when
       # its other tests are done. They also run when one of those failed, to give every result in
       # one run. Playwright empties its output folder first, and this one keeps the other's files.
@@ -278,11 +356,12 @@ jobs:
         id: alone
         if: ${{ !cancelled() && steps.stack.outcome == 'success' && env.PROJECT == 'desktop' && matrix.shard == strategy.job-total }}
         env:
+          DIAL_STACK: production
           E2E_ALONE: '1'
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-report/alone.json
         run: ./scripts/dev.sh e2e --project=desktop --grep @alone --output=test-results/alone --reporter=list,json
       - if: failure() && steps.alone.outcome == 'failure'
-        run: ./scripts/dev.sh logs-once
+        run: *logs
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
@@ -299,7 +378,7 @@ jobs:
 
   e2e-android:
     name: e2e android (${{ matrix.shard }}/${{ strategy.job-total }})
-    needs: reuse
+    needs: [reuse, e2e-build]
     if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope != 'specs'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -314,7 +393,7 @@ jobs:
 
   e2e-selected:
     name: changed E2E specs
-    needs: reuse
+    needs: [reuse, e2e-build]
     if: needs.reuse.outputs.run_checks == 'true' && needs.reuse.outputs.run_e2e == 'true' && needs.reuse.outputs.scope == 'specs'
     runs-on: ubuntu-latest
     # One at a time, and a changed helper can choose up to 8 specs, the slow page audit among them.

@@ -1,4 +1,6 @@
 import { API_PROTOCOL_VERSION } from '../packages/shared/src/protocol.ts';
+import { webBuildSchema } from '../packages/shared/src/releases.ts';
+import { isProductionBuild } from './builds';
 import { DUO } from './devices';
 import { expect, type Page, test } from './fixtures';
 import {
@@ -12,7 +14,7 @@ import {
 } from './helpers';
 import { resizeTo } from './sizes';
 
-const current = '00000000-0000-4000-8000-000000000001';
+const development = '00000000-0000-4000-8000-000000000001';
 const newer = '00000000-0000-4000-8000-000000000002';
 
 /** Looks for a newer web build as the app does when it opens and when it is returned to. */
@@ -25,9 +27,13 @@ const check = (page: Page) =>
 test('a web update is offered for a build that differs, and waits after Later', async ({
   page,
 }) => {
+  const { id: current } = isProductionBuild
+    ? webBuildSchema.parse(await (await page.request.get('/build.json')).json())
+    : { id: development };
   let deployed: unknown = { id: current };
-  let enabled = false;
-  // Vite normally disables production update checks. Enable the unchanged production logic
+  // A build has them on by itself.
+  let enabled = isProductionBuild;
+  // The development server disables update checks. Enable the unchanged production logic
   // against controlled metadata; `production-offline.mjs` covers the service worker.
   await page.route('**/src/lib/webUpdates.ts*', async (route) => {
     const response = await route.fetch();

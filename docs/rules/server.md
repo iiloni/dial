@@ -24,5 +24,6 @@ paths:
   send or read arrays: keep lists in `jsonb`, and pass one to a query with Drizzle's `inArray` or the client's `sql(list)`, not
   as a parameter for `ANY` or `unnest`. Use `sql.begin`, not `sql.reserve()`, which never answers on a new connection.
 - Integration tests that need Postgres read `DIAL_TEST_POSTGRES`, which is set only inside a stack.
-  Name these files `*.integration.test.ts`: CI runs just those in Docker, on the first Android shard.
+  Name these files `*.integration.test.ts`: CI runs just those, with `./scripts/dev.sh test-postgres` on desktop shard 4.
+  That stops the stack's server meanwhile, which would clear the copies that the restore tests look at.
   The local `./scripts/dev.sh check` runs all tests against the stack.

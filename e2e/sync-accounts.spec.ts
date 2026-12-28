@@ -1,3 +1,4 @@
+import { codeOf } from './builds';
 import { type BrowserContext, expect, type Page, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
@@ -546,12 +547,18 @@ test('a sign-out cut short after the session went is finished before anything op
 
 test('the sign-in page opens nobody’s data', async ({ page, isMobile }) => {
   test.skip(isMobile, 'What a page loads does not depend on the layout.');
-  await signUpAtBar(page);
+  const code = [
+    codeOf('/src/lib/syncedCollection.ts', 'syncedCollection'),
+    codeOf('/src/lib/collections.ts', 'collections'),
+  ];
   const opened: string[] = [];
   page.on('request', (request) => {
-    if (/\/api\/shapes\/|\/lib\/(syncedC|c)ollections?\.ts/.test(request.url()))
+    if ([/\/api\/shapes\//, ...code].some((part) => part.test(request.url())))
       opened.push(request.url());
   });
+  await signUpAtBar(page);
+  // The app itself has them, or their names say nothing below.
+  for (const part of code) expect(opened.some((url) => part.test(url))).toBe(true);
   await openAccounts(page);
   await page.getByRole('link', { name: 'Add account' }).click();
   await expect(page.getByRole('button', { name: /^Back to / })).toBeVisible({
