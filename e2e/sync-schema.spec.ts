@@ -11,10 +11,10 @@ import {
   syncStatus,
 } from './helpers';
 
-test('a collection whose columns changed syncs again, and keeps its queued writes', async ({
-  page,
-  context,
-}) => {
+// It gives the page a changed source file, which a build has joined with others.
+test('a collection whose columns changed syncs again, and keeps its queued writes', {
+  tag: '@development',
+}, async ({ page, context }) => {
   const account = await signUpAtBar(page, 'Europe/Lisbon');
   await changeSettings(page, { caffeineDailyLimitMg: 300 });
   await expectAgreement(page, account);

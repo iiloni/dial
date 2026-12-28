@@ -22,6 +22,7 @@ import {
   zoneShown,
   zoneWrite,
 } from './helpers';
+import { endOpenRequests } from './server-connection';
 
 async function openTab(page: Page) {
   const tab = await page.context().newPage();
@@ -85,6 +86,7 @@ test('a table that has waited long for the server syncs as soon as another gets 
     await route.abort('connectionrefused');
   });
   refused.bars = true;
+  await endOpenRequests(page);
   await expect.poll(() => failures, { timeout: SYNC_TIMEOUT }).toBe(5);
   refused.bars = false;
   const moved = await page.request.patch('/api/bar', {
@@ -93,6 +95,7 @@ test('a table that has waited long for the server syncs as soon as another gets 
   });
   expect(moved.ok()).toBeTruthy();
   refused.userSettings = true;
+  await endOpenRequests(page);
   await expect.poll(() => refused.userSettings).toBe(false);
   await page.waitForResponse((response) => response.url().includes('/api/shapes/userSettings'));
   await expect(zoneShown(page, 'Asia/Seoul')).toBeVisible();

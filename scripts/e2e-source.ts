@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Browser tests import modules of the app by the path that the development server gives them, to
-// drive the running app's own code: `await import('/src/lib/tasks.ts')`. A production build has no
+// drive the running app's own code: `await import('/src/lib/brews.ts')`. A production build has no
 // such paths. With E2E_SOURCE=1 it also gets a small file at each of them, which hands out the module
 // that the app itself uses. The app never loads those files: its service worker does not keep them,
-// so the app would not work offline as a release does. Only the build for browser tests sets it (docker-compose.e2e.yml and
-// e2e-build in ci.yml and e2e.yml), and a release never does.
+// so the app would not work offline as a release does. Only the build for browser tests sets it
+// (docker-compose.e2e.yml, ci.yml and e2e.yml), and a release never does.
 
 const e2e = fileURLToPath(new URL('../e2e', import.meta.url));
 const PREFIX = 'e2e~';

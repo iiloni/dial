@@ -51,6 +51,7 @@ compose=(
     -f "$repo_root/docker-compose.dev.yml"
 )
 
+development=("${compose[@]}")
 # The production stack's settings and certificate, made by start_production.
 e2e_dir=$repo_root/.e2e
 if [[ $stack == production ]]; then
@@ -207,8 +208,14 @@ stop_production() {
 }
 
 run_production_e2e() {
+    local development_url='' status
+    # In CI both stacks can be up, and then this also runs the tests that need the other one.
+    if [[ -n ${GITHUB_ACTIONS:-} && -n $("${development[@]}" ps -q --status running app) ]]; then
+        development_url=http://localhost:$(env_file=$worktree_env env_value DIAL_PORT)
+    fi
     # The tests call this script too, which DIAL_STACK sends to the same stack.
-    E2E_BASE_URL=$(app_url) NODE_EXTRA_CA_CERTS="$e2e_dir/cert.pem" \
+    E2E_BASE_URL=$(app_url) E2E_DEVELOPMENT_URL=$development_url \
+        NODE_EXTRA_CA_CERTS="$e2e_dir/cert.pem" \
         run_with_memory_limit "$e2e_memory" \
         pnpm --dir "$repo_root" exec playwright test "$@" || {
         status=$?
@@ -423,6 +430,8 @@ case "$command" in
         else
             cleanup_status=0
             stop_worktree_processes "$repo_root" || cleanup_status=$?
+            # What an e2e-production that was killed left behind.
+            [[ ! -d $e2e_dir ]] || DIAL_STACK=production "$0" down || cleanup_status=$?
             # --rmi local removes only images Compose built (those without an image: tag),
             # so pulled ones such as postgres and electric stay.
             "${compose[@]}" down -v --remove-orphans --rmi local
@@ -453,8 +462,8 @@ Usage: ./scripts/dev.sh <command>
   build [channel]     Build all packages (in the container; dev by default, or stable, preview)
   e2e [args]          Playwright from the host (2 or 4 workers; override with E2E_WORKERS)
   e2e-production [args]
-                      The same against a production build: builds it, starts a stack of its own,
-                      and removes that again
+                      The same against a production build, as in CI: builds it, starts a stack
+                      of its own, and removes that again. Leaves out tests tagged @development
   android [--static] [--usb] [--target <device>]
                       Install Dial Dev on a connected device (host adb, JDK 21, SDK 36)
                       --target: a serial, the start of one, or part of the model or device

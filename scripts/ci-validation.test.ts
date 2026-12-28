@@ -591,7 +591,7 @@ test('only the integration files run again in Docker, on one server or full shar
   assert.doesNotMatch(workflow, /dev\.sh test\b/);
   for (const scope of ['web', 'server', 'full', 'specs']) {
     const shards: (string | number)[][] = ['desktop', 'android', 'selected'].flatMap((PROJECT) =>
-      [1, 2]
+      [1, 2, 3, 4, 5]
         .filter((shard) =>
           runInNewContext(command[1], {
             env: { PROJECT },
@@ -601,7 +601,7 @@ test('only the integration files run again in Docker, on one server or full shar
         )
         .map((shard) => [PROJECT, shard]),
     );
-    assert.deepEqual(shards, ['server', 'full'].includes(scope) ? [['android', 1]] : []);
+    assert.deepEqual(shards, ['server', 'full'].includes(scope) ? [['desktop', 4]] : []);
   }
 });
 
@@ -830,7 +830,7 @@ test('every step that runs browser tests in a full run leaves a report, and each
     )?.[1];
   });
   // Steps of one job must not replace each other's report.
-  assert.deepEqual(reports, ['api', 'shard', 'alone']);
+  assert.deepEqual(reports, ['development', 'api', 'shard', 'alone']);
   // Without it Playwright finds no @alone test, which would count as failing again.
   const repeat = workflow.split(/^ {6}- /m).find((step) => step.includes('repeat-failures.ts'));
   assert.match(repeat ?? '', /E2E_ALONE: '1'/);
