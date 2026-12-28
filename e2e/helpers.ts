@@ -514,7 +514,7 @@ export async function keepWorkingOffline(page: Page) {
 }
 
 /**
- * Cuts a browser off from the API, not from the app's own files: the development server has no
+ * Cuts a browser off from the API, not from the app's own files: the tests have no
  * service worker to open the app without them. `scripts/production-offline.mjs` covers that.
  * Returns what connects it again.
  *
@@ -522,14 +522,18 @@ export async function keepWorkingOffline(page: Page) {
  * interception off, which strands the requests a loading page has made meanwhile: a page that
  * had just navigated never gets its modules, and stays blank.
  */
-export async function disconnect(context: BrowserContext, url: string | RegExp = '**/api/**') {
+export async function disconnect(
+  context: BrowserContext,
+  url: string | RegExp = '**/api/**',
+  open: Page | BrowserContext = context,
+) {
   let connected = false;
   await context.route(url, (route) =>
     connected ? route.fallback() : route.abort('connectionrefused'),
   );
   // A shape that is still being asked for would bring one more change. Those that cut off only
-  // writes leave it open.
-  if (typeof url === 'string' && /\/api\/(\*\*|shapes)/.test(url)) await endOpenRequests(context);
+  // writes leave it open. `open` is for a context with a tab that is too busy to be told.
+  if (typeof url === 'string' && /\/api\/(\*\*|shapes)/.test(url)) await endOpenRequests(open);
   return async () => {
     connected = true;
   };

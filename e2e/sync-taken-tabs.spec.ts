@@ -216,7 +216,8 @@ test.describe('while another tab is busy comparing what is kept', () => {
     await expectStored(page, 'bars', [{ timeZone: 'UTC' }]);
     await expect.poll(() => takenCount(page, account)).toBe(0);
     const { other, finish, comparedAt } = await busyTab(page, account);
-    const reconnect = await disconnect(context);
+    // What the busy tab has open brings it nothing before the change below is sent.
+    const reconnect = await disconnect(context, undefined, page);
     // The page would ask first if it had not heard yet that the change is stored. One that is killed
     // cannot.
     page.on('dialog', (dialog) => dialog.accept());

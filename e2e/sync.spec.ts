@@ -342,7 +342,7 @@ test('a connection that drops under an open page resumes without a reload', asyn
   context,
 }) => {
   const account = await signUpAtBar(page);
-  // The development server has no service worker to load a page's code offline, so all that is
+  // There is no service worker here to load a page's code offline, so all that is
   // used below is loaded first.
   await moveBar(page, 'Asia/Tokyo');
   await changeSettings(page, { caffeineDailyLimitMg: 200 });

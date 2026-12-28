@@ -58,7 +58,7 @@ Claude Code also loads these files by itself when it reads a matching file, thro
 | Packages | `@dial/*` |
 | Environment variables | `DIAL_*` (names shared with other tools, such as `BETTER_AUTH_URL`, stay) |
 | Compose projects | `dial` in production, `dial_<branch>_<hash>` per worktree; the pnpm store volume is `dial-pnpm-store` |
-| Development ports | 12080 to 16000, one per worktree |
+| Development ports | 12080 to 16000, one per worktree; 32080 to 32759 for `e2e-production` |
 | Production port | 3300 |
 | Protocol header | `X-Dial-Protocol`, protocol 1 |
 | Release channels | `stable`, `preview`, `dev` (`DIAL_CHANNEL`; unset is `dev`) |
@@ -75,7 +75,7 @@ checkout's stack. Never hard-code container or project names.
 
 - `./scripts/dev.sh up`: start this worktree's stack and print its URL. Hot reload is on.
 - `./scripts/dev.sh check`: lint, typecheck, unit tests, build. **Must pass before you finish.**
-- `./scripts/dev.sh e2e <file> [--grep <pattern>]`: targeted Playwright tests.
+- `./scripts/dev.sh e2e <file> [--grep <pattern>]`: targeted Playwright tests on the dev server. `e2e-production` runs them on a production build, as CI does.
 - `node scripts/start-e2e.ts --ref <pushed branch> -f specs=<file> [-f repeat=20]`: long or repeated Playwright runs, on GitHub instead of this machine (`docs/ci.md`, "Chosen E2E tests"). Repeats can wait an hour for room: run them in the background.
 - `./scripts/dev.sh android --target <device>` (host): install Dial Dev (`docs/android.md`). Agents always name an emulator they started, never a phone.
 - `./scripts/dev.sh generate`: create a migration after editing `apps/server/src/db/schema.ts`.

@@ -22,21 +22,22 @@ and hyphens before `.spec.ts`. Shared code, dependencies, migrations, `dial-bran
 workflows, E2E helpers that more specs use, mixed application areas, code deletions and renames, unknown paths and
 unreadable diffs all trigger full CI, though some of these go without the Android build.
 
-Ordinary unit tests run once in `check`. The desktop and mobile projects are split into shards, each
+Ordinary unit tests run once in `check`. The browser tests run against [one production
+build](#the-production-build) per run. The desktop and mobile projects are split into shards, each
 with a runner and stack of its own and three Playwright workers. Desktop has more of them, since it also
 runs the tests that set their own window sizes. Playwright splits by the number of tests, not by their
 time, so look at the times in the logs before changing a count. Add a shard when one takes much over
 ten minutes, which leaves a slow runner room before the 30-minute limit. The tests tagged `@alone`
 change the whole server, so they run in a step of their own on the last desktop shard. Mobile
-E2E emulates Android in Chromium. The first mobile shard also runs the API project, and the server's
-`*.integration.test.ts` files against Postgres, when required. Those steps, the `@alone` one and the job for
-changed specs alone run one test at a time. Playwright logs each test's result and
+E2E emulates Android in Chromium. Desktop shard 4, whose own tests take the least time, also runs the API project,
+the tests tagged `@development`, and the server's `*.integration.test.ts` files against Postgres, when required. Those
+steps, the `@alone` one and the job for changed specs alone run one test at a time. Playwright logs each test's result and
 duration.
 
 Each E2E job, here and in [`e2e.yml`](#chosen-e2e-tests), starts its stack with `./scripts/dev.sh up`. That
 first fetches the Postgres and Electric images, and tries up to four times, over about 35 seconds, when a
 registry fails. `docker/setup-buildx-action` tries again by itself for the BuildKit image. Around that,
-[a script](../scripts/retry-docker-hub.sh) repeats the build of the development image, and `up` as a whole, up to three
+[a script](../scripts/retry-docker-hub.sh) repeats the build of an image, and `up` as a whole, up to three
 times, after 10, 20 and 40 seconds, when they ended with a failed download from Docker Hub. It goes by the error the
 command ended with, so a broken `Dockerfile`, a failed install or a server that doesn't start still fails at
 once, and no test is ever repeated. Each repeat leaves a warning on the run.
@@ -47,6 +48,31 @@ still open with `merge on pass` on the tested head. Until a PR has that label, i
 native builds, without granting approval. Adding `merge on pass` can reuse a full suite on the
 same PR and exact merge commit. See [What gets merged](#what-gets-merged) for reuse on `main` and
 for tagged commits.
+
+### The production build
+
+The job `build for browser tests` builds the production image once per run, and every machine that
+runs browser tests starts it with `DIAL_STACK=production ./scripts/dev.sh up`. That stack
+([`docker-compose.e2e.yml`](../docker-compose.e2e.yml)) differs from a real server in four ways:
+
+- **The web app was built with `E2E_SOURCE=1`**, which adds files at the source paths that tests
+  import ([`e2e-source.ts`](../scripts/e2e-source.ts)). The app's own files come from the same code and
+  settings. Release builds never set it.
+- **Caddy serves it over HTTP/2**, as a real proxy does, with a certificate made for that run.
+- **The limit on sign-in attempts is off** (`AUTH_RATE_LIMIT=false`), because the tests sign up many users quickly.
+- **It holds the sample data**, and registration is open.
+
+Tests tagged `@development` can't run there. Desktop shard 4 also starts the dev stack, for them and for the
+server's integration tests, and so does a run of changed specs that has any. They report as the projects
+`desktop-development` and `android-development`.
+
+`./scripts/dev.sh e2e-production <file>` does the same on your machine: it builds, starts a stack beside the dev
+stack, runs the file and removes what it made. It takes a free port from 32080 to 32759, which no other app uses.
+Run `./scripts/dev.sh down` first when memory is short. It leaves out the `@development` tests, which
+`./scripts/dev.sh e2e` runs.
+
+A reused result always comes from the same kind of build, because `ci.yml` is part of the commit
+or tree that has to match.
 
 ### Chosen E2E tests
 
@@ -72,6 +98,7 @@ start, it waits for that limit, up to an hour, and once more for room. Without r
 | `layout` | `desktop`, `android` or `both` | `desktop` |
 | `repeat` | How often each test runs, over all machines together, up to 200 | 1 |
 | `machines` | The most machines to use, 1 to 4 | 1 |
+| `build` | `production`, as in CI, or `development` for the dev server | `production` |
 
 - **Tests run without retries**, so one failure fails the run. The other tests still finish, which
   shows how often it fails.
@@ -80,6 +107,8 @@ start, it waits for that limit, up to an hour, and once more for room. Without r
 - **Tests tagged `@alone` get a run of their own**, one test at a time and on `desktop` only: choose
   `e2e/restore.spec.ts` by itself, or `@alone` as the name. Chosen together with others they are
   refused before any stack starts ([`check-e2e.ts`](../scripts/check-e2e.ts)), never left out.
+- With the production build, the tests tagged `@development` are left out, and the plan names the
+  specs that have them. Run those with `-f build=development`.
 - [The script](../scripts/chosen-e2e.ts) divides either the repeats or the files over the
   machines, whichever is done sooner. It never starts a machine without work.
 - Tests written in a helper, such as those of `testEverySize` in `e2e/sizes.ts`, count for the spec
@@ -89,7 +118,9 @@ start, it waits for that limit, up to an hour, and once more for room. Without r
   to run, or a name that matches nothing. It fails afterwards when the layout skipped all
   chosen tests, or all those in a spec you named.
 - Each machine that fails uploads its Playwright report, screenshots and traces for 7 days. Every
-  test records a trace here, unlike in CI, which makes tests about a fifth slower.
+  test records a trace here, unlike in CI, which makes tests about a fifth slower. A test that
+  fails only on a quick page can then pass every time. Repeat such a test without traces:
+  `./scripts/dev.sh e2e-production <file> --grep <pattern> --repeat-each=20 --retries=0`.
 - Several runs on one branch don't cancel each other, or CI. The owner's repositories share 40
   machines, so ask for more than one only when a run would take long. The tests of a
   machine stop after 50 minutes, which fails the run but keeps its report. Its job has 60.
