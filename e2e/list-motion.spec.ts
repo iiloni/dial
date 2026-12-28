@@ -251,12 +251,13 @@ test('a filter, a search and Clear show what they leave at once', async ({ page 
   await page.waitForTimeout(1100);
   const coffee = page.getByRole('article').filter({ hasText: 'Kenya' });
   const search = page.getByRole('searchbox', { name: 'Search coffees' });
-  const seen = await tops(coffee, async () => {
+  const { seen, path } = await tops(coffee, async () => {
     await search.fill('Kenya');
     await expect(page.getByRole('article')).toHaveCount(1);
     await button(page, 'Clear').click();
     await expect(page.getByRole('article')).toHaveCount(3);
   });
+  expect(path).toEqual([]);
   // The two places it can have, and one while the list and the line over it change one after the other.
   expect(new Set(seen).size).toBeLessThanOrEqual(3);
 });
