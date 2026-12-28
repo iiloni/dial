@@ -1,5 +1,6 @@
 import { useWindowVirtualizer, type VirtualItem, windowScroll } from '@tanstack/react-virtual';
 import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { BrewRow } from '@/components/BrewRow/BrewRow';
 import { SectionCard } from '@/components/SectionCard/SectionCard';
 import { SlidingList } from '@/components/SlidingList/SlidingList';
@@ -91,12 +92,15 @@ export const HistoryList = memo(function HistoryList({
   // ones below would be drawn at their old places first, and could not slide from there.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `days` is what changes them.
   useLayoutEffect(() => {
-    // Not in the effect itself: the virtualizer may render at once, which React refuses there.
+    // Not in the effect itself: React refuses to render at once there.
     queueMicrotask(() => {
       const heights = [...(list.current?.children ?? [])].map(
         (day) => [virtualizer.indexFromElement(day), (day as HTMLElement).offsetHeight] as const,
       );
-      for (const [index, height] of heights) virtualizer.resizeItem(index, height);
+      // React would put the new places off until after `SlidingList` has looked for them.
+      flushSync(() => {
+        for (const [index, height] of heights) virtualizer.resizeItem(index, height);
+      });
     });
   }, [virtualizer, days]);
 
