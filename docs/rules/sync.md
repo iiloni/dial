@@ -41,7 +41,9 @@ steps to add or change a collection, the known limits and how to test.
 - A change the server has taken leaves the outbox and is shown by `lib/takenWrites.ts` until its rows are saved. It must never
   cover a newer row. `docs/sync.md` has how that is decided. Keep `GIVE_UP_MS` at 30 seconds.
 - Every transaction on the outbox's IndexedDB, a read too, commits before the page does anything else: a change waits behind the
-  others, and a reload undoes one that still waits. A change that reads first says `'commits later'`.
+  others, those of other tabs too, and a reload undoes one that still waits. So none may write what depends on its own read.
+- Tabs share the record of a taken change. Once it is stored, change it only through `revise` (`lib/localStore.ts`), which reads
+  and writes apart, under a Web Lock. No change the user makes may wait for that lock.
 - Say "Blocked" only of a refusal that Dial did not give while the server itself answers (`isServerThere`). A collection whose rows
   name others lists them in `needs`, `mentions` and `holds`, or a discarded change leaves some that the server refuses.
 - While an account signs out, no change of it is saved or sent (`lib/signOutMark.ts`). `sendUnlessHeld` keeps every request of

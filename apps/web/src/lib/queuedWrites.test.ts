@@ -78,6 +78,12 @@ it('commits all it asks at once, since a change waits behind it', async () => {
   expect(await countQueuedWrites('ada')).toBe(1);
   await outbox.delete('tx:1');
   expect(IDBDatabase.prototype.transaction).toHaveBeenCalledTimes(7);
+  // Another tab's change waits behind it too, so it writes in a transaction of its own.
+  await taken.forget('0', 'another');
+  await taken.revise('0', (value) => `${value}, later`);
+  await taken.forget('0', 'write, later');
+  expect(await outbox.keys()).toEqual([]);
+  expect(IDBDatabase.prototype.transaction).toHaveBeenCalledTimes(13);
   expect(leftOpen).toBe(0);
 });
 
@@ -156,6 +162,18 @@ it('tells when another tab has deleted it, and takes new writes from then on', a
 });
 
 describe('a write the server has taken', () => {
+  /** Web Locks as browsers grant them to every tab: one holder per name, the rest in line. */
+  beforeEach(() => {
+    const lines = new Map<string, Promise<unknown>>();
+    const request = (name: string, run: () => Promise<unknown>) => {
+      const turn = (lines.get(name) ?? Promise.resolve()).then(run, run);
+      lines.set(name, turn);
+      return turn;
+    };
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
+  });
+  afterEach(() => void Reflect.deleteProperty(navigator, 'locks'));
+
   const open = async (user: string) => {
     const { storage: outbox, taken } = await openOutbox(user);
     if (!taken) throw new Error('Nothing is kept');
@@ -210,6 +228,79 @@ describe('a write the server has taken', () => {
     await expect(taken.take('1', '{}')).rejects.toThrow();
     expect(await countQueuedWrites('ada')).toBe(1);
     expect(await taken.all()).toEqual([]);
+  });
+
+  it('is read and stored by one tab at a time, so that neither undoes the other', async () => {
+    const tabs = [await open('ada'), await open('ada')] as const;
+    await tabs[0].taken.take('1', '0');
+    await Promise.all(
+      Array.from({ length: 20 }, (_, index) =>
+        tabs[index % 2]?.taken.revise('1', (value) => String(Number(value) + 1)),
+      ),
+    );
+    expect(await tabs[0].taken.all()).toEqual([{ id: '1', value: '20' }]);
+  });
+
+  it('has its place kept, and changes stored, while another tab is busy with another one', async () => {
+    const { outbox, taken } = await open('ada');
+    for (const id of ['1', '2']) await taken.take(id, 'kept');
+    void navigator.locks.request('dial-outbox-ada:taken:1', () => new Promise(() => {}));
+    void taken.revise('1', () => 'later');
+    await taken.revise('2', () => 'later');
+    await outbox.set('tx:3', 'write');
+    await taken.take('3', 'taken');
+    expect(await taken.all()).toEqual([
+      { id: '1', value: 'kept' },
+      { id: '2', value: 'later' },
+      { id: '3', value: 'taken' },
+    ]);
+  });
+
+  it('does not come back once another tab has forgotten it', async () => {
+    const tabs = [await open('ada'), await open('ada')] as const;
+    for (const [first, second] of [tabs, [tabs[1], tabs[0]] as const]) {
+      await first.taken.take('1', 'kept');
+      const later = () => second.taken.revise('1', (value) => `${value}, later`);
+      await Promise.all([later(), first.taken.forget('1'), later()]);
+      await later();
+      expect(await first.outbox.keys()).toEqual([]);
+    }
+  });
+
+  it('is compared and forgotten without Web Locks too, where there is one page', async () => {
+    Reflect.deleteProperty(navigator, 'locks');
+    const { taken } = await open('ada');
+    await taken.take('1', 'kept');
+    await taken.revise('1', (value) => `${value}, later`);
+    expect(await taken.all()).toEqual([{ id: '1', value: 'kept, later' }]);
+    await taken.forget('1');
+    expect(await taken.all()).toEqual([]);
+  });
+
+  it('is not put into the new outbox of an account that left and came back meanwhile', async () => {
+    const { taken } = await open('ada');
+    await taken.take('1', 'kept');
+    let deleting: Promise<void> | undefined;
+    const { IDBObjectStore } = await import('fake-indexeddb');
+    const { get } = IDBObjectStore.prototype;
+    // Another tab signs the account out while this one reads, and is heard of before the answer.
+    vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (
+      this: IDBObjectStore,
+      key,
+    ) {
+      const request = get.call(this, key);
+      Object.defineProperty(request, 'onsuccess', {
+        set: (hear: () => void) =>
+          request.addEventListener('success', () => {
+            deleting = deleteOutbox('ada');
+            void deleting.then(hear);
+          }),
+      });
+      return request;
+    });
+    await taken.revise('1', (value) => `${value}, later`);
+    expect(deleting).toBeDefined();
+    expect(await indexedDB.databases()).toEqual([]);
   });
 
   it('is not queued again by a correction that was on its way', async () => {
@@ -302,6 +393,26 @@ describe('a write the server has taken', () => {
       closeConnections();
       await vi.waitFor(async () => expect(await left()).toEqual([]));
     });
+
+    it.each(['before it is compared', 'while it is'])(
+      'does not come back with its place, if the sign-out starts %s',
+      async (when) => {
+        const { taken } = await kept();
+        const signOut = () => {
+          isSigningOut = true;
+          void deleteOutbox('ada');
+        };
+        isSigningOut = false;
+        if (when === 'before it is compared') signOut();
+        const revised = taken.revise('1', (value) => {
+          signOut();
+          return `${value}, later`;
+        });
+        await expect(revised).rejects.toThrow('signing out');
+        closeConnections();
+        await vi.waitFor(async () => expect(await left()).toEqual([]));
+      },
+    );
 
     it('nor does a queued write that is stored again, or a write that is forgotten', async () => {
       const { outbox, taken } = await kept();
