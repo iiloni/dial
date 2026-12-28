@@ -15,17 +15,26 @@ export function EachOpening<T extends object>({
   sheet: T | null;
   children: (sheet: T, open: boolean) => ReactNode;
 }) {
-  const [held, setHeld] = useState<{ sheet: T; opening: number } | null>(null);
-  if (sheet && sheet !== held?.sheet) setHeld({ sheet, opening: (held?.opening ?? 0) + 1 });
+  // The number outlives the form. Counted anew, a sheet asked for in the same render that drops the
+  // last one would get its number, and with it the old form: filled in, and already finished.
+  const [held, setHeld] = useState<{ sheet: T | null; opening: number }>({
+    sheet: null,
+    opening: 0,
+  });
+  if (sheet && sheet !== held.sheet) setHeld({ sheet, opening: held.opening + 1 });
   useEffect(() => {
     if (sheet) return;
-    const timer = window.setTimeout(() => setHeld(null), GONE_MS);
+    const timer = window.setTimeout(
+      () => setHeld(({ opening }) => ({ sheet: null, opening })),
+      GONE_MS,
+    );
     return () => window.clearTimeout(timer);
   }, [sheet]);
+  const { sheet: shown, opening } = held;
   return (
-    held && (
-      <Opening key={held.opening} wanted={sheet === held.sheet}>
-        {(open) => children(held.sheet, open)}
+    shown && (
+      <Opening key={opening} wanted={sheet === shown}>
+        {(open) => children(shown, open)}
       </Opening>
     )
   );

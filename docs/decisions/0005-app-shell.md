@@ -16,6 +16,11 @@ button. A sideways swipe moves between the pages (`MainPagePager`), and tabs rep
 pages would leave a rail mostly empty. A phone on its side has it too (at least 560 px wide and less than 480 px tall): it has width to spare and no
 height for a dock at the bottom.
 
+**The Cellar's search floats above the dock**, beside the button of its filters, as Bounce's does on Trackers (2026-12-27): in reach of a thumb. It is there wherever the
+dock is at the bottom, so also on a foldable that is open and upright, over the list and not over an open view beside it. Where the dock stands at the side there is a
+mouse, or no height to spare, and the search stands over the list. Bounce has a panel of filters beside its dock there, which Dial's few filters do not need. While a keyboard is up the
+search has the dock's place.
+
 **The header is the siblings'**: a large title that becomes a glass pill when the page scrolls (`TabPageHeader`), with the sync indicator, Settings and the account
 at the top right.
 

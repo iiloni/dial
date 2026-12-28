@@ -1,6 +1,18 @@
 import { Capacitor, type PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { animate, motionValue } from 'motion/react';
 import { useEffect } from 'react';
+import { keyboardShortens } from './layout';
+import { createStore } from './store';
+
+const keyboardCovers = createStore(false);
+
+/** Whether the on-screen keyboard is up, over the page or in a page that it made shorter. */
+export const isKeyboardUp = () => keyboardCovers.get() || keyboardShortens.get();
+export function useKeyboardUp() {
+  const covers = keyboardCovers.use();
+  const shortens = keyboardShortens.use();
+  return covers || shortens;
+}
 
 type KeyboardAnimation = { from: number; to: number; duration: number; curve: number[] };
 type Insets = { top: number; right: number; bottom: number; left: number; keyboard: number };
@@ -78,7 +90,10 @@ function trackNativeKeyboard(root: HTMLElement, setHeight: (height: number) => v
 export function useKeyboardTracking() {
   useEffect(() => {
     const root = document.documentElement;
-    const setHeight = (height: number) => root.style.setProperty('--keyboard', `${height}px`);
+    const setHeight = (height: number) => {
+      root.style.setProperty('--keyboard', `${height}px`);
+      keyboardCovers.set(height > 0);
+    };
     if (Capacitor.getPlatform() === 'android') return trackNativeKeyboard(root, setHeight);
     const viewport = window.visualViewport;
     if (!viewport) return;

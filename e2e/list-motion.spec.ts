@@ -237,6 +237,30 @@ test('the coffee below slides for a new bag, and up again for Undo', async ({ pa
   expectSlide(up);
 });
 
+test('a filter, a search and Clear show what they leave at once', async ({ page }) => {
+  await signUp(page, undefined, '/cellar');
+  await expect(page.getByRole('heading', { name: 'No coffee yet' })).toBeVisible({
+    timeout: APP_LOAD_TIMEOUT,
+  });
+  await stock(page, {
+    bags: [{ name: 'Brazil', opened: false }, { name: 'Huila' }, { name: 'Kenya' }],
+  });
+  const last = page.getByRole('list', { name: 'Coffees' }).getByRole('article').last();
+  await expect(last).toContainText('Brazil');
+  // Past the time in which a change counts as one that was just made here.
+  await page.waitForTimeout(1100);
+  const coffee = page.getByRole('article').filter({ hasText: 'Kenya' });
+  const search = page.getByRole('searchbox', { name: 'Search coffees' });
+  const seen = await tops(coffee, async () => {
+    await search.fill('Kenya');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await button(page, 'Clear').click();
+    await expect(page.getByRole('article')).toHaveCount(3);
+  });
+  // The two places it can have, and one while the list and the line over it change one after the other.
+  expect(new Set(seen).size).toBeLessThanOrEqual(3);
+});
+
 test('nothing slides, shrinks or unfolds slowly with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { brews } = await openHistory(page, PLACES['in the day below']);

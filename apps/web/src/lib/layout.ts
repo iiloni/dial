@@ -90,6 +90,11 @@ export const dockInlineSpace = () => lengthOf('--dock-inline-space');
 /** Folding sends a few sizes on the way, some of no pose at all. Only the one it rests at counts. */
 const SETTLE_MS = 120;
 
+/** A keyboard is higher than what else shortens a page while someone types, such as a browser's bar. */
+const KEYBOARD_MIN = 120;
+/** Whether the keyboard has made the page shorter. One that covers it instead is in `lib/keyboard.ts`. */
+export const keyboardShortens = createStore(false);
+
 const read = (size: Viewport) =>
   layoutFor(size, lengthOf('--safe-top') + lengthOf('--safe-bottom'), remInPixels(1), textZoom());
 let last = { page: pageSize(), full: pageSize() };
@@ -135,6 +140,7 @@ export function updateLayout() {
   settling = false;
   const page = pageSize();
   last = { page, full: sizeWithoutKeyboard(last, page, typing()) };
+  keyboardShortens.set(last.full.height - page.height >= KEYBOARD_MIN);
   const next = read(last.full);
   const now = layoutMode.get();
   if (next.split !== now.split || next.side !== now.side || next.short !== now.short) {

@@ -1,10 +1,14 @@
 import { animate, motionValue, useReducedMotion } from 'motion/react';
 import { type RefObject, useLayoutEffect, useState } from 'react';
 import { springs } from '@/lib/motion';
+import { createStore } from '@/lib/store';
 
 /** One timeline keeps the dock and the page's bottom edge blur moving together. */
 export const dockScrollProgress = motionValue(0);
 const MOVEMENT_THRESHOLD = 48;
+
+/** The dock makes way for a search that is typed in, where the keyboard leaves room for little else. */
+export const dockYields = createStore(false);
 
 /** Only document scrolling controls the browsing dock; editors and nested scrollers do not. */
 export function useDockScroll(
@@ -12,7 +16,8 @@ export function useDockScroll(
   enabled: boolean,
   dock: RefObject<HTMLElement | null>,
 ) {
-  const [hidden, setHidden] = useState(false);
+  const [scrolledAway, setHidden] = useState(false);
+  const hidden = dockYields.use() || scrolledAway;
   const reducedMotion = useReducedMotion();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: A new route starts with its dock visible even when its scroll position is restored.

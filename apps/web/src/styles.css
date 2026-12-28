@@ -97,8 +97,11 @@
   /* Where the dock sits with the keyboard down. */
   --dock-rest-bottom: calc(max(var(--safe-bottom), 0.5rem) + 0.25rem);
   --dock-space: calc(var(--dock-height) + var(--dock-bottom) + 1.5rem);
+  /* A search that floats above the dock (`BottomSearchBar`), and the room it takes while it is there. */
+  --search-height: 3.25rem;
+  --bottom-search: 0px;
   /* The room a page leaves under its content, for the dock where that is at the bottom. */
-  --page-bottom: var(--dock-space);
+  --page-bottom: calc(var(--dock-space) + var(--bottom-search));
   /* The row of a page's fixed header, which its large title rests below. */
   --header-height: 3.25rem;
   /*
@@ -180,8 +183,13 @@
   --page-bottom: calc(max(var(--safe-bottom), var(--keyboard)) + 2rem);
 }
 :root[data-short] {
+  --search-height: 2.75rem;
   --dock-height: 3.5rem;
   --dock-space: calc(var(--dock-height) + var(--dock-bottom) + 0.75rem);
+}
+/* Only on the page that is shown: another one can be sliding in. */
+:root:has([data-pager-page]:not([inert]) [data-bottom-search]) {
+  --bottom-search: calc(var(--search-height) + 0.5rem);
 }
 /* On `:root`, where the lengths that follow from it are worked out. */
 :root:has([data-side-dock][data-timer]) {

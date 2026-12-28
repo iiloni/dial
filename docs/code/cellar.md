@@ -58,7 +58,7 @@ asked.
 | File | Has |
 | --- | --- |
 | `lib/useCellar.ts`, `lib/bagFacts.ts` | Every bag with what follows from its rows: its age, its badge and what is frozen (`BagFacts`). Read bags here on any page |
-| `lib/cellarView.ts`, `lib/cellarFilters.ts`, `lib/searchText.ts` | The order of the list, its filters and its search. The filters stay on the device for each account |
+| `lib/cellarView.ts`, `lib/cellarFilters.ts`, `lib/searchText.ts` | The order of the list, its filters and its search. The filters stay on the device for each account. `components/SearchBar` has the search over the list and the one above the dock |
 | `lib/bagActions.ts` | What one tap does, with its toast and Undo: open, adjust, freeze, thaw, finish, add, archive. Reopen has no Undo |
 | `lib/cellarSheets.ts`, `components/CellarSheets` | `openCellarSheet({ kind, … })` opens a form or a question from any page. The shell draws it once, so a fold keeps what is typed |
 | `components/BagForm`, `components/CoffeeForm` | The forms. A `…Draft.ts` beside each turns a row into a draft, and a draft into only what was changed |
