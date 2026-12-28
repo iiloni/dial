@@ -60,6 +60,35 @@ for (const [what, url] of [
   });
 }
 
+test('an app is online again soon after a proxy lets its shapes through, though nothing changes', async ({
+  page,
+}) => {
+  test.slow();
+  await expectBarOf(page, await signUpAtBar(page, 'Europe/Lisbon'));
+  let passing: 'none' | 'all but bags' | 'all' = 'none';
+  let bagsRefused = 0;
+  await page.route('**/api/shapes/**', (route) => {
+    const isBags = new URL(route.request().url()).pathname.endsWith('/bags');
+    // The server answers no request for a shape in which nothing changes, for some 20 seconds. In
+    // development it is not asked to hold one, so here none is ever answered.
+    if (passing === 'all' || (passing === 'all but bags' && !isBags)) return;
+    if (isBags) bagsRefused += 1;
+    return route.fulfill(signInPage);
+  });
+  await expect(syncStatus(page)).toHaveText('Offline', { timeout: SYNC_TIMEOUT });
+  await expect.poll(() => bagsRefused, { timeout: 30_000 }).toBeGreaterThan(0);
+
+  passing = 'all but bags';
+  const before = bagsRefused;
+  await expect.poll(() => bagsRefused, { timeout: 60_000 }).toBeGreaterThan(before + 2);
+  await expect(syncStatus(page)).toHaveText('Offline');
+
+  // The shapes wait at most ten seconds between tries, and two more tell that one is held.
+  passing = 'all';
+  await expect(syncStatus(page)).toHaveCount(0, { timeout: 18_000 });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('a session that has ended is noticed behind a proxy with a 401 page of its own', async ({
   page,
 }) => {

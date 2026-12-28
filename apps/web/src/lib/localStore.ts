@@ -13,6 +13,7 @@ import {
   WebOnlineDetector,
 } from '@tanstack/offline-transactions';
 import { areShapesRefused, checkCompatibility, onServerBack } from './compatibility';
+import { finishedWrites } from './finishedWrites';
 import { isPast, type LogPosition, logPosition, resumeState } from './shapeLog';
 import { getSyncStatus, subscribeToSyncStatus } from './syncStatus';
 import type { SavedRows, TakenStore } from './takenWrites';
@@ -157,7 +158,13 @@ class OutboxDatabase implements StorageAdapter, TakenStore {
   };
   delete = async (key: string) => {
     if (key.startsWith(QUEUED)) this.gone.add(key);
-    await this.change((store) => store.delete(key));
+    try {
+      await this.change((store) => store.delete(key));
+    } catch (error) {
+      // It is still there, and one that is not discarded after all is stored again as it changes.
+      this.gone.delete(key);
+      throw error;
+    }
   };
   clear = () => this.change((store) => store.clear());
 
@@ -330,8 +337,10 @@ export function deleteOutbox(userId: string) {
  * an account this page has not opened, or whose outbox another tab keeps, when signing out
  * would delete them.
  */
-export function countQueuedWrites(userId: string): Promise<number> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(0);
+export async function countQueuedWrites(userId: string): Promise<number> {
+  if (typeof indexedDB === 'undefined') return 0;
+  // Before the outbox is read, or one that leaves it in between would count.
+  const finished = await finishedWrites(outboxName(userId));
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(outboxName(userId));
     let missing = false;
@@ -345,11 +354,14 @@ export function countQueuedWrites(userId: string): Promise<number> {
       try {
         // Not those the server has taken.
         const transaction = outbox.transaction(OUTBOX_STORE);
-        const count = transaction.objectStore(OUTBOX_STORE).count(keysOf(QUEUED));
+        const queued = transaction.objectStore(OUTBOX_STORE).getAllKeys(keysOf(QUEUED));
         // The tab that keeps the outbox may be storing a change, which waits for this.
         transaction.commit();
-        count.onsuccess = () => resolve(count.result);
-        count.onerror = () => reject(count.error);
+        queued.onsuccess = () => {
+          const ids = queued.result.map((key) => String(key).slice(QUEUED.length));
+          resolve(ids.filter((id) => !finished.has(id)).length);
+        };
+        queued.onerror = () => reject(queued.error);
       } catch (error) {
         reject(error);
       } finally {

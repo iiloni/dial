@@ -44,6 +44,8 @@ steps to add or change a collection, the known limits and how to test.
   others, those of other tabs too, and a reload undoes one that still waits. So none may write what depends on its own read.
 - Tabs share the record of a taken change. Once it is stored, change it only through `revise` (`lib/localStore.ts`), which reads
   and writes apart, under a Web Lock. No change the user makes may wait for that lock.
+- Take a change that is done, or a part of one, out of the outbox only through `finished` (`lib/finishedWrites.ts`). On a device
+  whose storage fails, an older one could otherwise stay behind alone, and the next page would send it over the newer one.
 - Say "Blocked" only of a refusal that Dial did not give while the server itself answers (`isServerThere`). A collection whose rows
   name others lists them in `needs`, `mentions` and `holds`, or a discarded change leaves some that the server refuses.
 - While an account signs out, no change of it is saved or sent (`lib/signOutMark.ts`). `sendUnlessHeld` keeps every request of
@@ -60,10 +62,11 @@ steps to add or change a collection, the known limits and how to test.
 - Every answer of the shape proxy says `Cache-Control: no-store`, errors too, and the device asks with `cache: 'no-store'`.
 - `onServerBack` (`lib/compatibility.ts`) ends the outbox's wait. It fires only for a return: the compatibility check is
   answered after it had not been, or a shape that had itself failed gets through while no proxy refuses the last write.
-  Each of the two tells at most every 30 seconds, counted from a return while changes waited. Anything more would have a
-  change that keeps failing sent in a loop.
+  Each of the two tells at most every 30 seconds, counted from a return while changes waited, until the outbox first tries
+  another change (`noteFirstTry`). Anything more would have a change that keeps failing sent in a loop.
 - Only a connection, the compatibility check or a stream that was away itself may call `tryAgainSoon`, never `onServerBack`:
-  a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`. Listen with
+  a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`, or a shape that a
+  proxy lets through (`noteLetThrough`) count as a return. Listen with
   `onConnection` (`lib/localStore.ts`) for both.
 - A page goes on from the device's rows, also in shapes with a subquery, whose "tags" Electric's collection does not save.
   `Stream` and `fetchFor` (`lib/shapeLog.ts`) look for what needs them, rows that move out, and then take all rows again. So

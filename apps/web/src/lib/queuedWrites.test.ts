@@ -21,6 +21,46 @@ it('counts the writes an account left in its outbox', async () => {
   expect(await countQueuedWrites('ada')).toBe(2);
 });
 
+it('counts what waits in an outbox, and not what its page is done with', async () => {
+  const outbox = await openStorage('ada');
+  for (const id of ['1', '2', '3']) await outbox.set(`tx:${id}`, '{}');
+  const held = [
+    { name: 'dial-outbox-ada:finished:1' },
+    // One that has left the outbox since, and one of another account.
+    { name: 'dial-outbox-ada:finished:4' },
+    { name: 'dial-outbox-bob:finished:2' },
+  ];
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: { query: async () => ({ held }) },
+  });
+  try {
+    expect(await countQueuedWrites('ada')).toBe(2);
+  } finally {
+    Reflect.deleteProperty(navigator, 'locks');
+  }
+});
+
+it('stores a write again that it could not remove, and not one that is on its way out', async () => {
+  const outbox = await openStorage('ada');
+  await outbox.set('tx:1', 'first');
+  const { IDBObjectStore } = await import('fake-indexeddb');
+  const removing = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (
+    this: IDBObjectStore,
+  ) {
+    this.transaction.abort();
+    return {} as IDBRequest<undefined>;
+  });
+  await expect(outbox.delete('tx:1')).rejects.toThrow();
+  removing.mockRestore();
+  await outbox.set('tx:1', 'changed');
+  expect(await outbox.get('tx:1')).toBe('changed');
+  const removed = outbox.delete('tx:1');
+  await outbox.set('tx:1', 'late');
+  await removed;
+  expect(await outbox.get('tx:1')).toBeNull();
+});
+
 it('counts none for an account without an outbox, and leaves none behind', async () => {
   expect(await countQueuedWrites('new')).toBe(0);
   expect(await indexedDB.databases()).toEqual([]);
