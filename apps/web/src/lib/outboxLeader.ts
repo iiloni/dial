@@ -1,4 +1,9 @@
-import type { LeaderElection } from '@tanstack/offline-transactions';
+import type {
+  LeaderElection,
+  OfflineExecutor,
+  OfflineTransaction,
+} from '@tanstack/offline-transactions';
+import type { FinishedWrites } from './finishedWrites';
 
 /** How long a tab that kept the outbox has to come back to it, as it does after a reload. */
 export const RELOAD_MS = 10_000;
@@ -141,4 +146,82 @@ export class OutboxLeader implements LeaderElection {
       this.listeners.delete(listener);
     };
   }
+}
+
+/**
+ * Has the outbox go on when the device cannot store how a try went, as when it is full. The library
+ * would otherwise stop there and set no time for the next try, so that this write, or those behind it,
+ * wait until something else has the outbox send. A page that opens then finds the write as it was stored
+ * before, and sends that. Call it as soon as the executor is made: a write that an earlier page left is
+ * sent while the app still starts.
+ *
+ * It does not ask whether the account is signing out: whatever the outbox tries then is kept by
+ * `sendUnlessHeld`.
+ */
+export function keepTrying(
+  executor: OfflineExecutor,
+  finished: FinishedWrites,
+  /** Whether a write is dropped in place of its next try, so that nothing of it is to be stored. */
+  isDropped: (id: string) => boolean,
+) {
+  // biome-ignore lint/complexity/useLiteralKeys: private.
+  const load = executor['loadAndReplayTransactions'].bind(executor);
+  let isWrapped = false;
+  // Nothing is sent before this, and the library has made its store by then.
+  // biome-ignore lint/complexity/useLiteralKeys: private.
+  executor['loadAndReplayTransactions'] = () => {
+    // biome-ignore lint/complexity/useLiteralKeys: private.
+    const outbox = executor['outbox'];
+    // biome-ignore lint/complexity/useLiteralKeys: private.
+    const sender = executor['executor'];
+    if (outbox && sender && !isWrapped) {
+      isWrapped = true;
+      // Only as the sender sees it: others that remove a write need to know if that failed.
+      // biome-ignore lint/complexity/useLiteralKeys: private.
+      sender['outbox'] = goingOn(
+        outbox,
+        finished,
+        // Another tab may have sent it by now, and it must not come back.
+        (id) => !executor.isOfflineEnabled || isDropped(id),
+      );
+    }
+    return load();
+  };
+}
+
+type Outbox = NonNullable<OfflineExecutor['outbox']>;
+
+/** The outbox's store for the part of the library that sends, which stops at any error of it. */
+function goingOn(
+  outbox: Outbox,
+  finished: FinishedWrites,
+  /** Whether a write is no longer this tab's to store. */
+  isDropped: (id: string) => boolean,
+): Outbox {
+  return Object.assign(Object.create(outbox), {
+    /** Notes that a try failed. */
+    update: async (id: string, changes: Partial<OfflineTransaction>) => {
+      // Stored without what the server has of it, it would no longer undo an older one sent again.
+      const isInOrder = await finished.clear();
+      if (isDropped(id)) return;
+      if (isInOrder) {
+        try {
+          const noteStored = finished.storing(id);
+          await outbox.update(id, changes);
+          noteStored();
+          return;
+        } catch (error) {
+          if (isDropped(id)) return;
+          finished.noteTrouble(
+            'storing',
+            'The device could not store that a change was not sent.',
+            error,
+          );
+        }
+      }
+      finished.storeLater(id);
+    },
+    /** Takes out a write that is done, also one that `pushWrites` has taken out already. */
+    remove: (id: string) => finished.finish(id),
+  });
 }

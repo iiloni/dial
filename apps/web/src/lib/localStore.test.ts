@@ -679,6 +679,8 @@ it('rejects an outbox count when its transactions store cannot be read', async (
   vi.stubGlobal('indexedDB', { open: () => request });
   try {
     const count = countQueuedWrites('unreadable');
+    // It asks first which of them are done.
+    await new Promise((resolve) => setTimeout(resolve));
     request.onsuccess();
     await expect(count).rejects.toBe(failure);
     expect(close).toHaveBeenCalledOnce();

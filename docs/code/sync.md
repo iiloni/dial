@@ -21,7 +21,8 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 | `blockedWrites.ts` | What a change that is refused on its way is called, and which later ones cannot do without it |
 | `takenWrites.ts`, `shapeLog.ts` | Changes the server has and the device has not saved, and where each stream is in its log |
 | `localStore.ts` | The SQLite database, on OPFS or Android's own, the IndexedDB outbox, and what tells whether the server can be reached |
-| `outboxLeader.ts` | Which tab has the outbox |
+| `outboxLeader.ts` | Which tab has the outbox, and that it goes on when the device cannot store how a try went |
+| `finishedWrites.ts` | Takes what is done out of the outbox, in order also when the device's storage fails |
 | `compatibility.ts`, `shapeFetch.ts` | The protocol, an ended session, and answers that are not Electric's |
 | `shapeRetry.ts` | When a stream that got no answer tries again |
 | `signOutMark.ts` | Whether an account is signing out, or its changes are being counted for that: nothing is saved or sent then |

@@ -34,6 +34,8 @@ const mocks = vi.hoisted(() => ({
   readingTaken: Promise.resolve(),
   /** The keeping of what the server has just taken. */
   keeping: Promise.resolve(),
+  /** The removal of what is done or discarded. */
+  removing: Promise.resolve(),
   /** The device giving a collection its rows. */
   opening: async (_collection: string) => {},
   /** Settles once the device has answered nothing for too long. */
@@ -50,6 +52,8 @@ const mocks = vi.hoisted(() => ({
   onDeleted: () => {},
   /** Whether the open page says that it may still save changes. */
   saving: false,
+  /** The locks by which the open page tells of the finished writes that are still stored. */
+  finished: new Set<string>(),
   toast: vi.fn(),
   send: vi.fn(),
   /** What the open page's jars are to the engine besides. */
@@ -159,7 +163,7 @@ vi.mock('./localStore', async (importOriginal) => {
             mocks.stored.set(key, value);
           },
           delete: async (key: string) => {
-            await whileOpen();
+            await whileOpen(mocks.removing);
             mocks.stored.delete(key);
           },
           keys: async () => {
@@ -186,6 +190,7 @@ vi.mock('./api', async (original) => ({
 }));
 
 const SIGN_OUT_MARK = 'dial-account-removed:user-1';
+const FINISHED_LOCK = 'dial-outbox-user-1:finished:';
 /**
  * The lock of the tab that keeps the outbox: granted at once, unless another tab has it. And the one
  * by which a page says that it may save changes.
@@ -195,9 +200,14 @@ Object.defineProperty(navigator, 'locks', {
   value: {
     request: async (
       name: string,
-      options: LockOptions,
+      options: LockOptions | (() => Promise<void>),
       callback: (lock: object | null) => unknown,
     ) => {
+      if (typeof options === 'function') {
+        const { finished } = mocks;
+        finished.add(name);
+        return options().finally(() => finished.delete(name));
+      }
       if (name === `${SIGN_OUT_MARK}:saving`) {
         const held = callback({});
         mocks.saving = true;
@@ -215,7 +225,11 @@ Object.defineProperty(navigator, 'locks', {
       });
       return callback({});
     },
-    query: async () => ({ held: mocks.follows ? [{ name: 'dial-outbox-user-1' }] : [] }),
+    query: async () => ({
+      held: [...mocks.finished, ...(mocks.follows ? ['dial-outbox-user-1'] : [])].map((name) => ({
+        name,
+      })),
+    }),
   },
 });
 
@@ -301,6 +315,8 @@ async function load() {
     window.removeEventListener(type, listener);
   mocks.page += 1;
   mocks.streams.clear();
+  // The browser lets go of its locks.
+  mocks.finished = new Set();
   vi.resetModules();
   status = await import('./syncStatus');
   errors = await import('./api');
@@ -416,6 +432,7 @@ beforeEach(async () => {
   mocks.reading = Promise.resolve();
   mocks.readingTaken = Promise.resolve();
   mocks.keeping = Promise.resolve();
+  mocks.removing = Promise.resolve();
   mocks.opening = async () => {};
   mocks.silence = new Promise(() => {});
   mocks.read.mockReset();
@@ -772,6 +789,147 @@ describe('a change that something in front of the server refuses', () => {
       expect(mocks.stored.size).toBe(0);
       expect(sent()).toHaveLength(2);
     });
+
+    /** The device takes nothing out of the outbox until the returned function is called. */
+    function keepStored(isKept = (_key: string) => true) {
+      const remove = mocks.stored.delete.bind(mocks.stored);
+      const removing = vi.spyOn(mocks.stored, 'delete').mockImplementation((key) => {
+        if (isKept(key)) throw new DOMException('Lost', 'UnknownError');
+        return remove(key);
+      });
+      return () => removing.mockRestore();
+    }
+
+    it('stays blocked, with what needs it, when the device cannot take it out of the outbox', async () => {
+      mocks.jarRules = { needs: { on: 'shelves' } };
+      mocks.rows = { shelves: [], jars: [] };
+      await load();
+      refuse('create Kitchen');
+      ignore(create('1', 'Kitchen'));
+      ignore(collections.write(() => made.jars.insert({ ...jar, on: kitchen.id })));
+      ignore(create('2', 'Garden'));
+      await waitBlocked('the Kitchen');
+      const stored = new Map(mocks.stored);
+      const { id = '' } = blocked() ?? {};
+      const works = keepStored();
+      await expect(discard()).rejects.toThrow('Lost');
+      expect(blocked()).toMatchObject({ id });
+      expect(names()).toEqual(['Kitchen', 'Garden']);
+      expect(made.jars.has(beans)).toBe(true);
+      expect(status.getSyncStatus().pending).toBe(3);
+      works();
+      // Nothing takes it out later either: its user was told that it stays.
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(new Set(sent())).toEqual(new Set(['create Kitchen']));
+      expect([...mocks.stored.keys()]).toEqual([...stored.keys()]);
+      expect(names()).toEqual(['Kitchen', 'Garden']);
+
+      mocks.send.mockClear();
+      await discard();
+      expect(sent()).toEqual(['create Garden']);
+      expect(names()).not.toContain('Kitchen');
+      expect(made.jars.has(beans)).toBe(false);
+      expect(mocks.stored.size).toBe(0);
+      expect(mocks.toast).not.toHaveBeenCalled();
+      mocks.jarRules = {};
+    });
+
+    it('goes, and is not sent by the next page, though the device can store nothing', async () => {
+      mocks.jarRules = { mentions: { near: { in: 'shelves' } } };
+      mocks.rows = { shelves: [], jars: [] };
+      await load();
+      refuse('create Kitchen');
+      ignore(create('1', 'Kitchen'));
+      ignore(collections.write(() => made.jars.insert({ ...jar, near: kitchen.id })));
+      await waitBlocked('the Kitchen');
+      mocks.storing = Promise.reject(new DOMException('Full', 'QuotaExceededError'));
+      mocks.storing.catch(() => {});
+      mocks.send.mockReset().mockImplementation(never);
+      void discard();
+      await vi.waitFor(() => expect(sent()).toEqual(['create Beans']));
+      expect(mocks.send.mock.calls[0]?.[1]).toMatchObject({ near: null });
+      expect(blocked()).toBeNull();
+      expect(names()).toEqual([]);
+      mocks.storing = Promise.resolve();
+      mocks.send.mockReset().mockResolvedValue({ txid: null });
+      await load();
+      await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+      expect(sent()).toEqual(['create Beans']);
+      expect(names()).toEqual([]);
+      mocks.jarRules = {};
+    });
+
+    it('is not discarded ahead of an older change that is done and still stored', async () => {
+      refuse('create Kitchen');
+      const works = keepStored();
+      const older = create('2', 'Garden');
+      ignore(older);
+      ignore(create('1', 'Kitchen'));
+      await waitBlocked('the Kitchen');
+      works();
+      const olderLeaves = keepStored((key) => key === `tx:${older.id}`);
+      await expect(discard()).rejects.toThrow('older');
+      expect(blocked()).not.toBeNull();
+      expect(mocks.stored.size).toBe(2);
+      olderLeaves();
+      await discard();
+      expect(mocks.stored.size).toBe(0);
+      expect(names()).not.toContain('Kitchen');
+      expect(sent().filter((what) => what === 'create Garden')).toHaveLength(1);
+    });
+
+    it('stays when the try under way gets it through, also if the outbox cannot change', async () => {
+      refuse('create Kitchen');
+      ignore(create('1', 'Kitchen'));
+      await waitBlocked('the Kitchen');
+      const { id = '' } = blocked() ?? {};
+      let accept = () => {};
+      mocks.send.mockReset().mockReturnValueOnce(
+        new Promise((resolve) => {
+          accept = () => resolve(done);
+        }),
+      );
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => expect(sent()).toHaveLength(1));
+      const discarded = collections.discardBlockedWrite(id);
+      const works = keepStored();
+      accept();
+      await discarded;
+      expect(status.getSyncStatus()).toMatchObject({ pending: 0, blocked: null });
+      works();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(mocks.stored.size).toBe(0);
+      expect(sent()).toEqual(['create Kitchen']);
+    });
+
+    it.each([true, false])(
+      'has a try that begins meanwhile wait until it is known whether it goes (%s)',
+      async (goes) => {
+        refuse('create Kitchen');
+        ignore(create('1', 'Kitchen'));
+        await waitBlocked('the Kitchen');
+        let settle = () => {};
+        const removing = new Promise<void>((resolve) => {
+          settle = resolve;
+        });
+        mocks.removing = removing;
+        mocks.send.mockReset().mockResolvedValue(done);
+        const discarded = discard().catch(() => {});
+        await vi.advanceTimersByTimeAsync(100);
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(100);
+        // The one it waits for before that is the only one it may send.
+        expect(sent()).toEqual([]);
+        const works = goes ? () => {} : keepStored();
+        settle();
+        mocks.removing = Promise.resolve();
+        await discarded;
+        works();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(sent()).toEqual(goes ? [] : ['create Kitchen']);
+        expect(mocks.stored.size).toBe(0);
+      },
+    );
 
     describe('with what was built on it', () => {
       const box = { ...jar, id: '019bd4c0-0000-7000-8000-0000000000b1', name: 'Box' };
@@ -1380,6 +1538,94 @@ describe('a server that comes back while the device keeps its connection', () =>
     expect(sent()).toEqual(['create Kitchen', 'create Garden']);
   });
 
+  /** The server goes away and comes back, as the check or a shape tells. */
+  async function comeBack(name = 'compatibility') {
+    const answered = () => (name === 'compatibility' ? check() : ask(name));
+    failing.add(name);
+    await answered();
+    failing.delete(name);
+    await answered();
+    await vi.advanceTimersByTimeAsync(100);
+  }
+
+  it.each(['shelves', 'compatibility'])(
+    'gets a change at once, though a return by %s was held back when those before it got through',
+    async (name) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      await waitLong();
+      await comeBack(name);
+      // Too soon after the last, so it is to be told of 30 seconds after that.
+      await comeBack(name);
+      expect(sent()).toEqual(['create Kitchen']);
+      mocks.send.mockReset().mockResolvedValue(done);
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+      expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+
+      // The server answers, but fails on the next change for longer than that.
+      mocks.send.mockReset().mockImplementation(lost);
+      ignore(create('3', 'Attic'));
+      await vi.advanceTimersByTimeAsync(32_000);
+      await ask('shelves');
+      await vi.advanceTimersByTimeAsync(100);
+      mocks.send.mockReset().mockResolvedValue(done);
+      await comeBack(name);
+      expect(sent()).toEqual(['create Attic']);
+    },
+  );
+
+  it('gets a change at once although it returned while the one before it was to stream', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    mocks.send.mockImplementation(lost).mockResolvedValueOnce({ txid: 7 });
+    ignore(create('1', 'Kitchen'));
+    ignore(create('2', 'Garden'));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(sent()).toEqual(['create Kitchen']);
+    await comeBack();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(new Set(sent())).toEqual(new Set(['create Kitchen', 'create Garden']));
+    mocks.send.mockReset().mockResolvedValue(done);
+    await comeBack();
+    expect(sent()).toEqual(['create Garden']);
+  });
+
+  it('gets the next change at once with a return held back, also if the one before stays stored', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await waitLong();
+    await comeBack();
+    await comeBack();
+    mocks.send.mockReset().mockResolvedValue(done);
+    mocks.storing = Promise.reject(new DOMException('Lost', 'UnknownError'));
+    mocks.storing.catch(() => {});
+    const remove = vi.spyOn(mocks.stored, 'delete').mockImplementation(() => {
+      throw new DOMException('Lost', 'UnknownError');
+    });
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+    remove.mockRestore();
+    mocks.storing = Promise.resolve();
+    // Nor does that return have anything sent again.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+  });
+
+  it('gets what waits after a held back return, also if a newer change could not be stored', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await waitLong();
+    await comeBack();
+    await comeBack();
+    mocks.storing = Promise.reject(new DOMException('Full', 'QuotaExceededError'));
+    mocks.storing.catch(() => {});
+    await expect(create('3', 'Attic').isPersisted.promise).rejects.toThrow();
+    mocks.storing = Promise.resolve();
+    expect(status.getSyncStatus().pending).toBe(2);
+    expect(sent()).toEqual(['create Kitchen']);
+    mocks.send.mockReset().mockResolvedValue(done);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+  });
+
   it('does not try twice when the try itself finds it back, and fails', async () => {
     failing.add('compatibility');
     await waitLong();
@@ -1542,6 +1788,607 @@ describe('a server that comes back while the device keeps its connection', () =>
     await vi.advanceTimersByTimeAsync(1000);
     expect(sent()).toEqual([]);
     expect(mocks.stored.size).toBe(2);
+  });
+});
+
+describe('a device that cannot store how a try went', () => {
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+  const refusal = () => new errors.ApiError(400, '{"error":"x"}', true);
+  const failure = () => new DOMException('Full', 'QuotaExceededError');
+  /** Whether the server answers the check that follows a proxy's refusal. */
+  let isThere = false;
+  beforeEach(() => {
+    isThere = false;
+    const range = { min: API_PROTOCOL_VERSION, max: API_PROTOCOL_VERSION };
+    vi.stubGlobal('fetch', async () => (isThere ? new Response(JSON.stringify(range)) : lost()));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  /** The device takes out nothing from now on, and stores nothing either unless `alone`. */
+  function fill(alone = false) {
+    const removing = [mocks.stored, mocks.taken].map((map) =>
+      vi.spyOn(map, 'delete').mockImplementation(() => {
+        throw failure();
+      }),
+    );
+    const taking = vi.spyOn(mocks.taken, 'set').mockImplementation(() => {
+      throw failure();
+    });
+    if (!alone) {
+      mocks.storing = Promise.reject(failure());
+      mocks.storing.catch(() => {});
+    }
+    return () => {
+      for (const spy of [...removing, taking]) spy.mockRestore();
+      mocks.storing = Promise.resolve();
+    };
+  }
+  /** Seconds until `count` have been sent, or null if that takes over five minutes. */
+  async function secondsUntil(count: number) {
+    for (let second = 0; second <= 300; second += 1) {
+      if (sent().length >= count) return second;
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    return null;
+  }
+  async function queueTwo() {
+    ignore(create('1', 'Kitchen'));
+    ignore(create('2', 'Garden'));
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+  }
+
+  it.each([
+    ['unreachable', () => new TypeError('Failed to fetch')],
+    ['failing', () => new errors.ApiError(500, 'No')],
+    ['behind a proxy that refuses all', () => new errors.ApiError(403, 'No')],
+    ['behind a proxy that blocks this change', () => new errors.ApiError(403, 'No'), true],
+  ])(
+    'sends a change again after the usual wait, with the server %s',
+    async (_, error, there = false) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      isThere = there;
+      let refuse = () => {};
+      mocks.send.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = () => reject(error());
+        }),
+      );
+      await queueTwo();
+      const empty = fill();
+      refuse();
+      await vi.advanceTimersByTimeAsync(100);
+      empty();
+      expect(await secondsUntil(3)).toBe(1);
+      expect(sent()).toEqual(['create Kitchen', 'create Kitchen', 'create Garden']);
+    },
+  );
+
+  it.each([
+    ['got through', false, false],
+    ['got through', false, true],
+    ['was refused', true, false],
+    ['was refused', true, true],
+  ])(
+    'sends the next change at once when it cannot remove one that %s (refused: %s, full: %s)',
+    async (_, isRefused, isFull) => {
+      let answer = () => {};
+      mocks.send.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          answer = () => (isRefused ? reject(refusal()) : resolve(done));
+        }),
+      );
+      await queueTwo();
+      const empty = fill(!isFull);
+      answer();
+      await vi.advanceTimersByTimeAsync(100);
+      empty();
+      expect(await secondsUntil(2)).toBe(0);
+      expect(sent()).toEqual(['create Kitchen', 'create Garden']);
+      expect(status.getSyncStatus().pending).toBe(0);
+    },
+  );
+
+  describe.each([
+    ['leaving', signOut],
+    ['counted', countAgain],
+  ])('while its account is %s', (_, begin) => {
+    it.each([
+      ['failed', () => lost()],
+      ['got through', async () => done],
+      ['was refused', () => Promise.reject(refusal())],
+    ])('sends nothing after a try that %s, and all at once if it stays', async (how, answered) => {
+      let answer = () => {};
+      mocks.send.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = () => resolve(answered());
+        }),
+      );
+      await queueTwo();
+      begin();
+      const empty = fill();
+      answer();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(sent()).toEqual(['create Kitchen']);
+      empty();
+      goOnSignedIn();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(sent().slice(1)).toEqual(
+        how === 'failed' ? ['create Kitchen', 'create Garden'] : ['create Garden'],
+      );
+    });
+
+    it('never sends or stores again what was deleted meanwhile', async () => {
+      let answer = () => {};
+      mocks.send.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          answer = () => reject(new TypeError('Failed to fetch'));
+        }),
+      );
+      await queueTwo();
+      begin();
+      mocks.stored.clear();
+      mocks.onDeleted();
+      answer();
+      await vi.advanceTimersByTimeAsync(1000);
+      goOnSignedIn();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(sent()).toEqual(['create Kitchen']);
+      expect(mocks.stored.size).toBe(0);
+    });
+  });
+
+  const failing = () => mocks.send.mockReset().mockImplementation(lost);
+  const warnings = () =>
+    vi.mocked(console.warn).mock.calls.filter(([text]) => String(text).startsWith('The device'));
+  const finishedIds = async () => {
+    const { finishedWrites } = await import('./finishedWrites');
+    return finishedWrites('dial-outbox-user-1');
+  };
+  /** Two changes: the first gets through, and the server is away for the second. Returns the first. */
+  async function keepFirst() {
+    mocks.send.mockImplementation(lost).mockResolvedValueOnce(done);
+    const first = create('1', 'Kitchen');
+    ignore(first);
+    ignore(create('2', 'Garden'));
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+    return first.id;
+  }
+
+  it('waits longer after each try for as long as it is full, and warns once', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    failing();
+    await queueTwo();
+    fill();
+    mocks.send.mockClear();
+    vi.mocked(console.warn).mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    // At 1, 3, 7, 15 and 31 seconds.
+    expect(sent().length).toBeGreaterThan(3);
+    expect(sent().length).toBeLessThanOrEqual(5);
+    await vi.advanceTimersByTimeAsync(540_000);
+    expect(sent().length).toBeLessThanOrEqual(14);
+    expect(warnings()).toHaveLength(1);
+  });
+
+  it('tries to remove what is done with longer waits, warns once, and stops after that', async () => {
+    const empty = fill(true);
+    const removing = vi.mocked(mocks.stored.delete);
+    vi.mocked(console.warn).mockClear();
+    ignore(create('1', 'Kitchen'));
+    await vi.waitFor(() => expect(status.getSyncStatus().pending).toBe(0));
+    await vi.advanceTimersByTimeAsync(100);
+    removing.mockClear();
+    await vi.advanceTimersByTimeAsync(600_000);
+    // At 1, 3, 7, 15, 31 and 63 seconds, and each minute after that.
+    expect(removing.mock.calls.length).toBeGreaterThan(8);
+    expect(removing.mock.calls.length).toBeLessThanOrEqual(16);
+    expect(warnings()).toHaveLength(1);
+    expect(mocks.stored.size).toBe(1);
+    empty();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.stored.size).toBe(0);
+    expect(await finishedIds()).toEqual(new Set());
+    const later = vi.spyOn(mocks.stored, 'delete');
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(later).not.toHaveBeenCalled();
+    expect(sent()).toEqual(['create Kitchen']);
+  });
+
+  it('does not bring back a change that another tab has sent, without Web Locks', async () => {
+    const locks = Object.getOwnPropertyDescriptor(navigator, 'locks') ?? {};
+    Reflect.deleteProperty(navigator, 'locks');
+    let tell = (_message: object) => {};
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        addEventListener(_type: string, listener: (event: { data: object }) => void) {
+          tell = (data) => listener({ data });
+        }
+        postMessage() {}
+        close() {}
+      },
+    );
+    try {
+      await load();
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(status.getSyncStatus().sharedTab).toBe(false);
+      let fail = () => {};
+      mocks.send.mockReset().mockReturnValue(
+        new Promise((_, reject) => {
+          fail = () => reject(new TypeError('Failed to fetch'));
+        }),
+      );
+      ignore(create('1', 'Kitchen'));
+      await vi.waitFor(() => expect(sent()).toEqual(['create Kitchen']));
+      expect(mocks.stored.size).toBe(1);
+      tell({ type: 'leadership-claim', tabId: '', timestamp: Date.now() });
+      expect(status.getSyncStatus().sharedTab).toBe(true);
+      // The other tab sends it, and takes it out.
+      mocks.stored.clear();
+      fail();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(mocks.stored.size).toBe(0);
+      expect(sent()).toEqual(['create Kitchen']);
+    } finally {
+      Object.defineProperty(navigator, 'locks', locks);
+    }
+  });
+
+  it('does not count what is done as unsent, here or for another tab', async () => {
+    fill(true);
+    const id = await keepFirst();
+    await vi.waitFor(() => expect(status.getSyncStatus().pending).toBe(1));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(mocks.stored.size).toBe(2);
+    expect([...mocks.finished]).toEqual([`${FINISHED_LOCK}${id}`]);
+    expect(await finishedIds()).toEqual(new Set([id]));
+    // The next page sends it again, so there it waits.
+    await load();
+    expect(await finishedIds()).toEqual(new Set());
+    expect(status.getSyncStatus().pending).toBe(2);
+  });
+
+  it.each([
+    ['leaving', signOut],
+    ['counted', countAgain],
+  ])(
+    'leaves its storage alone while its account is %s, and goes on if it stays',
+    async (_, begin) => {
+      const empty = fill(true);
+      await keepFirst();
+      await vi.advanceTimersByTimeAsync(100);
+      begin();
+      empty();
+      const removing = vi.spyOn(mocks.stored, 'delete');
+      mocks.asked.mockClear();
+      mocks.send.mockClear();
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(removing).not.toHaveBeenCalled();
+      expect(mocks.asked).not.toHaveBeenCalled();
+      expect(sent()).toEqual([]);
+      expect(mocks.stored.size).toBe(2);
+      goOnSignedIn();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(mocks.stored.size).toBe(1);
+      expect(sent()).toEqual(['create Garden']);
+    },
+  );
+
+  it('gives up on what is done once the sign-out has deleted the outbox', async () => {
+    const empty = fill(true);
+    await keepFirst();
+    await vi.advanceTimersByTimeAsync(100);
+    signOut();
+    empty();
+    mocks.stored.clear();
+    mocks.onDeleted();
+    expect(await finishedIds()).toEqual(new Set());
+    goOnSignedIn();
+    await vi.advanceTimersByTimeAsync(1000);
+    // What is changed from then on is stored in the new outbox, sent, and leaves it.
+    const removing = vi.spyOn(mocks.stored, 'delete');
+    mocks.send.mockReset().mockResolvedValue(done);
+    const attic = create('3', 'Attic');
+    ignore(attic);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(sent()).toEqual(['create Attic']);
+    expect(new Set(removing.mock.calls.map(([key]) => key))).toEqual(new Set([`tx:${attic.id}`]));
+    expect(mocks.stored.size).toBe(0);
+  });
+
+  it('keeps a write whole that the server has a part of, behind one that is still stored', async () => {
+    mocks.rows = { shelves: [] };
+    await load();
+    const empty = fill(true);
+    mocks.send
+      .mockImplementation(lost)
+      .mockResolvedValueOnce({ txid: 7 })
+      .mockResolvedValueOnce({ txid: 8 });
+    ignore(create('1', 'Kitchen'));
+    ignore(
+      collections.write(() => {
+        made.shelves.insert(sampleShelf('2', 'Garden'));
+        made.shelves.insert(sampleShelf('3', 'Attic'));
+      }),
+    );
+    // The first streams, or the next would wait for it.
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(sent().slice(0, 3)).toEqual(['create Kitchen', 'create Garden', 'create Attic']);
+    expect(names().sort()).toEqual(['Attic', 'Garden', 'Kitchen']);
+    empty();
+    mocks.send.mockReset().mockResolvedValue(done);
+    await load();
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+    expect(sent()).toEqual(['create Kitchen', 'create Garden', 'create Attic']);
+  });
+
+  it.each([
+    ['behind one that is still stored', true],
+    ['by itself', false],
+  ])('stores what is left of a half sent write once it can, %s', async (_, isBehind) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    let answer = () => {};
+    mocks.send.mockImplementation(lost);
+    if (isBehind) mocks.send.mockResolvedValueOnce(done);
+    mocks.send.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ txid: 7 });
+        }),
+    );
+    const older = fill(true);
+    if (!isBehind) older();
+    if (isBehind) ignore(create('1', 'Kitchen'));
+    ignore(
+      collections.write(() => {
+        made.shelves.insert(sampleShelf('2', 'Garden'));
+        made.shelves.insert(sampleShelf('3', 'Attic'));
+      }),
+    );
+    await vi.waitFor(() => expect(sent()).toContain('create Garden'));
+    const empty = isBehind ? older : fill();
+    answer();
+    await vi.waitFor(() => expect(sent()).toContain('create Attic'));
+    await vi.advanceTimersByTimeAsync(100);
+    empty();
+    // Without a connection there is no next try.
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.restoreAllMocks();
+    mocks.send.mockReset().mockResolvedValue(done);
+    await load();
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
+    expect(sent()).toEqual(['create Attic']);
+  });
+
+  it('shows no refused value in a later change once it can store that', async () => {
+    const { id } = sampleShelf('1', '');
+    mocks.rows = { shelves: [sampleShelf('1', 'Old')] };
+    await load();
+    const change = (changes: object) =>
+      ignore(
+        collections.write(() =>
+          made.shelves.update(id, (shelf) => void Object.assign(shelf, changes)),
+        ),
+      );
+    let refuse = () => {};
+    mocks.send
+      .mockImplementation(lost)
+      .mockResolvedValueOnce(done)
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            refuse = () => reject(refusal());
+          }),
+      );
+    const empty = fill(true);
+    ignore(create('2', 'Garden'));
+    change({ name: 'Refused' });
+    change({ label: 'Top' });
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(3));
+    await vi.waitFor(() => expect(sent()).toHaveLength(2));
+    refuse();
+    await vi.waitFor(() => expect(sent()).toHaveLength(3));
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    empty();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mocks.stored.size).toBe(1);
+    vi.restoreAllMocks();
+    mocks.send.mockReset().mockReturnValue(new Promise(() => {}));
+    await load();
+    expect(made.shelves.get(id)).toMatchObject({ name: 'Old', label: 'Top' });
+  });
+
+  it('stores after a sign-out that is called off what it could not before', async () => {
+    const { id } = sampleShelf('1', '');
+    mocks.rows = { shelves: [sampleShelf('1', 'Old')] };
+    await load();
+    let refuse = () => {};
+    mocks.send.mockImplementation(lost).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          refuse = () => reject(refusal());
+        }),
+    );
+    for (const changes of [{ name: 'Refused' }, { label: 'Top' }])
+      ignore(
+        collections.write(() =>
+          made.shelves.update(id, (shelf) => void Object.assign(shelf, changes)),
+        ),
+      );
+    await vi.waitFor(() => expect(mocks.stored.size).toBe(2));
+    const empty = fill();
+    refuse();
+    await vi.waitFor(() => expect(sent()).toHaveLength(2));
+    await vi.advanceTimersByTimeAsync(100);
+    signOut();
+    empty();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(mocks.stored.size).toBe(2);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    goOnSignedIn();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mocks.stored.size).toBe(1);
+    vi.restoreAllMocks();
+    mocks.send.mockReset().mockReturnValue(new Promise(() => {}));
+    await load();
+    expect(made.shelves.get(id)).toMatchObject({ name: 'Old', label: 'Top' });
+  });
+
+  it('is not blamed for an outbox that a sign-out has deleted', async () => {
+    let answer = () => {};
+    mocks.send.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        answer = () => reject(new TypeError('Failed to fetch'));
+      }),
+    );
+    await queueTwo();
+    signOut();
+    mocks.onDeleted();
+    fill();
+    vi.mocked(console.warn).mockClear();
+    answer();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(warnings()).toEqual([]);
+  });
+
+  describe('and what the server has after the next start', () => {
+    const { id } = sampleShelf('1', '');
+    /** The server's shelves, by last write wins. A create that finds its row leaves it as it is. */
+    const rows = new Map<string, string>();
+    const server = async (what: string, body?: { name?: string }) => {
+      const [verb, target = ''] = what.split(' ');
+      if (verb === 'create' && !rows.has(id)) rows.set(id, body?.name ?? '');
+      if (verb === 'delete') rows.delete(target);
+      if (verb === 'update') {
+        if (!rows.has(target)) throw new errors.ApiError(404, '{"error":"x"}', true);
+        rows.set(target, body?.name ?? '');
+      }
+      return done;
+    };
+    const rename = (name: string) => () =>
+      ignore(
+        collections.write(() =>
+          made.shelves.update(id, (shelf) => {
+            shelf.name = name;
+          }),
+        ),
+      );
+    const remove = () => ignore(collections.write(() => made.shelves.delete(id)));
+    const make = (name: string) => () => ignore(create('1', name));
+
+    /**
+     * The device is full as the first change gets through, and has room again as the second is sent,
+     * when something wakes the outbox, by itself later, or only once the page has closed.
+     */
+    async function run(
+      when: string,
+      { exists = true, first = () => {}, second = () => {}, theirs = () => {} },
+    ) {
+      rows.clear();
+      if (exists) rows.set(id, 'Old');
+      mocks.rows = { shelves: exists ? [sampleShelf('1', 'Old')] : [] };
+      await load();
+      let go = () => {};
+      const going = new Promise<void>((resolve) => {
+        go = resolve;
+      });
+      mocks.send.mockReset().mockImplementation(server);
+      mocks.send.mockImplementationOnce(async (what: string, body: object) => {
+        await going;
+        return server(what, body);
+      });
+      first();
+      second();
+      await vi.waitFor(() => expect(mocks.stored.size).toBe(status.getSyncStatus().pending));
+      const empty = fill();
+      if (when === 'as the second is sent')
+        mocks.send.mockImplementationOnce(async (what: string, body: object) => {
+          empty();
+          return server(what, body);
+        });
+      go();
+      await vi.advanceTimersByTimeAsync(1000);
+      theirs();
+      if (when === 'before something wakes the outbox') {
+        empty();
+        window.dispatchEvent(new Event('online'));
+      }
+      if (when === 'later') empty();
+      await vi.advanceTimersByTimeAsync(when === 'later' ? 60_000 : 5000);
+      empty();
+      mocks.send.mockClear();
+      await load();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(mocks.stored.size).toBe(0);
+      return Object.fromEntries(rows);
+    }
+
+    describe.each([
+      'as the second is sent',
+      'before something wakes the outbox',
+      'later',
+      'only for the next page',
+    ])('with room again %s', (when) => {
+      it('is the newer of two edits', async () => {
+        const newer = rename('Second');
+        const edits = { first: rename('First'), second: () => newer() };
+        expect(await run(when, edits)).toEqual({ [id]: 'Second' });
+      });
+
+      it('is nothing of what was made and then deleted', async () => {
+        const changes = { exists: false, first: make('New'), second: () => remove() };
+        expect(await run(when, changes)).toEqual({});
+      });
+
+      it('is what was made anew after it was deleted', async () => {
+        const again = make('Again');
+        expect(await run(when, { first: remove, second: () => again() })).toEqual({
+          [id]: 'Again',
+        });
+      });
+    });
+
+    describe.each(['before something wakes the outbox', 'later'])('with room again %s', (when) => {
+      it('is a newer edit of another device', async () => {
+        const theirs = () => rows.set(id, 'Theirs');
+        expect(await run(when, { first: rename('First'), theirs })).toEqual({ [id]: 'Theirs' });
+      });
+
+      it('is nothing of what another device deleted', async () => {
+        const theirs = () => rows.delete(id);
+        expect(await run(when, { exists: false, first: make('New'), theirs })).toEqual({});
+      });
+    });
+
+    it('is the older edit over another device’s if there was no room until then: a known limit', async () => {
+      const theirs = () => rows.set(id, 'Theirs');
+      const after = await run('only for the next page', { first: rename('First'), theirs });
+      expect(after).toEqual({ [id]: 'First' });
+    });
+
+    it('is the newer edit when another tab takes the outbox over', async () => {
+      rows.clear();
+      rows.set(id, 'Old');
+      mocks.rows = { shelves: [sampleShelf('1', 'Old')] };
+      await load();
+      mocks.send.mockReset().mockImplementation(server);
+      const empty = fill(true);
+      rename('First')();
+      rename('Second')();
+      await vi.waitFor(() => expect(rows.get(id)).toBe('Second'));
+      await vi.advanceTimersByTimeAsync(100);
+      expect(mocks.stored.size).toBe(2);
+      mocks.follows = true;
+      await load();
+      expect(await finishedIds()).toEqual(new Set());
+      empty();
+      mocks.send.mockClear();
+      mocks.handOver();
+      await vi.advanceTimersByTimeAsync(RELOAD_MS + 1000);
+      expect(mocks.send.mock.calls.map(([, body]) => body.name)).toEqual(['First', 'Second']);
+      expect(Object.fromEntries(rows)).toEqual({ [id]: 'Second' });
+      expect(mocks.stored.size).toBe(0);
+    });
   });
 });
 
