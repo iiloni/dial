@@ -398,12 +398,16 @@ test('the question can be reached and answered by keyboard', async ({ page, cont
   await page.keyboard.press('Enter');
   const question = page.getByRole('alertdialog');
   await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
-  // While that goes, Radix has nobody listen for Escape.
-  await expect(button).toBeHidden();
+  // Until Radix has rendered once more, Escape still goes to the closing popover behind the question.
+  // That is over when the popover is removed. It is hidden from roles long before, so count it.
+  await expect(
+    page.getByRole('button', { name: 'Discard change…', includeHidden: true }),
+  ).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(question).toBeHidden();
   await expect(indicator(page)).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(button).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(question).toBeVisible();
   // It gets through before there is an answer, so there is nothing left to ask.
