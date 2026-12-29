@@ -96,7 +96,9 @@ requests that are refused at once share one question, which gets 10 seconds, and
 - Better Auth's client forgets the user over any 401, so one without the header reaches it as a 503 (`lib/auth.ts`), and the
   admin's pages stay open. A sign-in is left out: a wrong password behind such a proxy must still say so.
 - While a proxy's 401 keeps the shapes from the app, the server gives no rows, so a page goes on waiting for a slow device's
-  own (`areShapesRefused`).
+  own (`serverGivesRows`, under [Known limits](#known-limits)). A page that has asked for no shape yet hears of the refusal from
+  that question. It notes that, and any other failure, as the shape's own request would, so it says "Offline" too. Rows in
+  answer to it end nothing and are no return of the server: the shape's own request follows, and tells.
 - The app then stays offline until a shape is answered, which for one in which nothing changes takes the server 20 seconds. So
   a request that is held for two, or for twice as long as the proxy last took to refuse it, counts as let through
   (`noteLetThrough`). That ends "Offline" once no shape is refused any
@@ -529,9 +531,15 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
     deletes it.
   - A two-tab test that fails without one of those errors found something else.
 - **When the device's database answers nothing for 10 seconds** (`READ_MS`, `localStore.ts`), a page goes on
-  without it. While the server answers, it takes those collections from there and saves none of them. Offline
+  without it. It takes each such collection from the server, if that would give its rows, and saves none of them. Otherwise
   it opens without rows, and shows them if the database answers after all, a moment before the changes that
   the server has taken. A database that is only slow is waited for.
+  - Otherwise means without a connection, behind a proxy that refuses the shape, while the server fails or takes longer than ten
+    seconds over it, and while sync waits for an update or a sign-in. The device's rows are all there is then.
+  - The compatibility check does not tell of such a proxy, and a page asks for no shape before the device has said how far its
+    rows go. So the page asks for the collection's own shape, from the start of its log, and leaves the answer unread
+    (`serverGivesRows` in `lib/compatibility.ts`).
+  - The database can answer meanwhile, for this collection or another. Then its ten seconds begin again.
 - An update can still fail to take over in Chromium when another tab loads one of the app's own files in the few
   milliseconds in which the old service worker stops. Pressing "Reload to update" again does not help. Reloading the
   page does, though that reload can hang. Nothing is lost.

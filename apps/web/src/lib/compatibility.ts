@@ -43,7 +43,12 @@ const awayShapes = new Map<string, boolean>();
  * how long that took, and whether the proxy seems to let the shape through again since.
  */
 const refusedShapes = new Map<string, { tookMs: number; isLetThrough: boolean }>();
-/** Whether a proxy turned shapes away with a 401, and the server has given no rows of theirs since. */
+/** The shapes that this page has asked for to sync them, by path. Their own requests tell how they fare. */
+const askedShapes = new Set<string>();
+/**
+ * Whether a proxy turned shapes away with a 401, and the server has given no rows of theirs since. Of
+ * those that were asked for so far.
+ */
 export const areShapesRefused = () => refusedShapes.size > 0;
 /**
  * How long a shape's request goes unanswered at least before it counts as let through, or twice as
@@ -347,6 +352,7 @@ export const sendChange: typeof fetch = (input, init) =>
 /** Sends a shape's request, and notices one that is held after a proxy had refused the last. */
 const fetchShape = (shape: string, input: Parameters<typeof fetch>[0], init: RequestInit) =>
   gatedFetch(input, init, async (...request) => {
+    askedShapes.add(shape);
     const refused = refusedShapes.get(shape);
     if (!refused) return fetch(...request);
     // For the request alone: the check before it and the question about the session take a while too.
@@ -512,3 +518,62 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
     }
   }
 };
+
+/** How long the server may take over a shape for `serverGivesRows`, after the check. */
+const GIVES_ROWS_MS = 10_000;
+
+/**
+ * Whether the server would give this page the rows of a collection now, for one whose own database is
+ * silent. The check does not say so: a proxy can let it through and refuse the shapes. Nor do the
+ * shapes, as a page asks for none before the device has said how far it has its rows. So this asks for
+ * the shape as a page without rows does, and leaves the answer unread.
+ *
+ * Rows end no "Offline" and tell of no return (`onServerBack`): the shape's own request follows, and
+ * does. A failure is noted as that request would (`noteFailedQuestion`).
+ */
+export async function serverGivesRows(collectionId: string) {
+  const url = `${getServerUrl()}/api/shapes/${collectionId}?offset=-1`;
+  const shape = new URL(url, location.href).pathname;
+  const askedAt = performance.now();
+  try {
+    await checkCompatibility(true);
+  } catch (error) {
+    noteFailedQuestion(shape, error, askedAt);
+    return false;
+  }
+  const { incompatibility, signedOut } = getSyncStatus();
+  if (incompatibility || signedOut) return false;
+  const signal = AbortSignal.timeout(GIVES_ROWS_MS);
+  try {
+    const response = await compatibleFetch(url, {
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: { Authorization: `Bearer ${getAuthToken() ?? ''}` },
+      signal,
+    });
+    await response.body?.cancel();
+    if (response.ok && response.headers.has('electric-handle')) return true;
+    if (response.status !== 401) noteFailedQuestion(shape, response, askedAt);
+  } catch (error) {
+    // One that is only slow has not failed.
+    if (!signal.aborted && !(error instanceof CompatibilityError))
+      noteFailedQuestion(shape, error, askedAt);
+  }
+  return false;
+}
+
+/**
+ * Notes that `serverGivesRows` was refused a shape, or got something else than its rows. Nothing else
+ * would say so for as long as the device is silent. Not once the shape was asked for itself: that
+ * tells, and a request that the server still holds from before would look like a return.
+ */
+function noteFailedQuestion(shape: string, answer: unknown, askedAt: number) {
+  if (askedShapes.has(shape)) return;
+  const status = answer instanceof Response ? answer.status : 0;
+  if (status === 409 || status === 429) return;
+  awayShapes.set(shape, false);
+  if (status >= 500) return;
+  if (isProxySignIn(answer))
+    refusedShapes.set(shape, { tookMs: performance.now() - askedAt, isLetThrough: false });
+  updateSyncStatus({ offline: true });
+}

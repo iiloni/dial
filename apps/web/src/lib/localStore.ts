@@ -12,7 +12,7 @@ import {
   type StorageAdapter,
   WebOnlineDetector,
 } from '@tanstack/offline-transactions';
-import { areShapesRefused, checkCompatibility, onServerBack } from './compatibility';
+import { onServerBack, serverGivesRows } from './compatibility';
 import { finishedWrites } from './finishedWrites';
 import { isPast, type LogPosition, logPosition, resumeState } from './shapeLog';
 import type { GoesOn } from './signOutMark';
@@ -430,16 +430,19 @@ type Unsaved = {
 /** How long the database may answer nothing before a page stops counting on it. */
 const READ_MS = 10_000;
 
+/** How much longer the database may answer nothing. None is left of a silent one's time. */
+const timeLeft = ({ answeredAt }: Unsaved) => answeredAt + READ_MS - performance.now();
+
 /**
  * Calls back once the database has answered nothing for `READ_MS`, and after as long again if told
- * to go on. One that is busy with other collections is not silent: a cold start has all of them in
- * line. Returns how to stop.
+ * to go on, or after the time it is told. One that is busy with other collections is not silent: a cold
+ * start has all of them in line. Returns how to stop.
  */
-function onSilence(unsaved: Unsaved, onSilent: (goOn: () => void) => void) {
+function onSilence(unsaved: Unsaved, onSilent: (goOn: (ms?: number) => void) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const wait = (ms = READ_MS) => {
     timer = setTimeout(() => {
-      const left = unsaved.answeredAt + READ_MS - performance.now();
+      const left = timeLeft(unsaved);
       if (left > 0) wait(left);
       else onSilent(wait);
     }, ms);
@@ -449,22 +452,21 @@ function onSilence(unsaved: Unsaved, onSilent: (goOn: () => void) => void) {
 }
 
 /**
- * Settles as the read does, but rejects one of a silent database while the server answers, which
- * can give the rows instead. Offline, or while sync is paused, the device's are all there is, so it
- * waits on.
+ * Settles as the read of a collection does, but rejects one of a silent database while the server
+ * gives that collection's rows instead. Offline, behind a proxy that refuses the shapes, or with sync
+ * paused until an update or a sign-in, the device's are all there is, so it waits on.
  */
-function readOrGiveUp<T>(reading: Promise<T>, unsaved: Unsaved) {
+function readOrGiveUp<T>(id: string, reading: Promise<T>, unsaved: Unsaved) {
   return new Promise<T>((resolve, reject) => {
     let settled = false;
     const stop = onSilence(unsaved, async (goOn) => {
-      const isThere = await checkCompatibility(true).then(
-        () => true,
-        () => false,
-      );
-      const { incompatibility, signedOut } = getSyncStatus();
-      if (isThere && !incompatibility && !signedOut && !areShapesRefused())
-        reject(new Error('The database does not answer.'));
-      else if (!settled) goOn();
+      const givesRows = await serverGivesRows(id);
+      if (settled) return;
+      // The server can take a while to say so, and the database may have answered meanwhile.
+      const left = timeLeft(unsaved);
+      if (left > 0) goOn(left);
+      else if (givesRows) reject(new Error('The database does not answer.'));
+      else goOn();
     });
     reading.then(resolve, reject).finally(() => {
       unsaved.answeredAt = performance.now();
@@ -567,7 +569,7 @@ function saveInOrder(
   async function start<T>(id: string, ask: () => Promise<T>, nothing: T) {
     if (unread.has(id)) return nothing;
     try {
-      return await readOrGiveUp(ask(), unsaved);
+      return await readOrGiveUp(id, ask(), unsaved);
     } catch (error) {
       giveUp(id, error);
       return nothing;
@@ -598,7 +600,7 @@ function saveInOrder(
     if (unread.has(id)) return [];
     if (read.has(id)) return loadRows(id, ...asked);
     try {
-      const rows = await readOrGiveUp(loadRows(id, ...asked), unsaved);
+      const rows = await readOrGiveUp(id, loadRows(id, ...asked), unsaved);
       read.add(id);
       return rows;
     } catch (error) {
@@ -643,7 +645,7 @@ function orderedAdapters(
     savedPosition: async (id) => {
       if (unsaved.unread.has(id)) throw new Error(`The device did not give the rows of ${id}.`);
       const reading = positions.get(id)?.();
-      return reading ? readOrGiveUp(reading, unsaved) : null;
+      return reading ? readOrGiveUp(id, reading, unsaved) : null;
     },
     isBehind: (id) => unsaved.behind.has(id) || unsaved.unread.has(id),
   };
