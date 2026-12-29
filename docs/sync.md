@@ -361,8 +361,33 @@ were none.
 A page with an open form stays when its account signs out in another tab, until the form is closed. If the account is back
 by then, the page loads again all the same, once what the form became is stored: its rows and its outbox were deleted.
 
-In the browser, that next page can start before a closed tab's files are let go. It then tries again in the
-background for two seconds, so that no start waits, and each time only if the account is still signed out.
+In the browser, that next page can start before a closed tab's files are let go, or while another tab is still deleting. It
+then tries again in the background for two seconds, so that no start waits, and each time only if the account is still signed
+out and no other tab is at it.
+
+**A sign-in does not wait for good for a tab that is stuck.** An account can sign in again in one tab while another still
+deletes its data. Both hold the account's lock (`withAccountStorage`), so the sign-in waits (`storeSession` in
+`lib/signOutMark.ts`), whether by the form, an invite or "Add account". Its button says "Finishing sign-out…" meanwhile.
+After 20 seconds, longer than a sign-out takes, it takes the lock from that tab (`withLock`), as does another sign-out of the
+account. So neither waits for the stuck tab twice.
+
+- It takes the mark away first, and stores the new session a second later. A tab that is late to hear of that can only delete
+  what is old.
+- Whoever deletes looks for the mark before each step (`stillMarked`), and deletes nothing more once it is gone. If its last
+  look is more than two seconds old, the tab may just have woken up, so it gives other tabs' changes a second to arrive
+  first. That makes a sign-out a second longer when the server is slow to answer. A count of the changes that was stuck asks
+  its user again.
+- What the stuck tab itself still has of the changes that its user agreed to lose is never sent, though the mark is gone.
+- The same goes for a sign-out that has not begun to delete, as while it asks the server: the sign-in takes the mark, which
+  calls the sign-out off. The old session still ends on the server.
+- The sign-in page opens nobody's data, so it is shown at once and does not wait for such a sign-out. Any other page of the
+  account waits before it shows anything, until that sign-out is over or its tab closes. A limit there could undo one that is
+  only slow, which its user has confirmed.
+- Without Web Locks nothing says that a tab is deleting, so the sign-in waits for that second only.
+- A limit alone was not enough: a tab that woke later would have deleted the new session's data.
+- What is left: if the page that signs in closes within that second, it has not signed in, and what the sign-out had yet to
+  delete stays on the device until the account signs in and out again. A step that a stuck tab had already begun cannot be
+  called back either.
 
 A session that ended is not a sign-out. Its rows and its queue stay, `SyncIndicator` says so and offers to sign
 in again, and the queue goes on with the new session. Another account that signs in instead sees none of it.

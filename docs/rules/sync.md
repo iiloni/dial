@@ -54,6 +54,8 @@ steps to add or change a collection, the known limits and how to test.
 - While the changes are only counted again (`isHeld`, but not `isLeaving`) nobody has agreed to lose them, so delete nothing
   then. Every place that signs out passes the number its user agreed to lose, and asks again if that returns another. `null` is
   for a user who was told that all goes, as with a deleted account.
+- A sign-in goes ahead of a stuck sign-out after 20 seconds. So ask `stillMarked` before each step that deletes something of an
+  account, and take the account's locks through `withLock`, or `withFreeLock` where nothing may wait.
 - The outbox gives up on errors whose message names a 4xx. Errors it tries again keep their fixed messages
   (`classifyWriteError`).
 

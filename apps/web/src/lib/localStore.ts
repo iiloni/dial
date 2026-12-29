@@ -15,6 +15,7 @@ import {
 import { areShapesRefused, checkCompatibility, onServerBack } from './compatibility';
 import { finishedWrites } from './finishedWrites';
 import { isPast, type LogPosition, logPosition, resumeState } from './shapeLog';
+import type { GoesOn } from './signOutMark';
 import { getSyncStatus, subscribeToSyncStatus } from './syncStatus';
 import type { SavedRows, TakenStore } from './takenWrites';
 
@@ -28,8 +29,8 @@ export type LocalDatabase = {
   rows: SavedRows;
   /** Settles as `work` on its rows does, or once the database has answered nothing for too long. */
   whileAnswering: (work: Promise<void>) => Promise<void>;
-  /** Closes and deletes the database. The page must reload afterwards. */
-  destroy: () => Promise<void>;
+  /** Closes the database, and deletes it if the sign-out `goesOn`. The page must reload afterwards. */
+  destroy: (goesOn: GoesOn) => Promise<void>;
 };
 
 const databaseName = (userId: string) => `dial-${userId}`;
@@ -68,8 +69,11 @@ export type Outbox = {
   taken: TakenStore | null;
   /** Calls `listener` when another tab deletes it, as a sign-out does. What this page has of it is gone. */
   onDeleted: (listener: () => void) => void;
-  /** Deletes it, for good: a send still under way cannot bring it back. */
-  destroy: () => Promise<void>;
+  /**
+   * Closes it for good, so that a send still under way cannot bring it back, and deletes it if the
+   * sign-out `goesOn`.
+   */
+  destroy: (goesOn: GoesOn) => Promise<void>;
 };
 
 /**
@@ -92,9 +96,9 @@ export async function openOutbox(
         onDeleted: (listener) => {
           storage.onDeleted = listener;
         },
-        destroy: () => {
+        destroy: async (goesOn) => {
           storage.close();
-          return deleteOutbox(userId);
+          if (await goesOn()) await deleteOutbox(userId);
         },
       };
     } catch (error) {
@@ -373,10 +377,10 @@ export async function countQueuedWrites(userId: string): Promise<number> {
 }
 
 /** Deletes the database of an account this page has not opened: one that is not in use. */
-export const deleteLocalDatabase = (userId: string) =>
+export const deleteLocalDatabase = (userId: string, goesOn: GoesOn) =>
   Capacitor.isNativePlatform()
     ? removeNativeDatabase(databaseName(userId))
-    : removeBrowserDatabase(databaseName(userId));
+    : removeBrowserDatabase(databaseName(userId), goesOn);
 
 const databaseFile = (name: string) => `${name}.sqlite`;
 
@@ -384,7 +388,7 @@ const databaseFile = (name: string) => `${name}.sqlite`;
  * The VFS keeps a database and its journals as files named after it. Rejects if any is left, as one
  * that a tab still has open is, once it has deleted what it can.
  */
-async function removeBrowserDatabase(name: string) {
+async function removeBrowserDatabase(name: string, goesOn: GoesOn) {
   // Only offered to secure origins; without it there was never a database.
   const root = await navigator.storage?.getDirectory?.();
   if (!root) return;
@@ -395,6 +399,7 @@ async function removeBrowserDatabase(name: string) {
   // The database sorts before its journals. While it is there they stay too: its account may sign
   // in again and open it, and one cut off in the middle of a save is broken without its journal.
   for (const entry of files.sort()) {
+    if (!(await goesOn())) return;
     try {
       await root.removeEntry(entry, { recursive: true });
     } catch (error) {
@@ -800,7 +805,7 @@ function browserStore(
       },
     },
     ...device,
-    destroy: async () => {
+    destroy: async (goesOn) => {
       coordinator.dispose();
       // One that does not answer would keep the account from ever leaving. Its files cannot be
       // deleted then, which the next page does (`finishSignOuts`).
@@ -808,7 +813,7 @@ function browserStore(
         database.close?.(),
         new Promise((resolve) => setTimeout(resolve, CLOSE_MS)),
       ]);
-      await removeBrowserDatabase(name);
+      await removeBrowserDatabase(name, goesOn);
     },
   };
 }

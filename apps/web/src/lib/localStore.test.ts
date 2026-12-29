@@ -26,6 +26,8 @@ vi.mock('@tanstack/browser-db-sqlite-persistence', async (importOriginal) => ({
 
 afterEach(() => vi.restoreAllMocks());
 
+const goesOn = async () => true;
+
 function shareSqlite() {
   const sqlite = new DatabaseSync(':memory:');
   mocks.open.mockImplementation(async () => ({
@@ -126,7 +128,7 @@ it('resyncs an upgraded collection without resetting other collections during le
       { collection_id: 'bars', schema_version: 1 },
     ]);
   } finally {
-    await local.destroy();
+    await local.destroy(goesOn);
   }
 });
 
@@ -457,7 +459,7 @@ describe('opening browser SQLite', () => {
     const tabs = await Promise.all([first, second]);
     expect(mocks.open).toHaveBeenCalledTimes(2);
     expect(tabs.every(Boolean)).toBe(true);
-    await Promise.all(tabs.map((tab) => tab?.destroy()));
+    await Promise.all(tabs.map((tab) => tab?.destroy(goesOn)));
   });
 
   it('retries a worker initialization race once', async () => {
@@ -466,7 +468,7 @@ describe('opening browser SQLite', () => {
     expect(tab).not.toBeNull();
     expect(mocks.open).toHaveBeenCalledTimes(2);
     expect(console.warn).not.toHaveBeenCalled();
-    await tab?.destroy();
+    await tab?.destroy(goesOn);
   });
 
   it('falls back if the second worker also fails', async () => {
@@ -486,7 +488,7 @@ describe('opening browser SQLite', () => {
     const tab = await openLocalDatabase('one');
     expect(tab).not.toBeNull();
     expect(mocks.open).toHaveBeenCalledOnce();
-    await tab?.destroy();
+    await tab?.destroy(goesOn);
   });
 
   it.each(['OPFS', 'Web Locks'])('skips the worker without %s', async (missing) => {
@@ -534,7 +536,7 @@ it('does not hold up a sign-out when the database never closes', async () => {
     const local = await openLocalDatabase('stuck-test');
     const gone = vi.fn();
     const failed = vi.fn();
-    void local?.destroy().then(gone, failed);
+    void local?.destroy(goesOn).then(gone, failed);
     await vi.advanceTimersByTimeAsync(4000);
     expect(failed).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1000);
@@ -573,15 +575,21 @@ describe('deleting a database whose files are partly in use', () => {
       ['dial-ada.sqlite-journal', 'dial-ada.sqlite-wal', 'dial-ada.sqlite', 'dial-ada2.sqlite'],
       'dial-ada.sqlite-journal',
     );
-    await expect(deleteLocalDatabase('ada')).rejects.toBe(inUse);
+    await expect(deleteLocalDatabase('ada', goesOn)).rejects.toBe(inUse);
     expect([...files]).toEqual(['dial-ada.sqlite-journal', 'dial-ada2.sqlite']);
   });
 
   it('keeps the journal of a database that stays, which may need it', async () => {
     const names = ['dial-ada.sqlite-journal', 'dial-ada.sqlite'];
     const files = storeFiles(names, 'dial-ada.sqlite');
-    await expect(deleteLocalDatabase('ada')).rejects.toBe(inUse);
+    await expect(deleteLocalDatabase('ada', goesOn)).rejects.toBe(inUse);
     expect([...files]).toEqual(names);
+  });
+
+  it('leaves the rest once the account has signed in again', async () => {
+    const files = storeFiles(['dial-ada.sqlite', 'dial-ada.sqlite-journal'], '');
+    await deleteLocalDatabase('ada', async () => files.size === 2);
+    expect([...files]).toEqual(['dial-ada.sqlite-journal']);
   });
 });
 
@@ -698,7 +706,7 @@ it('keeps writes in memory where there is no IndexedDB', async () => {
     await outbox.storage.set('tx:1', 'write');
     expect(await outbox.storage.keys()).toEqual(['tx:1']);
     expect(await outbox.storage.get('tx:1')).toBe('write');
-    await outbox.destroy();
+    await outbox.destroy(goesOn);
     expect(await outbox.storage.keys()).toEqual([]);
   } finally {
     vi.unstubAllGlobals();

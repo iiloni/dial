@@ -40,6 +40,7 @@ import { type LogPosition, logPositionSchema } from './shapeLog';
 import { tryAgainSoon } from './shapeRetry';
 import {
   ChangeHeldError,
+  type GoesOn,
   holdChangesWhile,
   isHeld,
   onSignOutMark,
@@ -1071,14 +1072,15 @@ export function write(mutate: (predict: Predict) => void): Transaction {
   return transaction;
 }
 
-outbox.onDeleted(() => {
-  // Signing in again does not bring them back.
+/** Has none of what waits be sent any more. Signing in again does not bring it back. */
+function giveUpAll() {
   for (const id of getPendingWriteIds()) {
     givenUp.add(id);
     noteStored(id);
   }
   finished.forget();
-});
+}
+outbox.onDeleted(giveUpAll);
 
 // A sign-out counts what waits once each tab has stored what it was saving. An outbox in memory is
 // this page's alone, and only this page can count it.
@@ -1095,19 +1097,20 @@ window.addEventListener('beforeunload', (event) => {
   if (unstoredWrites.size > 0 && !isSigningOut()) event.preventDefault();
 });
 
-async function clearOutbox() {
+async function clearOutbox(goesOn: GoesOn) {
+  // The account can sign in again before this page has gone (`storeSession`).
+  giveUpAll();
   unstoredWrites.clear();
-  finished.forget();
   // One that cannot be read is still deleted below.
   await executor.clearOutbox().catch(() => {});
   executor.dispose();
-  await outbox.destroy();
+  await outbox.destroy(goesOn);
 }
 
 if (user) {
-  registerLocalData(user.id, async () => {
+  registerLocalData(user.id, async (goesOn) => {
     // Both are tried: what cannot be deleted must not keep the rest.
-    const results = await Promise.allSettled([clearOutbox(), database?.destroy()]);
+    const results = await Promise.allSettled([clearOutbox(goesOn), database?.destroy(goesOn)]);
     const failed = results.find((result) => result.status === 'rejected');
     if (failed) throw failed.reason;
   });
