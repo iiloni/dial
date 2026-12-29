@@ -97,8 +97,10 @@ requests that are refused at once share one question, which gets 10 seconds, and
   admin's pages stay open. A sign-in is left out: a wrong password behind such a proxy must still say so.
 - While a proxy's 401 keeps the shapes from the app, the server gives no rows, so a page goes on waiting for a slow device's
   own (`serverGivesRows`, under [Known limits](#known-limits)). A page that has asked for no shape yet hears of the refusal from
-  that question. It notes that, and any other failure, as the shape's own request would, so it says "Offline" too. Rows in
-  answer to it end nothing and are no return of the server: the shape's own request follows, and tells.
+  that question. It notes that, and any other failure of the shape, as the shape's own request would, so it says "Offline"
+  too. Rows in answer to it end nothing and are no return of the server: the shape's own request follows, and tells. A failure
+  of the compatibility check before it is not noted. A page that is offline stops waiting (`useAwaitingSync`), and would show
+  that it has no rows while the device's are still to come.
 - The app then stays offline until a shape is answered, which for one in which nothing changes takes the server 20 seconds. So
   a request that is held for two, or for twice as long as the proxy last took to refuse it, counts as let through
   (`noteLetThrough`). That ends "Offline" once no shape is refused any

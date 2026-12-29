@@ -542,7 +542,8 @@ describe('asking whether the server gives a shape’s rows, for a page whose dev
     const { updateSyncStatus } = await import('./syncStatus');
     check = lost;
     expect(await ask()).toBe(false);
-    expect(getSyncStatus().offline).toBe(true);
+    // Or the page would show that it has no rows, while the device's are still to come.
+    expect(getSyncStatus().offline).toBe(false);
     check = () => Response.json({ min: 90, max: 90 }, { headers: mark });
     expect(await ask()).toBe(false);
     check = () => Response.json(range, { headers: mark });

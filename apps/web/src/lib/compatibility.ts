@@ -529,20 +529,21 @@ const GIVES_ROWS_MS = 10_000;
  * the shape as a page without rows does, and leaves the answer unread.
  *
  * Rows end no "Offline" and tell of no return (`onServerBack`): the shape's own request follows, and
- * does. A failure is noted as that request would (`noteFailedQuestion`).
+ * does. A failure of the shape, not of the check, is noted as that request would (`noteFailedQuestion`).
  */
 export async function serverGivesRows(collectionId: string) {
   const url = `${getServerUrl()}/api/shapes/${collectionId}?offset=-1`;
   const shape = new URL(url, location.href).pathname;
-  const askedAt = performance.now();
   try {
     await checkCompatibility(true);
-  } catch (error) {
-    noteFailedQuestion(shape, error, askedAt);
+  } catch {
+    // Not noted: a page that is offline waits for its rows no more, and shows that it has none
+    // (`useAwaitingSync`), while the device's are still to come.
     return false;
   }
   const { incompatibility, signedOut } = getSyncStatus();
   if (incompatibility || signedOut) return false;
+  const askedAt = performance.now();
   const signal = AbortSignal.timeout(GIVES_ROWS_MS);
   try {
     const response = await compatibleFetch(url, {
