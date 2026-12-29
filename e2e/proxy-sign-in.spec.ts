@@ -1,6 +1,7 @@
-import { expect, type Request, type Route, test } from './fixtures';
+import { expect, type Page, type Request, type Route, test } from './fixtures';
 import {
   APP_LOAD_TIMEOUT,
+  type CollectionId,
   changeSettings,
   endSession,
   expectBarOf,
@@ -60,6 +61,82 @@ for (const [what, url] of [
     await expectServer(page, account, 'bars', { timeZone: 'Asia/Tokyo' });
   });
 }
+
+/**
+ * Keeps the device from saying how far it has any of the account's rows, as a very slow one does, until
+ * released: another page holds the locks that this takes (`saveInOrder` in `lib/localStore.ts`).
+ */
+async function silenceDevice(page: Page, userId: string) {
+  const holder = await page.context().newPage();
+  await holder.goto('/api/health');
+  const collections: CollectionId[] = [
+    'bars',
+    'userSettings',
+    'grinders',
+    'burrZeroEvents',
+    'brewers',
+    'coffees',
+    'bags',
+    'freezeIntervals',
+    'brewLogs',
+    'caffeineEntries',
+  ];
+  await holder.evaluate(
+    (names) =>
+      Promise.all(
+        names.map(
+          (name) =>
+            new Promise<void>((held) => {
+              void navigator.locks.request(name, () => {
+                held();
+                return new Promise(() => {});
+              });
+            }),
+        ),
+      ),
+    collections.map((collection) => `dial-${userId}:${collection}:save`),
+  );
+  // Closing the page lets go of the locks.
+  return () => holder.close();
+}
+
+test('a slow device shows its own rows in the end while a proxy refuses the shapes', async ({
+  page,
+}) => {
+  test.slow();
+  const account = await signUpAtBar(page, 'Europe/Lisbon');
+  await expectStored(page, 'bars', [{ timeZone: 'Europe/Lisbon' }]);
+  let refusing = true;
+  await page.route('**/api/shapes/**', (route) =>
+    refusing ? route.fulfill(signInPage) : route.fallback(),
+  );
+  const release = await silenceDevice(page, account.user.id);
+  await page.reload();
+  // Ten seconds in, the page asks whether the server gives the rows instead.
+  await expect(syncStatus(page)).toHaveText('Offline', { timeout: APP_LOAD_TIMEOUT });
+  await expect(zoneShown(page, 'Europe/Lisbon')).toHaveCount(0);
+  await release();
+  await expect(zoneShown(page, 'Europe/Lisbon')).toBeVisible();
+  await expect(syncStatus(page)).toHaveText('Offline');
+
+  refusing = false;
+  await expect(syncStatus(page)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
+  await moveBar(page, 'Asia/Tokyo');
+  await expectServer(page, account, 'bars', { timeZone: 'Asia/Tokyo' });
+});
+
+test('a slow device’s page takes its rows from the server where no proxy refuses them', async ({
+  page,
+}) => {
+  test.slow();
+  const account = await signUpAtBar(page, 'Europe/Lisbon');
+  await expectStored(page, 'bars', [{ timeZone: 'Europe/Lisbon' }]);
+  const release = await silenceDevice(page, account.user.id);
+  await page.reload();
+  await expect(zoneShown(page, 'Europe/Lisbon')).toBeVisible({ timeout: APP_LOAD_TIMEOUT });
+  await expect(syncStatus(page)).toHaveCount(0);
+  await release();
+});
 
 test('an app is online again soon after a proxy lets its shapes through, though nothing changes', async ({
   page,

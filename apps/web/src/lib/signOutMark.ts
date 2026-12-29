@@ -1,4 +1,7 @@
+// `auth.ts` imports this file too. Neither may use the other while it loads.
 import { removedKey } from './auth';
+import { createStore } from './store';
+import { holdUpdateReload } from './useUpdateReloadBlocked';
 
 /**
  * How the tabs of a device know that an account is signing out: a mark in local storage, under
@@ -37,11 +40,125 @@ export function dropLeftMark(userId: string, mark: string) {
   if (markOf(userId) === mark) setMark(userId, null);
 }
 
-/** Held, shared with the others, by each tab that may save a change for the account. */
-const savingLock = (userId: string) => `${removedKey(userId)}:saving`;
-
 /** How long another tab's last changes to local storage can take to arrive here. */
 export const SETTLE_MS = 1000;
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, SETTLE_MS));
+
+/** Longer than anything takes that holds one of an account's locks, unless its tab is stuck. */
+const LOCK_LIMIT_MS = 20_000;
+
+/**
+ * Settles once `work` has begun with the lock `name` and is done, or has lost the lock to another tab.
+ * That does not stop it, so it is returned for its caller to wait for. Null if it did not begin.
+ */
+async function hold<T>(name: string, options: LockOptions, work: () => Promise<T> | T) {
+  const begun: Promise<T>[] = [];
+  await navigator.locks
+    .request(name, options, (lock) => {
+      if (!lock) return;
+      const working = (async () => work())();
+      begun.push(working);
+      return working;
+    })
+    .catch((error: unknown) => {
+      if (begun.length === 0) throw error;
+    });
+  const [working] = begun;
+  return working ? { working } : null;
+}
+
+/**
+ * Runs `work` with the lock `name`. A tab that has it for too long is stuck, and loses it. If it goes on
+ * after all, its own work does too, without the lock: so look before each step (`stillMarked`).
+ */
+export async function withLock<T>(name: string, work: () => Promise<T> | T): Promise<T> {
+  if (!navigator.locks) return work();
+  const signal = AbortSignal.timeout(LOCK_LIMIT_MS);
+  const held =
+    (await hold(name, { signal }, work).catch((error: unknown) => {
+      if (!signal.aborted) throw error;
+      return null;
+    })) ?? (await hold(name, { steal: true }, work));
+  if (!held) throw new Error(`Nobody was given the lock ${name}.`);
+  return held.working;
+}
+
+/** Runs `work` with the lock `name` unless a tab has it, and says whether it did. */
+export async function withFreeLock(name: string, work: () => Promise<void>): Promise<boolean> {
+  if (!navigator.locks) {
+    await work();
+    return true;
+  }
+  const held = await hold(name, { ifAvailable: true }, work);
+  await held?.working;
+  return held !== null;
+}
+
+/**
+ * Whether a sign-out may delete more. Not once the account has signed in again, which takes its mark
+ * away: what is on the device by then may be the new session's. Ask before each step.
+ */
+export type GoesOn = () => Promise<boolean>;
+
+/** How often to wait at most: the browser can be late with each timer of a tab that is hidden. */
+const MOST_SETTLES = 3;
+
+/** `GoesOn` for work that begins now, for as long as the account has `mark`. */
+export function stillMarked(userId: string, mark = LEAVING): GoesOn {
+  let looked = Date.now();
+  // Shared, as steps that run side by side may ask at once.
+  let settling: Promise<void> | null = null;
+  return async () => {
+    // This tab may have been asleep since, or in here, and not have heard yet of what others did.
+    for (let waits = 0; waits < MOST_SETTLES; waits += 1) {
+      if (!settling && Date.now() - looked <= 2 * SETTLE_MS) break;
+      const from = Date.now();
+      settling ??= settle().then(() => {
+        looked = from;
+        settling = null;
+      });
+      await settling;
+    }
+    looked = Date.now();
+    return markOf(userId) === mark;
+  };
+}
+
+const finishingSignOut = createStore(false);
+/** Whether a sign-in on this page waits for a sign-out of the same account. */
+export const useFinishingSignOut = finishingSignOut.use;
+
+/**
+ * Has `store` keep a new session once no tab deletes the account's data (`withAccountStorage`), or
+ * has taken too long to. Such a tab, and one that has yet to begin, sees that the mark is gone before
+ * there is anything of the new session to delete.
+ */
+export async function storeSession(userId: string, store: () => void) {
+  let isStored = false;
+  const storeAtOnce = async () => {
+    if (isHeld(userId)) return;
+    store();
+    isStored = true;
+  };
+  await withFreeLock(removedKey(userId), storeAtOnce);
+  if (isStored) return;
+  // The server has made a session that is not stored yet, which an update must not lose.
+  const allowReload = holdUpdateReload();
+  finishingSignOut.set(true);
+  try {
+    await withLock(removedKey(userId), async () => {
+      setMark(userId, null);
+      await settle();
+      store();
+    });
+  } finally {
+    finishingSignOut.set(false);
+    allowReload();
+  }
+}
+
+/** Held, shared with the others, by each tab that may save a change for the account. */
+const savingLock = (userId: string) => `${removedKey(userId)}:saving`;
 
 /**
  * Lets a sign-out know when this page can save no more changes for the account: it has heard of the
@@ -79,7 +196,9 @@ export async function countHeld(
 ): Promise<Unsent | null> {
   let leaves = false;
   // Never the same twice, for others to tell one that was left behind from the next.
-  setMark(userId, `counting ${Date.now()}`);
+  const mark = `counting ${Date.now()}`;
+  setMark(userId, mark);
+  const goesOn = stillMarked(userId, mark);
   try {
     // A tab that has yet to hear that the last count is over does not say that it may save again.
     const wait = (letGoAt.get(userId) ?? Number.NEGATIVE_INFINITY) + SETTLE_MS - performance.now();
@@ -94,10 +213,12 @@ export async function countHeld(
     });
     const pending = await Promise.race([count().catch(() => null), late]);
     clearTimeout(timer);
+    // The account has signed in again meanwhile. Nobody agreed to lose anything of that session.
+    if (!(await goesOn())) return { pending: null };
     leaves = pending !== null && pending <= agreed;
     return leaves ? null : { pending };
   } finally {
-    setMark(userId, leaves ? LEAVING : null);
+    if (markOf(userId) === mark) setMark(userId, leaves ? LEAVING : null);
     if (!leaves) letGoAt.set(userId, performance.now());
   }
 }

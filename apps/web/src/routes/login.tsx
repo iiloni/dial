@@ -20,6 +20,7 @@ import {
 } from '@/lib/auth';
 import { authRedirectSearchSchema, authReturnTo } from '@/lib/authRedirect';
 import { choosesServer, getServerUrl, needsServerUrl } from '@/lib/serverUrl';
+import { useFinishingSignOut } from '@/lib/signOutMark';
 
 export const Route = createFileRoute('/login')({
   validateSearch: authRedirectSearchSchema,
@@ -44,6 +45,7 @@ function LoginPage() {
   const prefill = invite ? undefined : devCredentials;
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const finishingSignOut = useFinishingSignOut();
   // Reached to add another account, or after the session in use ended (Throw's ADR 0016).
   const [signedIn] = useState(() => getAccounts()[0]);
 
@@ -158,7 +160,11 @@ function LoginPage() {
           </p>
         )}
         <Button type="submit" disabled={pending}>
-          {mode === 'sign-in' ? 'Sign in' : 'Create account'}
+          {finishingSignOut
+            ? 'Finishing sign-out…'
+            : mode === 'sign-in'
+              ? 'Sign in'
+              : 'Create account'}
         </Button>
         <Button
           type="button"

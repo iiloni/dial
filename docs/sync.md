@@ -96,7 +96,11 @@ requests that are refused at once share one question, which gets 10 seconds, and
 - Better Auth's client forgets the user over any 401, so one without the header reaches it as a 503 (`lib/auth.ts`), and the
   admin's pages stay open. A sign-in is left out: a wrong password behind such a proxy must still say so.
 - While a proxy's 401 keeps the shapes from the app, the server gives no rows, so a page goes on waiting for a slow device's
-  own (`areShapesRefused`).
+  own (`serverGivesRows`, under [Known limits](#known-limits)). A page that has asked for no shape yet hears of the refusal from
+  that question. It notes that, and any other failure of the shape, as the shape's own request would, so it says "Offline"
+  too. Rows in answer to it end nothing and are no return of the server: the shape's own request follows, and tells. A failure
+  of the compatibility check before it is not noted. A page that is offline stops waiting (`useAwaitingSync`), and would show
+  that it has no rows while the device's are still to come.
 - The app then stays offline until a shape is answered, which for one in which nothing changes takes the server 20 seconds. So
   a request that is held for two, or for twice as long as the proxy last took to refuse it, counts as let through
   (`noteLetThrough`). That ends "Offline" once no shape is refused any
@@ -361,8 +365,33 @@ were none.
 A page with an open form stays when its account signs out in another tab, until the form is closed. If the account is back
 by then, the page loads again all the same, once what the form became is stored: its rows and its outbox were deleted.
 
-In the browser, that next page can start before a closed tab's files are let go. It then tries again in the
-background for two seconds, so that no start waits, and each time only if the account is still signed out.
+In the browser, that next page can start before a closed tab's files are let go, or while another tab is still deleting. It
+then tries again in the background for two seconds, so that no start waits, and each time only if the account is still signed
+out and no other tab is at it.
+
+**A sign-in does not wait for good for a tab that is stuck.** An account can sign in again in one tab while another still
+deletes its data. Both hold the account's lock (`withAccountStorage`), so the sign-in waits (`storeSession` in
+`lib/signOutMark.ts`), whether by the form, an invite or "Add account". Its button says "Finishing sign-out…" meanwhile.
+After 20 seconds, longer than a sign-out takes, it takes the lock from that tab (`withLock`), as does another sign-out of the
+account. So neither waits for the stuck tab twice.
+
+- It takes the mark away first, and stores the new session a second later. A tab that is late to hear of that can only delete
+  what is old.
+- Whoever deletes looks for the mark before each step (`stillMarked`), and deletes nothing more once it is gone. If its last
+  look is more than two seconds old, the tab may just have woken up, so it gives other tabs' changes a second to arrive
+  first. That makes a sign-out a second longer when the server is slow to answer. A count of the changes that was stuck asks
+  its user again.
+- What the stuck tab itself still has of the changes that its user agreed to lose is never sent, though the mark is gone.
+- The same goes for a sign-out that has not begun to delete, as while it asks the server: the sign-in takes the mark, which
+  calls the sign-out off. The old session still ends on the server.
+- The sign-in page opens nobody's data, so it is shown at once and does not wait for such a sign-out. Any other page of the
+  account waits before it shows anything, until that sign-out is over or its tab closes. A limit there could undo one that is
+  only slow, which its user has confirmed.
+- Without Web Locks nothing says that a tab is deleting, so the sign-in waits for that second only.
+- A limit alone was not enough: a tab that woke later would have deleted the new session's data.
+- What is left: if the page that signs in closes within that second, it has not signed in, and what the sign-out had yet to
+  delete stays on the device until the account signs in and out again. A step that a stuck tab had already begun cannot be
+  called back either.
 
 A session that ended is not a sign-out. Its rows and its queue stay, `SyncIndicator` says so and offers to sign
 in again, and the queue goes on with the new session. Another account that signs in instead sees none of it.
@@ -504,9 +533,15 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
     deletes it.
   - A two-tab test that fails without one of those errors found something else.
 - **When the device's database answers nothing for 10 seconds** (`READ_MS`, `localStore.ts`), a page goes on
-  without it. While the server answers, it takes those collections from there and saves none of them. Offline
+  without it. It takes each such collection from the server, if that would give its rows, and saves none of them. Otherwise
   it opens without rows, and shows them if the database answers after all, a moment before the changes that
   the server has taken. A database that is only slow is waited for.
+  - Otherwise means without a connection, behind a proxy that refuses the shape, while the server fails or takes longer than ten
+    seconds over it, and while sync waits for an update or a sign-in. The device's rows are all there is then.
+  - The compatibility check does not tell of such a proxy, and a page asks for no shape before the device has said how far its
+    rows go. So the page asks for the collection's own shape, from the start of its log, and leaves the answer unread
+    (`serverGivesRows` in `lib/compatibility.ts`).
+  - The database can answer meanwhile, for this collection or another. Then its ten seconds begin again.
 - An update can still fail to take over in Chromium when another tab loads one of the app's own files in the few
   milliseconds in which the old service worker stops. Pressing "Reload to update" again does not help. Reloading the
   page does, though that reload can hang. Nothing is lost.

@@ -4,11 +4,11 @@ import {
   activateAccount,
   authClient,
   clearAuthToken,
+  currentPath,
   followAccountNumber,
   forgetAccount,
   getAccounts,
   getSignedInUser,
-  isSigningOut,
   pageAccountGone,
   pageAccountLeftBy,
   removedKey,
@@ -24,12 +24,16 @@ import {
   callOffSignOut,
   countHeld,
   dropLeftMark,
+  type GoesOn,
   isHeld,
   isLeaving,
   markLeaving,
   markOf,
   SETTLE_MS,
+  stillMarked,
   type Unsent,
+  withFreeLock,
+  withLock,
 } from './signOutMark';
 import { getSyncStatus } from './syncStatus';
 import { isUpdateReloadBlocked, watchUpdateReloadBlocked } from './useUpdateReloadBlocked';
@@ -91,16 +95,20 @@ function whileSigningOut(userId: string, agreed: number | null, leave: () => Pro
     }
     try {
       await leave();
-    } finally {
+    } catch (error) {
       if (isListed(userId)) callOffSignOut(userId);
+      throw error;
     }
     return null;
   };
-  return navigator.locks ? navigator.locks.request(signOutLock(userId), run) : run();
+  return withLock(signOutLock(userId), run);
 }
 
 /** Without Web Locks nothing says that a sign-out has ended, so it gets the time one can take. */
 const SIGN_OUT_LIMIT_MS = 30_000;
+
+/** The sign-in page opens nobody's data (`_app.tsx` does). Going back from it opens the account's. */
+const isSignInPage = () => currentPath() === '/login';
 
 let resolving = false;
 /** Whether this page opened its account's data while that was signing out, so without its queue. */
@@ -115,7 +123,8 @@ async function resolveInterruptedSignOut() {
   if (resolving || !userId || !isHeld(userId)) return;
   resolving = true;
   try {
-    // Waits for the tab that is signing it out to finish or close.
+    // Waits for the tab that is signing it out to finish or close, however long: one that is only slow
+    // must not have a sign-out undone that its user confirmed.
     if (navigator.locks)
       await navigator.locks.request(signOutLock(userId), async () => {
         // That tab let go of it.
@@ -131,7 +140,7 @@ async function resolveInterruptedSignOut() {
         // Not that of a count which began since.
         if (isListed(userId)) dropLeftMark(userId, mark);
       }
-    if (openedMarked && isListed(userId) && !isHeld(userId)) {
+    if (openedMarked && !isSignInPage() && isListed(userId) && !isHeld(userId)) {
       // A draft, or a change that only this page has, is worth more than showing the queue, which the
       // next load does.
       await prepareToLeavePage();
@@ -219,12 +228,12 @@ export function followAccountChanges() {
 async function clearSignedOut() {
   const userId = pageUser?.id;
   if (!userId) return;
-  await Promise.resolve(
-    withAccountStorage(userId, async () => {
-      if (isSigningOut() && pageAccountGone()) await clearLocalData(userId);
-    }),
+  const goesOn = stillMarked(userId);
+  const isGone = async () => (await goesOn()) && pageAccountGone();
+  await withAccountStorage(userId, async () => {
+    if (await isGone()) await clearLocalData(userId, isGone);
     // The next page to load finds what is left (`finishSignOuts`).
-  ).catch(() => {});
+  }).catch(() => {});
 }
 
 /** Whether this page load is the one a switch asked for. True once. */
@@ -243,8 +252,12 @@ export async function finishSignOuts() {
   const own = pageUser?.id;
   // This page's own account first: marked, its outbox does not open (`openOutbox`), and what is
   // queued would be missing from the screen. Without Web Locks that would take too long to wait
-  // for, so the page loads again afterwards.
-  if (navigator.locks) await resolveInterruptedSignOut();
+  // for, so the page loads again afterwards. Nor does the sign-in page wait for a tab that may be
+  // stuck: signing in takes the mark away (`storeSession`).
+  if (navigator.locks) {
+    const resolved = resolveInterruptedSignOut();
+    if (!isSignInPage()) await resolved;
+  }
   openedMarked = own !== undefined && isLeaving(own) && isListed(own);
   const prefix = removedKey('');
   const userIds = Object.keys(localStorage)
@@ -261,14 +274,18 @@ export async function finishSignOuts() {
 async function deleteLeft(userIds: string[], isLastTry = false) {
   const inUse: string[] = [];
   for (const userId of userIds) {
-    await withAccountStorage(userId, async () => {
-      // One still listed was cut short (`resolveInterruptedSignOut`), or signed in again.
-      if (!isLeaving(userId) || isListed(userId)) return;
+    const goesOn = stillMarked(userId);
+    // One still listed was cut short (`resolveInterruptedSignOut`), or signed in again.
+    const isGone = async () => (await goesOn()) && !isListed(userId);
+    // Not waited for: another tab that has the lock is deleting it, and this page starts meanwhile.
+    const isFree = await withFreeLock(removedKey(userId), async () => {
+      if (!(await isGone())) return;
       // A tab that has it open deletes it as it leaves. The mark stays until all is gone.
-      const left = await deleteData(userId, isLastTry);
-      if (left === 'nothing') localStorage.removeItem(removedKey(userId));
+      const left = await deleteData(userId, isGone, isLastTry);
+      if (left === 'nothing' && (await isGone())) localStorage.removeItem(removedKey(userId));
       if (left === 'in use') inUse.push(userId);
     });
+    if (!isFree) inUse.push(userId);
   }
   return inUse;
 }
@@ -294,9 +311,9 @@ async function tryAgain(userIds: string[]) {
 }
 
 /** Deletes an account's data, and answers what is left of it. */
-async function deleteData(userId: string, isLastTry = false) {
+async function deleteData(userId: string, goesOn: GoesOn, isLastTry = false) {
   try {
-    await clearLocalData(userId);
+    await clearLocalData(userId, goesOn);
     return 'nothing';
   } catch (error) {
     if (isInUse(error) && !isLastTry) return 'in use';
@@ -328,6 +345,7 @@ export async function signOutAccount(
   const { id } = account.user;
   let inUse = false;
   const unsent = await whileSigningOut(id, agreed, async () => {
+    const goesOn = stillMarked(id);
     // Offline the server keeps the session until it expires; the device forgets it either way.
     await fetch(`${getServerUrl()}/api/auth/sign-out`, {
       method: 'POST',
@@ -339,9 +357,9 @@ export async function signOutAccount(
     }).catch(() => undefined);
     await withAccountStorage(id, async () => {
       // A fresh sign-in can finish while the old session is being revoked remotely.
-      if (!isLeaving(id)) return;
+      if (!(await goesOn())) return;
       forgetAccount(id);
-      inUse = (await deleteData(id)) === 'in use';
+      inUse = (await deleteData(id, goesOn)) === 'in use';
     });
   });
   // This page stays, so no start follows to do it.
@@ -356,16 +374,19 @@ export async function signOutAccount(
 export async function signOutCurrentAccount(agreed: number | null): Promise<Unsent | null> {
   const user = getSignedInUser();
   const leave = async () => {
+    const goesOn = user && stillMarked(user.id);
     // Offline the server keeps the session until it expires; the device forgets it either way.
     await authClient
       .signOut({ fetchOptions: { signal: AbortSignal.timeout(5000) } })
       .catch(() => undefined);
-    if (!user) return clearAuthToken();
+    if (!user || !goesOn) return clearAuthToken();
     await withAccountStorage(user.id, async () => {
-      if (!isLeaving(user.id)) return;
+      if (!(await goesOn())) return;
       clearAuthToken();
-      await deleteData(user.id);
+      await deleteData(user.id, goesOn);
     });
+    // What follows writes the list of accounts, and another tab can have added one while this was stuck.
+    await goesOn();
   };
   if (user) {
     const unsent = await whileSigningOut(user.id, agreed, leave);

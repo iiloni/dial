@@ -50,6 +50,8 @@ const mocks = vi.hoisted(() => ({
   leave: () => {},
   /** Has the open page hear that another tab deleted the outbox, as it signed the account out. */
   onDeleted: () => {},
+  /** Has the open page delete what it has of the account, as it signs that out. */
+  clear: async (_goesOn: () => Promise<boolean>) => {},
   /** Whether the open page says that it may still save changes. */
   saving: false,
   /** The locks by which the open page tells of the finished writes that are still stored. */
@@ -79,7 +81,11 @@ vi.mock('./shapeFetch', () => ({
       mocks.streams.set(pathname.split('/').at(-1) ?? '', { live, answer: resolve });
     }),
 }));
-vi.mock('./localData', () => ({ registerLocalData: vi.fn() }));
+vi.mock('./localData', () => ({
+  registerLocalData: (_: string, clear: typeof mocks.clear) => {
+    mocks.clear = clear;
+  },
+}));
 vi.mock('./localStore', async (importOriginal) => {
   const original = await importOriginal<typeof import('./localStore')>();
   return {
@@ -2626,6 +2632,31 @@ describe('while its account is signing out, the outbox', () => {
     await vi.waitFor(() => expect(sent()).toEqual(['create Attic']));
     await vi.waitFor(() => expect(mocks.stored.size).toBe(0));
   });
+
+  it.each([
+    ['with', false],
+    ['without', true],
+  ])(
+    'never sends what its own sign-out deleted, in a tab %s the outbox that is stuck since',
+    async (_, follows) => {
+      mocks.follows = follows;
+      await load();
+      const answer = answerLater();
+      ignore(createAll('Kitchen', 'Garden'));
+      await vi.waitFor(() => expect(sent()).toEqual(['create Kitchen']));
+      signOut();
+      answer();
+      await vi.advanceTimersByTimeAsync(100);
+      await mocks.clear(async () => true);
+      // The account signs in again without waiting for this page to go.
+      goOnSignedIn();
+      online();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(sent()).toEqual(['create Kitchen']);
+      expect(mocks.toast).not.toHaveBeenCalled();
+      expect(closing()).toBe(false);
+    },
+  );
 
   it('never stores again what was deleted as it was on its way, whatever comes of that', async () => {
     let lose = () => {};

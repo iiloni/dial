@@ -25,7 +25,7 @@ Paths are in `apps/web/src/lib`. Start in `collections.ts`: `write()` and the en
 | `finishedWrites.ts` | Takes what is done out of the outbox, in order also when the device's storage fails |
 | `compatibility.ts`, `shapeFetch.ts` | The protocol, an ended session, and answers that are not Electric's |
 | `shapeRetry.ts` | When a stream that got no answer tries again |
-| `signOutMark.ts` | Whether an account is signing out, or its changes are being counted for that: nothing is saved or sent then |
+| `signOutMark.ts` | Whether an account is signing out, or its changes are being counted for that: nothing is saved or sent then. And the account's locks, with what lets a sign-in go ahead of a stuck sign-out |
 | `writeRequests.ts` | Request bodies from what the outbox kept of a change |
 | `syncStatus.ts` | What `SyncIndicator` shows |
 | `localData.ts`, `leavePage.ts` | Deleting an account's data, and leaving a page only when nothing is lost by it |
