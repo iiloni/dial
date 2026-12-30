@@ -379,8 +379,10 @@ account. So neither waits for the stuck tab twice.
   what is old.
 - Whoever deletes looks for the mark before each step (`stillMarked`), and deletes nothing more once it is gone. If its last
   look is more than two seconds old, the tab may just have woken up, so it gives other tabs' changes a second to arrive
-  first. That makes a sign-out a second longer when the server is slow to answer. A count of the changes that was stuck asks
-  its user again.
+  first. That makes a sign-out a second longer when the server is slow to answer. The browser can be late with every timer of
+  a hidden tab, so it waits three times at most. If the last wait was late too, it asks the browser for a Web Lock before it
+  looks (`hearOthers`): a timer that is overdue as a tab wakes can run before the tab hears of what others did, and the answer
+  comes after that. A count of the changes that was stuck looks in the same way, and asks its user again.
 - Closing the database cuts off a read or a save, which then never ends. The tab gives up its turns once the database has closed,
   also if that failed (`untilClosed` in `lib/localStore.ts`), or the new session could not read or save that collection on the
   device while the stuck tab is open. Not sooner: until then it could still save an old row over a new one. So a

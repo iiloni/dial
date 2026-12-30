@@ -354,6 +354,55 @@ describe('signing in to an account', () => {
     expect(asked).toHaveBeenCalledExactlyOnceWith(true);
   });
 
+  describe('while a tab sleeps through its last wait', () => {
+    /** Has this tab hear that the mark is gone only with the browser's answer about a lock. */
+    function hearLate() {
+      const start = globalThis.setTimeout;
+      vi.stubGlobal('setTimeout', (run: () => void) => start(run, 60_000));
+      // As Chromium does when a tab wakes: the overdue timer runs first, then what other tabs did
+      // arrives, and then the answer.
+      const { locks } = navigator;
+      const hear = vi.fn();
+      const request = (name: string, options: LockOptions, act: () => void) => {
+        if (name === 'mark:ada:hear') {
+          hear();
+          localStorage.removeItem('mark:ada');
+        }
+        return locks.request(name, options, act);
+      };
+      vi.stubGlobal('navigator', { locks: { request } });
+      return hear;
+    }
+
+    it('is seen by its sign-out', async () => {
+      mark();
+      const goesOn = stillMarked('ada');
+      vi.setSystemTime(Date.now() + 60_000);
+      const hear = hearLate();
+      const asked = vi.fn();
+      void goesOn().then(asked);
+      await vi.advanceTimersByTimeAsync(170_000);
+      expect(hear).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(asked).toHaveBeenCalledExactlyOnceWith(false);
+    });
+
+    it('is seen by its count, which then signs nobody out', async () => {
+      const hear = hearLate();
+      count.mockImplementation(async () => {
+        vi.setSystemTime(Date.now() + 60_000);
+        return 0;
+      });
+      const counted = vi.fn();
+      void countHeld('ada', 5, count).then(counted);
+      await vi.advanceTimersByTimeAsync(170_000);
+      expect(hear).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(counted).toHaveBeenCalledExactlyOnceWith({ pending: null });
+      expect(isHeld('ada')).toBe(false);
+    });
+  });
+
   it('is not signed out by a count that was stuck', async () => {
     let answer = (_: number) => {};
     count.mockReturnValue(
