@@ -718,6 +718,57 @@ it('does not hold up a sign-out when the database never closes', async () => {
   }
 });
 
+it.each([
+  ['closes', undefined],
+  // As SQLite says when a statement still runs. The package has ended its worker all the same.
+  ['fails to close', new Error('unable to close')],
+])(
+  'lets other tabs read a collection once it %s, though its own read never ends',
+  async (_, error) => {
+    let end = () => {};
+    shareSqlite();
+    const database = await mocks.open();
+    mocks.open.mockResolvedValueOnce({
+      ...database,
+      // The worker is ended as the database closes, and answers nothing that it was asked before.
+      execute: (sql: string, params: readonly unknown[]) =>
+        sql.includes('FROM collection_metadata')
+          ? new Promise(() => {})
+          : database.execute(sql, params),
+      close: () =>
+        new Promise<void>((resolve, reject) => {
+          end = () => (error ? reject(error) : resolve());
+        }),
+    });
+    const openBags = async () => {
+      const local = await openLocalDatabase('cut-off-test');
+      const adapter = local?.persistence.resolvePersistenceForCollection?.({
+        collectionId: 'bags',
+        mode: 'sync-present',
+      }).adapter;
+      if (!local || !adapter) throw new Error('Database failed to open');
+      // Makes the tables.
+      await adapter.getStreamPosition?.('bags');
+      return { local, adapter };
+    };
+    const stuck = await openBags();
+    const cutOff = vi.fn();
+    void stuck.adapter.loadCollectionMetadata?.('bags').then(cutOff, cutOff);
+    const other = await openBags();
+    const read = vi.fn();
+    void other.adapter.loadCollectionMetadata?.('bags').then(read);
+    const gone = stuck.local.destroy(goesOn).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Until then it could still save.
+    expect(read).not.toHaveBeenCalled();
+    end();
+    await gone;
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith([]));
+    // Told that the device has nothing, the page that closed it would ask the server for everything.
+    expect(cutOff).not.toHaveBeenCalled();
+  },
+);
+
 describe('deleting a database whose files are partly in use', () => {
   const inUse = new DOMException('In use', 'NoModificationAllowedError');
 
@@ -840,6 +891,35 @@ describe('starting several tabs at once', () => {
     waited.abort();
     expect(await starting).toHaveLength(3);
   });
+
+  it.each(['has its turn', 'still waits for its turn'])(
+    'does not wait for one that closed its database while it %s',
+    async (when) => {
+      shareSqlite();
+      let turns = Promise.resolve();
+      let beginTurns = () => {};
+      if (when !== 'has its turn')
+        turns = new Promise((resolve) => {
+          beginTurns = resolve;
+        });
+      useLocks((name, _options, hold) => {
+        if (!name.endsWith(':start')) return hold();
+        turns = turns.then(hold);
+        return turns;
+      });
+      const database = await mocks.open();
+      const execute = vi.fn(() => new Promise(() => {}));
+      mocks.open.mockResolvedValueOnce({ ...database, execute, close: async () => {} });
+      const stuck = await openTab();
+      void start(stuck);
+      if (when === 'has its turn') await vi.waitFor(() => expect(execute).toHaveBeenCalled());
+      await stuck?.destroy(goesOn);
+      beginTurns();
+      const other = await openTab();
+      expect(await start(other)).toHaveLength(3);
+      await turns;
+    },
+  );
 });
 
 it('rejects an outbox count when its transactions store cannot be read', async () => {
