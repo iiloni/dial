@@ -102,8 +102,8 @@ export type GoesOn = () => Promise<boolean>;
 
 /**
  * Lets in what other tabs did while this one was asleep. A timer that is overdue as a tab wakes can run
- * before it hears of that. An answer from the browser, which no timer holds up, comes after it. Nobody
- * holds this lock alone, so it is free at once, and it is none that a sign-in waits for.
+ * before it hears of that. An answer from the browser, which no timer holds up, comes after it, as
+ * measured in Chromium. Nobody holds this lock alone, so it is free at once, and no sign-in waits for it.
  */
 const hearOthers = async (userId: string) => {
   const name = `${removedKey(userId)}:hear`;
@@ -129,8 +129,9 @@ export function stillMarked(userId: string, mark = LEAVING): GoesOn {
       });
       await settling;
     }
-    // The last wait was late too, and the tab may only just have woken up.
-    if (Date.now() - looked > 2 * SETTLE_MS) await hearOthers(userId);
+    // A new session is stored that long after the mark is gone, so there can be one by now. The last
+    // wait may have been late too, and the tab may only just have woken up.
+    if (Date.now() - looked > SETTLE_MS) await hearOthers(userId);
     looked = Date.now();
     return markOf(userId) === mark;
   };
