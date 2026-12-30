@@ -672,7 +672,11 @@ const TURN_MS = 3000;
  * statement. In Firefox that takes far longer than the statement, and a collection starts with
  * more than a dozen.
  */
-function startInTurn(database: BrowserWASQLiteDatabase, name: string): BrowserWASQLiteDatabase {
+function startInTurn(
+  database: BrowserWASQLiteDatabase,
+  name: string,
+  closed: Promise<void>,
+): BrowserWASQLiteDatabase {
   let running = 0;
   let turn: Promise<void> | undefined;
   let endTurn = () => {};
@@ -682,9 +686,10 @@ function startInTurn(database: BrowserWASQLiteDatabase, name: string): BrowserWA
       navigator.locks
         .request(`${name}:start`, { signal }, () => {
           begin();
-          return new Promise<void>((end) => {
+          const ended = new Promise<void>((end) => {
             endTurn = end;
           });
+          return Promise.race([ended, closed]);
         })
         .catch(fail);
       // A tab that is stuck must not keep the others from starting.
@@ -703,6 +708,26 @@ function startInTurn(database: BrowserWASQLiteDatabase, name: string): BrowserWA
       }
     },
   };
+}
+
+/**
+ * Adds when the database has closed, for this tab to give up its turns then. What closing cuts off
+ * never ends, so a tab that is stuck after that would keep them from the account's next session.
+ */
+function untilClosed(database: BrowserWASQLiteDatabase) {
+  let letGo = () => {};
+  const closed = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  const close = async () => {
+    try {
+      await database.close?.();
+    } finally {
+      // Only now can this page save nothing more, also if closing failed: its worker has ended.
+      letGo();
+    }
+  };
+  return { database: { ...database, close }, closed };
 }
 
 /**
@@ -738,13 +763,15 @@ async function openBrowserDatabase(
   if (!navigator.storage?.getDirectory || !navigator.locks?.request)
     throw new Error('Local SQLite requires OPFS and Web Locks');
   const sqlite = await import('@tanstack/browser-db-sqlite-persistence');
-  const database = await openInTurn(() =>
-    sqlite.openBrowserWASQLiteOPFSDatabase({ databaseName: databaseFile(name) }),
+  const { database, closed } = untilClosed(
+    await openInTurn(() =>
+      sqlite.openBrowserWASQLiteOPFSDatabase({ databaseName: databaseFile(name) }),
+    ),
   );
   try {
-    return browserStore(name, startInTurn(database, name), sqlite, onUnread);
+    return browserStore(name, startInTurn(database, name, closed), closed, sqlite, onUnread);
   } catch (error) {
-    await database.close?.();
+    await database.close();
     throw error;
   }
 }
@@ -752,6 +779,7 @@ async function openBrowserDatabase(
 function browserStore(
   name: string,
   database: BrowserWASQLiteDatabase,
+  closed: Promise<void>,
   {
     BrowserCollectionCoordinator,
     createBrowserWASQLitePersistence,
@@ -791,11 +819,24 @@ function browserStore(
   coordinator.publish = () => {};
   const subscribe = coordinator.subscribe.bind(coordinator);
   coordinator.subscribe = (collectionId) => subscribe(collectionId, () => {});
-  const { resolve, ...device } = orderedAdapters(
-    persistence,
-    (id, save) => navigator.locks.request(`${name}:${id}:save`, save),
-    onUnread,
-  );
+  let isClosed = false;
+  void closed.then(() => {
+    isClosed = true;
+  });
+  const inTurn: SaveQueue = (id, save) =>
+    new Promise((resolve, reject) => {
+      // Told that the device has nothing, the page would ask the server for everything.
+      const fail = (error: unknown) => {
+        if (!isClosed) reject(error);
+      };
+      const work = () => {
+        const saving = save();
+        saving.then(resolve, fail);
+        return Promise.race([saving, closed]);
+      };
+      navigator.locks.request(`${name}:${id}:save`, work).catch(fail);
+    });
+  const { resolve, ...device } = orderedAdapters(persistence, inTurn, onUnread);
   return {
     persistence: {
       ...persistence,

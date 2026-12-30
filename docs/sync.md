@@ -381,6 +381,9 @@ account. So neither waits for the stuck tab twice.
   look is more than two seconds old, the tab may just have woken up, so it gives other tabs' changes a second to arrive
   first. That makes a sign-out a second longer when the server is slow to answer. A count of the changes that was stuck asks
   its user again.
+- Closing the database cuts off a read or a save, which then never ends. The tab gives up its turns once the database has closed,
+  also if that failed (`untilClosed` in `lib/localStore.ts`), or the new session could not read or save that collection on the
+  device while the stuck tab is open. Not sooner: until then it could still save an old row over a new one.
 - What the stuck tab itself still has of the changes that its user agreed to lose is never sent, though the mark is gone.
 - The same goes for a sign-out that has not begun to delete, as while it asks the server: the sign-in takes the mark, which
   calls the sign-out off. The old session still ends on the server.
