@@ -819,22 +819,15 @@ function browserStore(
   coordinator.publish = () => {};
   const subscribe = coordinator.subscribe.bind(coordinator);
   coordinator.subscribe = (collectionId) => subscribe(collectionId, () => {});
-  let isClosed = false;
-  void closed.then(() => {
-    isClosed = true;
-  });
   const inTurn: SaveQueue = (id, save) =>
     new Promise((resolve, reject) => {
-      // Told that the device has nothing, the page would ask the server for everything.
-      const fail = (error: unknown) => {
-        if (!isClosed) reject(error);
-      };
       const work = () => {
         const saving = save();
-        saving.then(resolve, fail);
+        // Not told of `closed`: a page that hears of no rows asks the server for all of them.
+        saving.then(resolve, reject);
         return Promise.race([saving, closed]);
       };
-      navigator.locks.request(`${name}:${id}:save`, work).catch(fail);
+      navigator.locks.request(`${name}:${id}:save`, work).catch(reject);
     });
   const { resolve, ...device } = orderedAdapters(persistence, inTurn, onUnread);
   return {

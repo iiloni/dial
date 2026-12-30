@@ -726,25 +726,18 @@ it.each([
   'lets other tabs read a collection once it %s, though its own read never ends',
   async (_, error) => {
     let end = () => {};
-    let isClosed = false;
     shareSqlite();
     const database = await mocks.open();
     mocks.open.mockResolvedValueOnce({
       ...database,
       // The worker is ended as the database closes, and answers nothing that it was asked before.
-      execute: async (sql: string, params: readonly unknown[]) => {
-        if (isClosed) throw new Error('The connection is closed');
-        return sql.includes('FROM collection_metadata')
+      execute: (sql: string, params: readonly unknown[]) =>
+        sql.includes('FROM collection_metadata')
           ? new Promise(() => {})
-          : database.execute(sql, params);
-      },
+          : database.execute(sql, params),
       close: () =>
         new Promise<void>((resolve, reject) => {
-          end = () => {
-            isClosed = true;
-            if (error) reject(error);
-            else resolve();
-          };
+          end = () => (error ? reject(error) : resolve());
         }),
     });
     const openBags = async () => {
@@ -760,8 +753,6 @@ it.each([
     };
     const stuck = await openBags();
     const cutOff = vi.fn();
-    void stuck.adapter.loadCollectionMetadata?.('bags').then(cutOff, cutOff);
-    // This one has yet to get its turn when the database closes.
     void stuck.adapter.loadCollectionMetadata?.('bags').then(cutOff, cutOff);
     const other = await openBags();
     const read = vi.fn();

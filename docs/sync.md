@@ -383,7 +383,8 @@ account. So neither waits for the stuck tab twice.
   its user again.
 - Closing the database cuts off a read or a save, which then never ends. The tab gives up its turns once the database has closed,
   also if that failed (`untilClosed` in `lib/localStore.ts`), or the new session could not read or save that collection on the
-  device while the stuck tab is open. Not sooner: until then it could still save an old row over a new one.
+  device while the stuck tab is open. Not sooner: until then it could still save an old row over a new one. So a
+  database that never closes keeps those turns until its tab does.
 - What the stuck tab itself still has of the changes that its user agreed to lose is never sent, though the mark is gone.
 - The same goes for a sign-out that has not begun to delete, as while it asks the server: the sign-in takes the mark, which
   calls the sign-out off. The old session still ends on the server.
