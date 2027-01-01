@@ -162,6 +162,8 @@ export async function storeSession(userId: string, store: () => void) {
     await withLock(removedKey(userId), async () => {
       setMark(userId, null);
       await settle();
+      // The list of accounts that `store` adds to may have changed while this tab was asleep.
+      await hearOthers(userId);
       store();
     });
   } finally {

@@ -400,6 +400,24 @@ describe('signing in to an account', () => {
       expect(await asked).toBe(false);
     });
 
+    it('is heard of by a sign-in that waited, before it stores its list of accounts', async () => {
+      mark();
+      localStorage.setItem('accounts', 'old');
+      const { request } = navigator.locks;
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: async (name: string, options: LockOptions, act: () => void) => {
+            if (name === 'mark:ada:hear') localStorage.setItem('accounts', 'new');
+            return request.call(navigator.locks, name, options, act);
+          },
+        },
+      });
+      const seen: (string | null)[] = [];
+      void storeSession('ada', () => void seen.push(localStorage.getItem('accounts')));
+      await vi.advanceTimersByTimeAsync(SETTLE_MS + 10);
+      expect(seen).toEqual(['new']);
+    });
+
     it('is seen by its count, which then signs nobody out', async () => {
       haveTimersLate();
       count.mockImplementation(async () => {
