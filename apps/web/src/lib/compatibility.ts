@@ -67,6 +67,13 @@ let shapeReturnedAt = Number.NEGATIVE_INFINITY;
 let checkReturnedAt = Number.NEGATIVE_INFINITY;
 /** Tells later of a return by the check that came too soon after the last. */
 let heldBack: ReturnType<typeof setTimeout> | undefined;
+/** The same for a return that a shape told of too soon. */
+let shapeHeldBack: ReturnType<typeof setTimeout> | undefined;
+/**
+ * When each shape last got through after a failure, by path, and not sooner than `RETURNS_APART_MS` after
+ * the time before. Since the outbox last got to another change.
+ */
+const gotThroughAt = new Map<string, number>();
 /** Something in front of the server refused the last write, as it may refuse the next. */
 let writeRefused = false;
 /** The requests that change something and are on their way, past the check before them. */
@@ -96,10 +103,26 @@ export const isWriteUnderWay = () => writesUnderWay > 0;
  * take a while to stream, and the server can come and go meanwhile.
  */
 export function noteFirstTry() {
-  clearTimeout(heldBack);
-  heldBack = undefined;
+  dropHeldBack();
+  gotThroughAt.clear();
   shapeReturnedAt = checkReturnedAt = Number.NEGATIVE_INFINITY;
+}
+
+/** Forgets the returns that are yet to be told of. */
+function dropHeldBack() {
+  clearTimeout(heldBack);
+  clearTimeout(shapeHeldBack);
+  heldBack = undefined;
   for (const [shape, isBack] of awayShapes) if (isBack) awayShapes.delete(shape);
+}
+
+/**
+ * Whether the next answer to a shape can tell of a return: its last request failed, and it has not just
+ * been back. Otherwise one whose live requests alone fail would be asked for its rows over and over.
+ */
+export function canTellOfReturn(shape: string) {
+  const at = gotThroughAt.get(shape) ?? Number.NEGATIVE_INFINITY;
+  return awayShapes.get(shape) === false && performance.now() >= at + RETURNS_APART_MS;
 }
 
 /**
@@ -107,13 +130,25 @@ export function noteFirstTry() {
  * restored, so it does not always tell.
  */
 function shapeIsBack(shape: string) {
+  if (canTellOfReturn(shape)) gotThroughAt.set(shape, performance.now());
   if (writeRefused) awayShapes.delete(shape);
   if (!awayShapes.has(shape)) return;
-  if (performance.now() < shapeReturnedAt + RETURNS_APART_MS) {
-    // Its next answer tells, once the time is over.
-    awayShapes.set(shape, true);
+  awayShapes.set(shape, true);
+  clearTimeout(shapeHeldBack);
+  const wait = shapeReturnedAt + RETURNS_APART_MS - performance.now();
+  if (wait <= 0) {
+    tellOfShapes();
     return;
   }
+  // Told of once the time is over, as the server can hold the shape's next request for long.
+  shapeHeldBack = setTimeout(() => {
+    // If any is away again, the next return tells.
+    const isAway = unreachable || [...awayShapes.values()].includes(false);
+    if (!isAway && !writeRefused && awayShapes.size > 0) tellOfShapes();
+  }, wait);
+}
+
+function tellOfShapes() {
   if (getSyncStatus().pending > 0) shapeReturnedAt = performance.now();
   awayShapes.clear();
   serverIsBack();
@@ -157,8 +192,7 @@ function tellOfCheck() {
 }
 
 function serverIsBack() {
-  clearTimeout(heldBack);
-  heldBack = undefined;
+  dropHeldBack();
   for (const listener of backListeners) listener();
 }
 

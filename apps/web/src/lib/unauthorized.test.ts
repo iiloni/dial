@@ -19,13 +19,13 @@ const held = () => new Promise<Response>(() => {});
 
 /** What answers each kind of request. */
 let session: () => Response | Promise<Response>;
-let data: (path: string) => Response | Promise<Response>;
+let data: (path: string, isLive?: boolean) => Response | Promise<Response>;
 let check: () => Response | Promise<Response>;
 const fetcher = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
-  const { pathname } = new URL(input instanceof Request ? input.url : input);
+  const { pathname, searchParams } = new URL(input instanceof Request ? input.url : input);
   if (pathname === '/api/compatibility') return check();
   if (pathname === '/api/auth/get-session') return session();
-  return data(pathname);
+  return data(pathname, searchParams.has('live'));
 });
 const requestsTo = (path: string) =>
   fetcher.mock.calls.filter(([input]) => String(input).endsWith(path));
@@ -240,6 +240,57 @@ describe('once the server holds the request of a shape that was refused, as whil
     void ask(OTHER);
     await vi.advanceTimersByTimeAsync(2100);
     expect(getSyncStatus().offline).toBe(false);
+  });
+
+  it('asks without “live” first, whose answer ends “Offline” and is a return, then goes by held ones', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    const { getSyncStatus } = await app();
+    const { areShapesRefused, noteFirstTry, onServerBack } = await import('./compatibility');
+    const { shapeFetch } = await import('./shapeFetch');
+    const back = vi.fn();
+    onServerBack(back);
+    const ask = () => shapeFetch(`${SHAPE}?live=true&cursor=7&handle=1&offset=0_1`);
+    const live: (boolean | undefined)[] = [];
+    const refuse = async () => {
+      data = proxys;
+      await expect(ask()).rejects.toBeInstanceOf(TypeError);
+      expect(getSyncStatus().offline).toBe(true);
+      expect(areShapesRefused()).toBe(true);
+      data = (_, isLive) => {
+        live.push(isLive);
+        return isLive
+          ? held()
+          : new Response('[]', { headers: { ...mark, 'electric-handle': '1' } });
+      };
+    };
+    await refuse();
+    void ask();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(live).toEqual([false]);
+    expect(getSyncStatus().offline).toBe(false);
+    expect(areShapesRefused()).toBe(false);
+    expect(back).toHaveBeenCalledOnce();
+
+    // Too soon to be asked like that again: a request that is held says that it was let through.
+    await refuse();
+    void ask();
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(getSyncStatus().offline).toBe(true);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(getSyncStatus().offline).toBe(false);
+    expect(areShapesRefused()).toBe(true);
+    expect(back).toHaveBeenCalledOnce();
+    expect(live).toEqual([false, true]);
+
+    // And once more the first way, after the second.
+    noteFirstTry();
+    await refuse();
+    void ask();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(live).toEqual([false, true, false]);
+    expect(getSyncStatus().offline).toBe(false);
+    expect(areShapesRefused()).toBe(false);
+    expect(back).toHaveBeenCalledTimes(2);
   });
 
   it('leaves it to a change that waits to say that the app is online', async () => {

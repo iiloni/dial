@@ -267,7 +267,37 @@ describe('client compatibility transport', () => {
       expect(back).toHaveBeenCalledOnce();
     });
 
-    it('at most every half minute over shapes, and then by the next answer', async () => {
+    it('once its database is back, though it holds the shapes’ live requests', async () => {
+      const { back } = await listen();
+      const { shapeFetch } = await import('./shapeFetch');
+      const live = `${shape}?cursor=7&handle=1&live=true&offset=0_1`;
+      let isAway = true;
+      const asked: string[] = [];
+      fetcher.mockImplementation(async (input: string | URL, init?: RequestInit) => {
+        const url = new URL(input);
+        if (url.pathname.endsWith('/compatibility')) return json(compatible);
+        if (isAway) return json({ error: 'No database' }, 500);
+        asked.push(url.search);
+        // An answer that the browser kept would look like a return.
+        expect(init?.cache).toBe('no-store');
+        return url.searchParams.has('live') ? new Promise<Response>(() => {}) : rows();
+      });
+      await shapeFetch(live);
+      await shapeFetch(live);
+      expect(back).not.toHaveBeenCalled();
+      isAway = false;
+      const answer = shapeFetch(live);
+      await vi.waitFor(() => expect(back).toHaveBeenCalledOnce());
+      // Electric's client takes no answer to a live request without it.
+      expect((await answer).headers.get('electric-cursor')).toBe('7');
+      // What follows is held again, or a shape would ask without end.
+      void shapeFetch(live);
+      await vi.waitFor(() => expect(asked).toHaveLength(2));
+      expect(asked).toEqual(['?cursor=7&handle=1&offset=0_1', new URL(live).search]);
+      expect(back).toHaveBeenCalledOnce();
+    });
+
+    it('at most every half minute over shapes, and then though nothing is answered', async () => {
       vi.useFakeTimers();
       try {
         const { answers, back, ask } = await listen();
@@ -283,12 +313,14 @@ describe('client compatibility transport', () => {
         await vi.advanceTimersByTimeAsync(20_000);
         await comeBack(other, 'settings');
         expect(back).toHaveBeenCalledOnce();
-        // It gets through all along from now on, but nobody has heard of its return.
-        await vi.advanceTimersByTimeAsync(10_000);
         await ask(shape);
+        // The server can hold its next request for longer than this.
+        await vi.advanceTimersByTimeAsync(9900);
         expect(back).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(back).toHaveBeenCalledTimes(2);
         await ask(other);
-        await ask(other);
+        await vi.advanceTimersByTimeAsync(60_000);
         expect(back).toHaveBeenCalledTimes(2);
         // The check is answered only by a server that is really back.
         answers.check = noAnswer;
@@ -300,6 +332,127 @@ describe('client compatibility transport', () => {
         expect(back).toHaveBeenCalledTimes(3);
       } finally {
         vi.useRealTimers();
+      }
+    });
+
+    it('not later over a shape once anything is away again, or a proxy refuses the change', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back, ask } = await listen();
+        const { checkCompatibility, noteWriteRefused } = await import('./compatibility');
+        (await import('./syncStatus')).addPendingWrite('queued');
+        const comeBack = async () => {
+          answers.bars = noAnswer;
+          await ask(shape);
+          answers.bars = async () => rows();
+          await ask(shape);
+        };
+        await comeBack();
+        expect(back).toHaveBeenCalledOnce();
+
+        // Another shape is, whose own return then tells.
+        await comeBack();
+        answers.settings = noAnswer;
+        await ask(other);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(back).toHaveBeenCalledOnce();
+        answers.settings = async () => rows();
+        await ask(other);
+        expect(back).toHaveBeenCalledTimes(2);
+
+        // The server is.
+        await comeBack();
+        const works = answers.check;
+        answers.check = noAnswer;
+        await checkCompatibility(true).catch(() => {});
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(back).toHaveBeenCalledTimes(2);
+        answers.check = works;
+        await checkCompatibility(true);
+        expect(back).toHaveBeenCalledTimes(3);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        await comeBack();
+        expect(back).toHaveBeenCalledTimes(4);
+        await comeBack();
+        noteWriteRefused(true);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(back).toHaveBeenCalledTimes(4);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('once, when a return of the check and one of a shape were both too soon', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back, ask } = await listen();
+        const { checkCompatibility } = await import('./compatibility');
+        (await import('./syncStatus')).addPendingWrite('queued');
+        const works = answers.check;
+        const checkComesBack = async () => {
+          answers.check = noAnswer;
+          await checkCompatibility(true).catch(() => {});
+          answers.check = works;
+          await checkCompatibility(true);
+        };
+        const shapeComesBack = async () => {
+          answers.bars = async () => json({ error: 'No database' }, 500);
+          await ask(shape);
+          answers.bars = async () => rows();
+          await ask(shape);
+        };
+        await checkComesBack();
+        await vi.advanceTimersByTimeAsync(2000);
+        await shapeComesBack();
+        expect(back).toHaveBeenCalledTimes(2);
+        await checkComesBack();
+        await shapeComesBack();
+        expect(back).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(back).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('without asking over and over for a shape whose live requests alone fail', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      try {
+        const { back } = await listen();
+        (await import('./syncStatus')).addPendingWrite('queued');
+        const { noteFirstTry } = await import('./compatibility');
+        const { shapeFetch } = await import('./shapeFetch');
+        const { retryingShape } = await import('./shapeRetry');
+        const asked = { live: 0, now: 0 };
+        fetcher.mockImplementation(async (input: string | URL) => {
+          const url = new URL(input);
+          if (url.pathname.endsWith('/compatibility')) return json(compatible);
+          const isLive = url.searchParams.has('live');
+          asked[isLive ? 'live' : 'now'] += 1;
+          return isLive ? json({ error: 'Too many' }, 500) : rows();
+        });
+        const stopped = new AbortController();
+        const stream = retryingShape(shapeFetch);
+        // As Electric's client does, which asks again after each answer.
+        const streaming = (async () => {
+          for (;;) await stream(`${shape}?live=true`, { signal: stopped.signal });
+        })().catch(() => {});
+        await vi.advanceTimersByTimeAsync(50_000);
+        expect(asked.now).toBe(2);
+        expect(asked.live).toBeLessThan(25);
+        expect(back).toHaveBeenCalledTimes(2);
+        // The next change ends the limit.
+        noteFirstTry();
+        await vi.advanceTimersByTimeAsync(9000);
+        stopped.abort();
+        await streaming;
+        expect(asked.now).toBe(3);
+        expect(back).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
       }
     });
 
@@ -446,6 +599,43 @@ describe('client compatibility transport', () => {
         expect(back).toHaveBeenCalledTimes(2);
         await vi.advanceTimersByTimeAsync(30_000);
         expect(back).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('not later over a shape when the outbox got to another change, which ends its limit', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back, ask } = await listen();
+        (await import('./syncStatus')).addPendingWrite('queued');
+        const { canTellOfReturn, noteFirstTry } = await import('./compatibility');
+        const path = new URL(shape).pathname;
+        const fail = async () => {
+          answers.bars = noAnswer;
+          await ask(shape);
+        };
+        const comeBack = async () => {
+          await fail();
+          answers.bars = async () => rows();
+          await ask(shape);
+        };
+        expect(canTellOfReturn(path)).toBe(false);
+        await comeBack();
+        await comeBack();
+        await fail();
+        expect(canTellOfReturn(path)).toBe(false);
+        answers.bars = async () => rows();
+        await ask(shape);
+        expect(back).toHaveBeenCalledOnce();
+        noteFirstTry();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(back).toHaveBeenCalledOnce();
+        await comeBack();
+        expect(back).toHaveBeenCalledTimes(2);
+        noteFirstTry();
+        await fail();
+        expect(canTellOfReturn(path)).toBe(true);
       } finally {
         vi.useRealTimers();
       }
