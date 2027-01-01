@@ -383,6 +383,67 @@ describe('client compatibility transport', () => {
       }
     });
 
+    it('once 30 seconds are over, though the shape that told of the last return is held since', async () => {
+      vi.useFakeTimers();
+      try {
+        const { answers, back } = await listen();
+        (await import('./syncStatus')).addPendingWrite('queued');
+        const { shapeFetch } = await import('./shapeFetch');
+        let isAway = true;
+        fetcher.mockImplementation(async (input: string | URL) => {
+          const url = new URL(input);
+          if (url.pathname.endsWith('/compatibility')) return answers.check();
+          if (isAway) return json({ error: 'No database' }, 500);
+          return url.searchParams.has('live') ? new Promise<Response>(() => {}) : rows();
+        });
+        const ask = (url: string) => void shapeFetch(`${url}?live=true&cursor=7`);
+        const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+        ask(shape);
+        await pass(0);
+        isAway = false;
+        ask(shape);
+        await pass(0);
+        expect(back).toHaveBeenCalledOnce();
+        // The database goes away again, and comes back.
+        await pass(5000);
+        isAway = true;
+        ask(shape);
+        ask(other);
+        await pass(0);
+        isAway = false;
+        ask(shape);
+        ask(other);
+        await pass(24_900);
+        expect(back).toHaveBeenCalledOnce();
+        await pass(100);
+        expect(back).toHaveBeenCalledTimes(2);
+        await pass(60_000);
+        expect(back).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('at once after a proxy has stopped refusing the change, whatever got through meanwhile', async () => {
+      const { answers, ask } = await listen();
+      const { canTellOfReturn, noteWriteRefused } = await import('./compatibility');
+      const path = new URL(shape).pathname;
+      const fail = async () => {
+        answers.bars = noAnswer;
+        await ask(shape);
+      };
+      noteWriteRefused(true);
+      await fail();
+      answers.bars = async () => rows();
+      await ask(shape);
+      await fail();
+      // One whose live requests alone fail still has its limit.
+      noteWriteRefused(true);
+      expect(canTellOfReturn(path)).toBe(false);
+      noteWriteRefused(false);
+      expect(canTellOfReturn(path)).toBe(true);
+    });
+
     it('once, when a return of the check and one of a shape were both too soon', async () => {
       vi.useFakeTimers();
       try {

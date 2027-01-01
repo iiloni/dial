@@ -144,9 +144,9 @@ The outbox is woken once for a return, and adds no request to a server that is s
   shapes can also fail now and then.
 - **The shapes wake it at most every 30 seconds, and so does the check**, for a server that comes and goes. Otherwise a
   change that cannot get through would be sent far more often than its own waits allow. A return too soon after the last
-  counts once that time is over, if it still stands: the check's while the server is there, and a shape's while no shape is
-  away again either and no proxy refuses the change. When one is told of, so are all that were held back. Only a return
-  while changes wait starts the time, and the first try of the next change ends it, with any return still held back
+  counts once that time is over, if it still stands: the check's while the server is there, and a shape's while no shape has
+  failed since and no proxy refuses the change. When one is told of, so are all that were held back. Only a return while
+  changes wait starts the time, and the first try of the next change ends it, with any return still held back
   (`noteFirstTry`). Otherwise an earlier return could delay what is sent after an outage.
 - **It does not make shapes try again**, for the same reason. The check does that itself, once.
 - It does not say that the device is online: a change that gets through does, or a shape once nothing waits.

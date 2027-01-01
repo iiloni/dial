@@ -86,7 +86,9 @@ test('changes are sent soon after the server is back, though it holds the shapes
 });
 
 /** How many shapes a page streams: each collection is a file of its own. */
-const SHAPES = readdirSync(new URL('../apps/web/src/lib/synced', import.meta.url)).length;
+const SHAPES = readdirSync(new URL('../apps/web/src/lib/synced', import.meta.url)).filter(
+  (file) => !file.endsWith('.test.ts'),
+).length;
 
 /**
  * Follows what a page asks for its shapes, from before it opens. The result waits until the server holds
