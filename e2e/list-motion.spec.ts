@@ -1,4 +1,5 @@
 import { stock } from './barStock';
+import { setDate } from './clock';
 import { expect, type Locator, type Page, test } from './fixtures';
 import { APP_LOAD_TIMEOUT, expectAgreement, settled, signUp, sql } from './helpers';
 import { standsStill } from './sizes';
@@ -372,7 +373,9 @@ test('a folded part opens step by step, stays by what was tapped, and is gone wh
   await expect(card.locator('[data-bag]')).toHaveCount(0);
 });
 
-test('a month that opens at the end of a sheet scrolls into sight', async ({ page }) => {
+/** Opens the roast date of a new bag on a closed foldable, at noon of this day, and returns its parts. */
+async function openMonth(page: Page, day: string) {
+  await setDate(page, `${day}T12:00:00Z`);
   await page.setViewportSize({ width: 382, height: 580 });
   await signUp(page, undefined, '/cellar');
   await page.getByRole('button', { name: 'New bag' }).first().click({ timeout: APP_LOAD_TIMEOUT });
@@ -380,6 +383,36 @@ test('a month that opens at the end of a sheet scrolls into sight', async ({ pag
   await settled(sheet);
   const date = sheet.getByRole('button', { name: /Roasted|Roast date/ });
   await date.click();
-  await expect(sheet.locator('[data-collapse="open"]')).toBeInViewport({ ratio: 1 });
+  return { date, month: sheet.locator('[data-collapse="open"]') };
+}
+
+// The calendar opens on today's month, and how many weeks that has decides whether the sheet has room
+// for it. So each of these has a day of its own.
+test('a month that opens at the end of a sheet scrolls into sight', async ({ page }) => {
+  // Five rows of weeks.
+  const { date, month } = await openMonth(page, '2026-12-16');
+  await expect(month).toBeInViewport({ ratio: 1 });
   await expect(date).toBeInViewport({ ratio: 1 });
+});
+
+test('a month too long for the sheet shows from its start, and scrolls to its last day', async ({
+  page,
+}) => {
+  // Six rows of weeks, the last of which has only this day.
+  const { date, month } = await openMonth(page, '2027-01-31');
+  const day = (date: string) => month.locator(`[data-date="${date}"]`);
+  await expect(month).toBeVisible();
+  await standsStill(page);
+  await expect(date).toBeInViewport({ ratio: 1 });
+  // The end of the fifth row.
+  await expect(day('2027-01-30')).toBeInViewport({ ratio: 1 });
+  // Or this tests nothing that the other doesn't.
+  await expect(day('2027-01-31')).not.toBeInViewport({ ratio: 1 });
+
+  await day('2027-01-30').hover();
+  await page.mouse.wheel(0, 100);
+  await expect(day('2027-01-31')).toBeInViewport({ ratio: 1 });
+  await day('2027-01-31').click();
+  await expect(month).toHaveCount(0);
+  await expect(date).toContainText('31');
 });
