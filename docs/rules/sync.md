@@ -66,6 +66,8 @@ steps to add or change a collection, the known limits and how to test.
   answered after it had not been, or a shape that had itself failed gets through while no proxy refuses the last write.
   Each of the two tells at most every 30 seconds, counted from a return while changes waited, until the outbox first tries
   another change (`noteFirstTry`). Anything more would have a change that keeps failing sent in a loop.
+- After a failure a shape asks without `live` until it gets through (`canTellOfReturn`), or the server would hold the request
+  that tells of its return. Once in 30 seconds at most, or a shape whose live requests alone fail would be asked without end.
 - Only a connection, the compatibility check or a stream that was away itself may call `tryAgainSoon`, never `onServerBack`:
   a shape that syncs must not hurry one that keeps failing. Nor may `onServerBack` lead to `offline: false`, or a shape that a
   proxy lets through (`noteLetThrough`) count as a return. Listen with
