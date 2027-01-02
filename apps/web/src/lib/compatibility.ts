@@ -67,6 +67,16 @@ let shapeReturnedAt = Number.NEGATIVE_INFINITY;
 let checkReturnedAt = Number.NEGATIVE_INFINITY;
 /** Tells later of a return by the check that came too soon after the last. */
 let heldBack: ReturnType<typeof setTimeout> | undefined;
+/** The same for a return that a shape told of too soon. */
+let shapeHeldBack: ReturnType<typeof setTimeout> | undefined;
+/**
+ * When each shape last got through after a failure, by path, and not sooner than `RETURNS_APART_MS` after
+ * the time before. Since the outbox last got to another change.
+ */
+const gotThroughAt = new Map<string, number>();
+/** How many requests for shapes were made, and which was the last of them that failed. */
+let shapeRequests = 0;
+let lastFailed = 0;
 /** Something in front of the server refused the last write, as it may refuse the next. */
 let writeRefused = false;
 /** The requests that change something and are on their way, past the check before them. */
@@ -96,10 +106,32 @@ export const isWriteUnderWay = () => writesUnderWay > 0;
  * take a while to stream, and the server can come and go meanwhile.
  */
 export function noteFirstTry() {
-  clearTimeout(heldBack);
-  heldBack = undefined;
+  dropHeldBack();
+  gotThroughAt.clear();
   shapeReturnedAt = checkReturnedAt = Number.NEGATIVE_INFINITY;
+}
+
+/** Forgets the returns that are yet to be told of. */
+function dropHeldBack() {
+  clearTimeout(heldBack);
+  clearTimeout(shapeHeldBack);
+  heldBack = undefined;
   for (const [shape, isBack] of awayShapes) if (isBack) awayShapes.delete(shape);
+}
+
+/** A shape's request failed, the one with the number `request`. */
+function noteAway(shape: string, request: number) {
+  awayShapes.set(shape, false);
+  lastFailed = Math.max(lastFailed, request);
+}
+
+/**
+ * Whether the next answer to a shape can tell of a return: its last request failed, and it has not just
+ * been back. Otherwise one whose live requests alone fail would be asked for its rows over and over.
+ */
+export function canTellOfReturn(shape: string) {
+  const at = gotThroughAt.get(shape) ?? Number.NEGATIVE_INFINITY;
+  return awayShapes.get(shape) === false && performance.now() >= at + RETURNS_APART_MS;
 }
 
 /**
@@ -107,13 +139,27 @@ export function noteFirstTry() {
  * restored, so it does not always tell.
  */
 function shapeIsBack(shape: string) {
+  if (canTellOfReturn(shape)) gotThroughAt.set(shape, performance.now());
   if (writeRefused) awayShapes.delete(shape);
   if (!awayShapes.has(shape)) return;
-  if (performance.now() < shapeReturnedAt + RETURNS_APART_MS) {
-    // Its next answer tells, once the time is over.
-    awayShapes.set(shape, true);
+  awayShapes.set(shape, true);
+  clearTimeout(shapeHeldBack);
+  const wait = shapeReturnedAt + RETURNS_APART_MS - performance.now();
+  if (wait <= 0) {
+    tellOfShapes();
     return;
   }
+  // Told of once the time is over, as the server can hold the shape's next request for long.
+  const madeBefore = shapeRequests;
+  shapeHeldBack = setTimeout(() => {
+    // If any is away again, the next return tells. One that failed only before this is not: the server
+    // can hold its request since (`canTellOfReturn`).
+    const isAway = unreachable || lastFailed > madeBefore;
+    if (!isAway && !writeRefused && awayShapes.size > 0) tellOfShapes();
+  }, wait);
+}
+
+function tellOfShapes() {
   if (getSyncStatus().pending > 0) shapeReturnedAt = performance.now();
   awayShapes.clear();
   serverIsBack();
@@ -157,8 +203,7 @@ function tellOfCheck() {
 }
 
 function serverIsBack() {
-  clearTimeout(heldBack);
-  heldBack = undefined;
+  dropHeldBack();
   for (const listener of backListeners) listener();
 }
 
@@ -167,6 +212,8 @@ function serverIsBack() {
  * nothing about that write, and shapes that fail now and then must not have it sent each time.
  */
 export function noteWriteRefused(refused: boolean) {
+  // What got through meanwhile told of nothing, so it must not hold up what does.
+  if (writeRefused && !refused) gotThroughAt.clear();
   writeRefused = refused;
 }
 
@@ -455,9 +502,9 @@ const recoverable = (status: number) => status === 409 || status === 429 || stat
  * halfway, and a proxy, a captive portal or a lost connection gives those. It tries again after
  * an error.
  */
-async function shapeAnswer(response: Response, shape: string) {
+async function shapeAnswer(response: Response, shape: string, request: number) {
   if (!response.ok) {
-    if (response.status >= 500) awayShapes.set(shape, false);
+    if (response.status >= 500) noteAway(shape, request);
     if (recoverable(response.status)) return response;
     throw new Error(`A shape was answered with ${response.status}`);
   }
@@ -479,6 +526,8 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
     signal?.throwIfAborted();
     await waitForSync(() => !getSyncStatus().signedOut, signal);
     const askedAt = performance.now();
+    shapeRequests += 1;
+    const request = shapeRequests;
     try {
       // Never from the HTTP cache, whatever headers a server or proxy sent: a cached snapshot
       // counts as caught up and shows old rows as current (see `routes/shapes.ts`).
@@ -496,13 +545,13 @@ export const compatibleShapeFetch: typeof fetch = async (input, init) => {
       }
       // The check is answered at once, a shape request only when there are rows.
       if (response.status >= 500 && !saysWhen(response)) checkedUntil = 0;
-      return await shapeAnswer(response, shape);
+      return await shapeAnswer(response, shape, request);
     } catch (error) {
       if (!(error instanceof CompatibilityError)) {
         // The server could not be reached, or something else answered for it. Writes cannot say
         // so while the one ahead of them waits for this stream to bring it back (`pushWrites`).
         if (!signal?.aborted) {
-          awayShapes.set(shape, false);
+          noteAway(shape, request);
           if (isProxySignIn(error))
             refusedShapes.set(shape, { tookMs: performance.now() - askedAt, isLetThrough: false });
           else refusedShapes.delete(shape);
@@ -572,7 +621,7 @@ function noteFailedQuestion(shape: string, answer: unknown, askedAt: number) {
   if (askedShapes.has(shape)) return;
   const status = answer instanceof Response ? answer.status : 0;
   if (status === 409 || status === 429) return;
-  awayShapes.set(shape, false);
+  noteAway(shape, shapeRequests);
   if (status >= 500) return;
   if (isProxySignIn(answer))
     refusedShapes.set(shape, { tookMs: performance.now() - askedAt, isLetThrough: false });

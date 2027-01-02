@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { compatibleShapeFetch } from './compatibility';
+import { canTellOfReturn, compatibleShapeFetch } from './compatibility';
 import { shapeFetch } from './shapeFetch';
 
-vi.mock('./compatibility', () => ({ compatibleShapeFetch: vi.fn() }));
+vi.mock('./compatibility', () => ({ compatibleShapeFetch: vi.fn(), canTellOfReturn: vi.fn() }));
 const fetcher = vi.mocked(compatibleShapeFetch);
+const canTell = vi.mocked(canTellOfReturn);
 const liveUrl = 'http://dial.example/api/shapes/tags?live=true&handle=tags&offset=0_1';
 
 beforeEach(() => {
@@ -11,6 +12,7 @@ beforeEach(() => {
   vi.stubEnv('DEV', true);
   // Remote HTTP dev URLs lack randomUUID, while getRandomValues remains available.
   vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  canTell.mockReset().mockReturnValue(false);
   fetcher.mockReset();
   fetcher.mockImplementation(async () => new Response('[]'));
 });
@@ -152,5 +154,50 @@ describe('development shape transport', () => {
     await shapeFetch(liveUrl);
     expect(fetcher).toHaveBeenCalledWith(liveUrl, undefined);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('a shape that failed, in production', () => {
+  beforeEach(() => {
+    vi.stubEnv('DEV', false);
+    canTell.mockReturnValue(true);
+  });
+
+  it('is asked at once for what there is now, past the browser’s cache', async () => {
+    const input = new Request(`${liveUrl}&live_sse=true&cursor=7`, {
+      headers: { Authorization: 'Bearer token' },
+    });
+    const response = await shapeFetch(input);
+    expect(canTell).toHaveBeenCalledWith('/api/shapes/tags');
+    const [request, init] = fetcher.mock.calls[0] ?? [];
+    if (!(request instanceof Request)) throw new Error('Expected Request');
+    const asked = new URL(request.url).searchParams;
+    expect(Object.fromEntries(asked)).toEqual({ handle: 'tags', offset: '0_1', cursor: '7' });
+    expect(request.headers.get('Authorization')).toBe('Bearer token');
+    expect(init?.cache).toBe('no-store');
+    // The place in the log that Electric's client had.
+    expect(response.headers.get('electric-cursor')).toBe('7');
+  });
+
+  it('gives Electric’s client the cursor it needs, also when it had none', async () => {
+    expect((await shapeFetch(liveUrl)).headers.has('electric-cursor')).toBe(true);
+  });
+
+  it('is left alone while it has yet to catch up', async () => {
+    const input = 'https://dial.example/api/shapes/tags?offset=0_1&handle=tags';
+    await shapeFetch(input);
+    expect(fetcher).toHaveBeenCalledWith(input, undefined);
+  });
+
+  it('is still polled from a bundled app of a development server', async () => {
+    vi.stubEnv('DIAL_DEV_SERVER_URL', 'http://dial.example');
+    const pending = shapeFetch(liveUrl);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetcher).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+    expect(
+      new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.get('cache-buster'),
+    ).toBeTruthy();
   });
 });

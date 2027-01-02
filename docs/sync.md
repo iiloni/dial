@@ -101,10 +101,11 @@ requests that are refused at once share one question, which gets 10 seconds, and
   too. Rows in answer to it end nothing and are no return of the server: the shape's own request follows, and tells. A failure
   of the compatibility check before it is not noted. A page that is offline stops waiting (`useAwaitingSync`), and would show
   that it has no rows while the device's are still to come.
-- The app then stays offline until a shape is answered, which for one in which nothing changes takes the server 20 seconds. So
-  a request that is held for two, or for twice as long as the proxy last took to refuse it, counts as let through
-  (`noteLetThrough`). That ends "Offline" once no shape is refused any
-  more, unless one fails for another reason, a change waits or the device has no connection. It is no
+- The app then stays offline until a shape is answered, which for a `live` request takes the server 20 seconds while nothing
+  changes. So a request that is held for two, or for twice as long as the proxy last took to refuse it, counts as let
+  through (`noteLetThrough`). Mostly the first request without `live` is answered sooner ([when the server is
+  back](#when-the-server-is-back)), so this is for one that is refused again within 30 seconds. It ends "Offline" once no
+  shape is refused any more, unless one fails for another reason, a change waits or the device has no connection. It is no
   [return](#when-the-server-is-back) of the server.
 
 A change leaves the outbox when the server has it. Its row stays as the device changed it until Electric streams
@@ -129,6 +130,13 @@ back ends that wait. So does the server, which can be away while the device keep
 - a shape that had itself failed gets through, as after a restore or while the database was away: the check is answered
   all along then
 
+**The first request after a shape's failure asks without `live`** (`lib/shapeFetch.ts`), so a server that is back answers at
+once with what there is now. A shape that is up to date otherwise asks with `live`, which the server holds for some 20 seconds
+while nothing changes, and nothing would tell the outbox before that. It asks so until it gets through, and the next request
+is held as usual. Then not again for 30 seconds, or until the outbox gets to another change (`canTellOfReturn`): each answer
+counts as a return, so a shape whose `live` requests alone fail would be asked without end. Only an answer counts, never a
+request that is held: with its database away, the server too can take many seconds to say so.
+
 The outbox is woken once for a return, and adds no request to a server that is still away.
 
 - **A shape that synced all along does not wake it**, or a change that a proxy refuses would be sent over and over while
@@ -136,9 +144,10 @@ The outbox is woken once for a return, and adds no request to a server that is s
   shapes can also fail now and then.
 - **The shapes wake it at most every 30 seconds, and so does the check**, for a server that comes and goes. Otherwise a
   change that cannot get through would be sent far more often than its own waits allow. A return too soon after the last
-  counts once that time is over: a shape's with its next answer, the check's by itself if the server is still there and no
-  shape has told of it sooner. Only a return while changes wait starts the time, and the first try of the next change ends
-  it, with any return still held back (`noteFirstTry`). Otherwise an earlier return could delay what is sent after an outage.
+  counts once that time is over, if it still stands: the check's while the server is there, and a shape's while no shape has
+  failed since and no proxy refuses the change. When one is told of, so are all that were held back. Only a return while
+  changes wait starts the time, and the first try of the next change ends it, with any return still held back
+  (`noteFirstTry`). Otherwise an earlier return could delay what is sent after an outage.
 - **It does not make shapes try again**, for the same reason. The check does that itself, once.
 - It does not say that the device is online: a change that gets through does, or a shape once nothing waits.
 - A change on its way as the server comes back may have been sent before that. If it fails, there is one more try at
@@ -630,8 +639,9 @@ from a `beforeLoad`, `main.tsx` or the sign-in page: it opens the account's data
 - `lib/shapeLog.test.ts` and `e2e/start-from-saved.spec.ts` cover that a start asks only for what has changed, and that the
   rows of a bar go once its user no longer belongs to it. The second takes the user out in the database, since nothing in
   the app does.
-- `e2e/sync-return.spec.ts` covers a server that is away for so long that the outbox waits, and comes back without an
-  `online` event.
+- `e2e/sync-return.spec.ts` covers a server, or only its database, that is away for so long that the outbox waits, and comes
+  back without an `online` event. The one for the database first waits until the server holds a `live` request of every shape,
+  since one that is still catching up is answered at once anyway. Only a production build has requests that are held.
 - `e2e/shared-database.spec.ts` ends a tab halfway through a save and reads the database in another. It fails without the
   patch to the browser's SQLite. When that package changes, run it with `--repeat-each=20`, in Firefox too.
 - `./scripts/dev.sh production-smoke` runs `scripts/production-offline.mjs` against the production image:
